@@ -1,8 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { catalog, isKind } from "./catalog.ts";
-import type { Ion } from "./ion.ts";
-import { approve, approvedItems, isOpen, makeOffer, total, type Offer } from "./offer.ts";
+import { workOrderRequest, type Ion } from "./ion.ts";
+import { approvedItems, isOpen, makeOffer, total, type Offer } from "./offer.ts";
 import { approvedPage, closedPage, openPage } from "./page.ts";
 import type { Store } from "./store.ts";
 
@@ -78,7 +78,7 @@ export function server(store: Store, ion: Ion, settings: { apiKey: string; publi
   app.post("/approve/:token", async c => {
     const token = c.req.param("token");
     const chosen = (await c.req.formData().catch(() => new FormData())).getAll("item").filter(isKind);
-    await store.change("token", token, held => approve(held, chosen, now()));
+    await store.approve(token, chosen, now(), workOrderRequest);
     return c.redirect(`/approve/${encodeURIComponent(token)}`, 303);   // so a refresh posts nothing
   });
 

@@ -14,6 +14,8 @@ becomes one work order in ION, on assignment pending for the office. Nothing her
 - **Item**: one kind of work in an offer, its price, and whether the customer approved it.
 - **Kind**: one thing we can offer (`src/catalog.ts`): its title, usual price, what the customer is promised, and the
   technician's note. Today only `salt_cell_clean`.
+- **ION request**: the exact call to ionservice that an approval becomes, kept with what came back: when it was sent, how
+  many times, the status and the whole answer.
 - **Work order**: ION's. We keep only its number.
 
 ## An offer's life
@@ -27,6 +29,18 @@ stateDiagram-v2
     Waiting --> Office: refused, unclear, or 20 hours without an answer
 ```
 
+## From approval to work order
+
+```mermaid
+flowchart LR
+    A[Customer approves] --> B[ACL translates the offer<br/>into an ionservice request]
+    B --> C[Approval and request<br/>saved together]
+    C --> D[Saved request sent]
+    D --> E[Outcome recorded on the request<br/>and on the offer]
+    E -- no answer --> D
+    E -- needs a person --> F[Office told]
+```
+
 ## Rules
 
 1. Only active customers of the Brunswick and St. Marys offices.
@@ -36,7 +50,8 @@ stateDiagram-v2
 4. The token is random. A link never carries a customer or work order number.
 5. Opening the link approves nothing. Only the button does, with at least one item ticked.
 6. The first approval stands. Items left out are closed with it; offering one again takes a new link.
-7. One approval makes at most one work order, with a line for each approved item.
+7. One approval makes one ION request, saved before it is sent, and at most one work order, with a line for each
+   approved item. A resend is the saved request to the character, under the same key.
 8. An order that was refused, or may have gone through without an answer, is never sent again. The office is told.
 9. The office is also told when an order is an hour late, or reads back differently in ION.
 10. A customer's name is never in an email subject, and never on the page.
@@ -47,7 +62,7 @@ stateDiagram-v2
 |---|---|---|
 | ionservice | the customer, and making the work order. Never ION directly | `src/ion.ts`, the only file with ION's ids |
 | Resend | emails to the office | `src/email.ts` |
-| Postgres | one table, `offers`, in this app's own database | `schema.sql`, `src/store.ts` |
+| Postgres | two tables, `offers` and `ion_requests`, in this app's own database | `schema.sql`, `src/store.ts` |
 
 It does not use jpsinternal, its database, or QuickBooks.
 

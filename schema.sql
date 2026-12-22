@@ -1,4 +1,4 @@
--- The app's one table. Run at every start, so it only ever adds.
+-- Run at every start, so it only ever adds.
 create table if not exists offers (
   id uuid primary key,
   token text not null unique,
@@ -24,5 +24,23 @@ create table if not exists offers (
 );
 create index if not exists offers_customer on offers (customer_ref);
 create index if not exists offers_to_follow on offers (approved_at) where order_status = 'waiting' or office_to_tell;
--- Nothing reaches this table but the app's own connection (Supabase serves tables without row security to anyone).
+
+-- Every request to ionservice, saved exactly as it is sent, before it is sent, with what came back.
+create table if not exists ion_requests (
+  id uuid primary key,                                  -- the Idempotency-Key it is sent under
+  offer_id uuid not null unique references offers (id), -- one work order per offer
+  method text not null,
+  path text not null,
+  body json not null,                                   -- json, not jsonb: kept to the character, so a resend is the same
+  saved_at timestamptz not null,
+  sends int not null default 0,
+  last_sent_at timestamptz,
+  answered_at timestamptz,
+  status int,                                           -- ionservice's HTTP status; null when it could not be reached
+  answer jsonb,                                         -- its answer, whole
+  error text,                                           -- why there was no answer
+  outcome text not null default 'saved' check (outcome in ('saved', 'waiting', 'made', 'office'))
+);
+-- Nothing reaches these tables but the app's own connection (Supabase serves tables without row security to anyone).
 alter table offers enable row level security;
+alter table ion_requests enable row level security;

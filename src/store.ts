@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import pg from "pg";
-import { isOpen, sameOffer, sharesWork, type Offer } from "./offer.ts";
+import type { IonRequest, Outcome } from "./ion.ts";
+import { answered, approve, isOpen, sameOffer, sharesWork, type Offer, type OrderAnswer } from "./offer.ts";
+import type { Kind } from "./catalog.ts";
 
 const read = (row: any): Offer => ({
   id: row.id, token: row.token, customerRef: row.customer_ref, customerName: row.customer_name, address: row.address,
@@ -68,6 +70,38 @@ export class Store {
       const held = read(rows[0]), changed = change(held);
       if (changed) await save(db, changed);
       return changed ?? held;
+    });
+  }
+
+  /** Saves the approval and the request it becomes together: there is never one without the other. */
+  approve(token: string, chosen: Kind[], now: Date, toRequest: (offer: Offer) => IonRequest): Promise<void> {
+    return this.transaction(async db => {
+      const { rows } = await db.query("select * from offers where token = $1 for update", [token]);
+      const approved = rows[0] && approve(read(rows[0]), chosen, now);
+      if (!approved) return;
+      await save(db, approved);
+      const { id, offerId, method, path, body } = toRequest(approved);
+      await db.query("insert into ion_requests (id, offer_id, method, path, body, saved_at) values ($1, $2, $3, $4, $5, $6)",
+        [id, offerId, method, path, body, now]);
+    });
+  }
+
+  /** The saved request, marked as sent first, so a send cut short still shows. */
+  async takeRequest(offerId: string, now: Date): Promise<IonRequest> {
+    const { rows } = await this.pool.query(
+      "update ion_requests set sends = sends + 1, last_sent_at = $2 where offer_id = $1 returning id, method, path, body::text", [offerId, now]);
+    return { ...rows[0], offerId };
+  }
+
+  /** Records what came back on the request, and what it means on the offer, together. */
+  recordOutcome(request: IonRequest, outcome: Outcome, answer: OrderAnswer, now: Date): Promise<Offer> {
+    return this.transaction(async db => {
+      await db.query("update ion_requests set answered_at = $2, status = $3, answer = $4, error = $5, outcome = $6 where id = $1",
+        [request.id, now, outcome.status, outcome.answer === null ? null : JSON.stringify(outcome.answer), outcome.error, answer.is]);
+      const { rows } = await db.query("select * from offers where id = $1 for update", [request.offerId]);
+      const offer = answered(read(rows[0]), answer, now);
+      await save(db, offer);
+      return offer;
     });
   }
 

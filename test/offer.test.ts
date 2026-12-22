@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { catalog } from "../src/catalog.ts";
-import { ionservice, orderBody } from "../src/ion.ts";
+import { ionservice, meaning, workOrderRequest } from "../src/ion.ts";
 import { answered, approve, description, isOpen, LIFE, makeOffer, money, techNote, type Offer } from "../src/offer.ts";
 import { officeBody, officeSubject } from "../src/email.ts";
 
@@ -36,7 +36,7 @@ test("the work order is worded from the approved items only, on our day", () => 
   const several = { ...approved, items: [item, { ...item, priceCents: 1250 }, { ...item, priceCents: 40000, approved: false }] };
   assert.equal(description(several), "Approved online by customer on 12/22/2026. Salt cell clean and inspection. Salt cell clean and inspection.");
   assert.equal(techNote(several).split("SALT CELL CLEAN AND INSPECTION").length, 3);
-  assert.deepEqual(JSON.parse(orderBody(several)).lines.map((line: any) => line.price), [50, 12.5]);
+  assert.deepEqual(JSON.parse(workOrderRequest(several).body).lines.map((line: any) => line.price), [50, 12.5]);
 });
 
 test("an order with no answer is told to the office once after an hour, and is theirs after twenty", () => {
@@ -71,13 +71,12 @@ const answering = (status: number, body: unknown) => {
   return { seen, ion: ionservice("https://ion.test/", "k", fetcher) };
 };
 
-test("the order is the call that made test work order 5262632, under the offer's own key, the same each time", async () => {
+test("the order is the call that made test work order 5262632, under the request's own key", async () => {
   const { ion, seen } = answering(200, { state: "Done", ionId: "5300001", error: null });
-  assert.deepEqual(await ion.order(approved), { is: "made", workOrder: "5300001", differs: null });
-  await ion.order(approved);
+  const request = workOrderRequest(approved);
+  assert.deepEqual(meaning(await ion.send(request)), { is: "made", workOrder: "5300001", differs: null });
   assert.equal(seen[0]!.url, "https://ion.test/v2/work-orders");
-  assert.equal((seen[0]!.init.headers as any)["Idempotency-Key"], `followups:${approved.id}`);
-  assert.equal(seen[0]!.init.body, seen[1]!.init.body);
+  assert.equal((seen[0]!.init.headers as any)["Idempotency-Key"], request.id);
   assert.deepEqual(JSON.parse(seen[0]!.init.body as string), {
     customerId: "1", date: "2026-12-22", typeId: "54844", assignedToId: "14912", termId: "13232", billingTypeId: "1",
     description: "Approved online by customer on 12/22/2026. Salt cell clean and inspection.", techNote: catalog.salt_cell_clean.techNote,
@@ -86,7 +85,7 @@ test("the order is the call that made test work order 5262632, under the offer's
 });
 
 test("each answer of ION Service is made, asked again, or the office's", async () => {
-  const is = async (status: number, body: unknown) => (await answering(status, body).ion.order(approved)).is;
+  const is = async (status: number, body: unknown) => meaning(await answering(status, body).ion.send(workOrderRequest(approved))).is;
   assert.equal(await is(202, { state: "Pending" }), "waiting");
   assert.equal(await is(502, {}), "waiting");
   assert.equal(await is(401, {}), "waiting");
@@ -94,7 +93,7 @@ test("each answer of ION Service is made, asked again, or the office's", async (
   assert.equal(await is(200, { state: "Unknown" }), "office");
   assert.equal(await is(400, { code: "Writes.Incomplete" }), "office");
   const down = ionservice("https://ion.test", "k", (async () => { throw new Error("refused"); }) as typeof fetch);
-  assert.equal((await down.order(approved)).is, "waiting");
+  assert.equal(meaning(await down.send(workOrderRequest(approved))).is, "waiting");
 });
 
 test("a customer's address is the street without the name ION puts first", async () => {

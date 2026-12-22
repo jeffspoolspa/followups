@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { follow } from "../src/follow.ts";
-import type { Ion } from "../src/ion.ts";
-import type { Offer, OrderAnswer } from "../src/offer.ts";
+import type { Ion, IonRequest, Outcome } from "../src/ion.ts";
+import type { Offer } from "../src/offer.ts";
 import { server } from "../src/server.ts";
 import { Store } from "../src/store.ts";
 
@@ -14,18 +14,22 @@ await store.prepare();
 await store.prepare();   // every start runs it again
 after(() => store.pool.end());
 
-let clock: Date, office: string, orders: string[], answer: OrderAnswer, told: Offer[], sent: boolean;
+let clock: Date, office: string, sends: IonRequest[], outcome: Outcome, told: Offer[], sent: boolean;
 const ion: Ion = {
   customer: async ref => ref === "404" ? null : { ref, name: "TESTER, SAM", address: "1 <b>Way", office, active: true },
-  order: async offer => { orders.push(offer.id); return answer; },
+  send: async request => {
+    assert.equal((await requests())[0].sends, sends.push(request));   // saved and marked before it goes
+    return outcome;
+  },
 };
 const app = server(store, ion, { apiKey: "secret", publicUrl: "https://links.test/" }, () => clock);
+const requests = async () => (await store.pool.query("select *, body::text from ion_requests")).rows;
 const pass = () => follow(store, ion, async offer => { told.push(offer); return sent; }, () => clock);
 
 beforeEach(async () => {
-  await store.pool.query("truncate offers");
-  [clock, office, orders, told, sent] = [new Date("2026-12-22T17:00:00Z"), "Brunswick", [], [], true];
-  answer = { is: "made", workOrder: "5300001", differs: null };
+  await store.pool.query("truncate offers, ion_requests");
+  [clock, office, sends, told, sent] = [new Date("2026-12-22T17:00:00Z"), "Brunswick", [], [], true];
+  outcome = { status: 200, answer: { state: "Done", ionId: "5300001", error: null }, error: null };
 });
 
 const ours = (path: string, body?: unknown, method = "POST", key = "secret") => app.request(path, {
@@ -71,6 +75,7 @@ test("opening the link approves nothing; the button does, once; an unticked page
   await press(made.path);
   await press(made.path, "made_up");
   assert.equal((await read(made.id)).approvedAt, null);
+  assert.deepEqual(await requests(), []);
 
   await Promise.all([press(made.path, "salt_cell_clean"), press(made.path, "salt_cell_clean")]);
   const stands = await read(made.id);
@@ -92,25 +97,42 @@ test("the same offer again is the same link, even at once; another price withdra
   assert.equal((await ours(`/offers/not-an-id`, undefined, "GET")).status, 404);
 });
 
-test("an approval becomes one work order and tells nobody", async () => {
+test("an approval saves its request, sends it once, records the outcome, and tells nobody", async () => {
   const made = await make();
   await pass();
-  assert.deepEqual(orders, []);
   await press(made.path, "salt_cell_clean");
+  const [saved] = await requests();
+  assert.deepEqual([saved.offer_id, saved.outcome, saved.sends, saved.path], [made.id, "saved", 0, "/v2/work-orders"]);
+  assert.equal(JSON.parse(saved.body).customerId, "1");
+  assert.equal(sends.length, 0);
   await pass();
   await pass();
-  assert.deepEqual([orders, told], [[made.id], []]);
+  assert.deepEqual([sends.map(sent => [sent.id, sent.body]), told], [[[saved.id, saved.body]], []]);
+  const [after] = await requests();
+  assert.deepEqual([after.outcome, after.status, after.answer.ionId, after.body], ["made", 200, "5300001", saved.body]);
   assert.equal((await read(made.id)).workOrder, "5300001");
+});
+
+test("with no answer the same saved request is sent again, to the character", async () => {
+  await press((await make()).path, "salt_cell_clean");
+  outcome = { status: null, answer: null, error: "timed out" };
+  await pass();
+  const [waiting] = await requests();
+  assert.deepEqual([waiting.outcome, waiting.sends, waiting.error], ["waiting", 1, "timed out"]);
+  outcome = { status: 200, answer: { state: "Done", ionId: "5300001", error: null }, error: null };
+  await pass();
+  assert.deepEqual(sends[0], sends[1]);
+  assert.deepEqual([(await requests())[0].outcome, (await requests())[0].sends], ["made", 2]);
 });
 
 test("a refused order is never sent again, and the office is told once the email goes", async () => {
   const made = await make();
   await press(made.path, "salt_cell_clean");
-  [answer, sent] = [{ is: "office", why: "no terms" }, false];
+  [outcome, sent] = [{ status: 200, answer: { state: "Failed", error: "no terms" }, error: null }, false];
   await pass();
   sent = true;
   await pass();
   await pass();
-  assert.deepEqual([orders.length, told.length, told[1]!.problem], [1, 2, "no terms"]);
+  assert.deepEqual([sends.length, told.length, told[1]!.problem], [1, 2, "no terms"]);
   assert.equal((await read(made.id)).order, "office");
 });
