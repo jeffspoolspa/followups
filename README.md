@@ -1,1 +1,44 @@
 # followups
+
+The link in a follow-up notice: the customer approves the work they want, and it becomes an ION work order on assignment
+pending. Read [MODEL.md](MODEL.md) first.
+
+## Run
+
+Needs Node 22.18 or later and a Postgres. There is no build step.
+
+```
+npm ci
+cp .env.example .env     # fill it in; never commit it
+node --env-file=.env src/main.ts
+```
+
+It makes its own table when it starts. **Run one copy**: the pass that makes work orders assumes it is alone.
+
+## Check
+
+```
+npm run typecheck
+TEST_DATABASE_URL=postgres://… npm test     # a scratch database: its offers are erased
+```
+
+## Make a link
+
+Send `Authorization: Bearer <API_KEY>`.
+
+```
+POST /offers
+{ "ionCustomerId": "123", "by": "name", "items": [ { "kind": "salt_cell_clean", "price": 50 } ] }
+→ 200 { "id", "url", "items", "total", "expiresAt", "approvedAt", "order", "workOrder", "problem", … }
+→ 404 no_such_customer · 422 customer_inactive | office_not_served | price_not_positive | items_not_distinct
+
+GET  /offers/{id}
+POST /offers/{id}/withdraw     → 409 already_approved
+```
+
+`price` can be left out. Nothing is sent to the customer: put `url` in the notice.
+
+## Deploy
+
+One Railway service with the settings in `.env.example`. ionservice needs `Writes__Execute__WorkOrder` on, or approvals
+wait and then go to the office.

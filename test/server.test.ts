@@ -1,0 +1,116 @@
+// The app against a real Postgres: TEST_DATABASE_URL names a scratch database, whose offers table is emptied.
+import assert from "node:assert/strict";
+import { after, beforeEach, test } from "node:test";
+import { follow } from "../src/follow.ts";
+import type { Ion } from "../src/ion.ts";
+import type { Offer, OrderAnswer } from "../src/offer.ts";
+import { server } from "../src/server.ts";
+import { Store } from "../src/store.ts";
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url) throw new Error("TEST_DATABASE_URL must name a scratch Postgres database");
+const store = new Store(url);
+await store.prepare();
+await store.prepare();   // every start runs it again
+after(() => store.pool.end());
+
+let clock: Date, office: string, orders: string[], answer: OrderAnswer, told: Offer[], sent: boolean;
+const ion: Ion = {
+  customer: async ref => ref === "404" ? null : { ref, name: "TESTER, SAM", address: "1 <b>Way", office, active: true },
+  order: async offer => { orders.push(offer.id); return answer; },
+};
+const app = server(store, ion, { apiKey: "secret", publicUrl: "https://links.test/" }, () => clock);
+const pass = () => follow(store, ion, async offer => { told.push(offer); return sent; }, () => clock);
+
+beforeEach(async () => {
+  await store.pool.query("truncate offers");
+  [clock, office, orders, told, sent] = [new Date("2026-12-22T17:00:00Z"), "Brunswick", [], [], true];
+  answer = { is: "made", workOrder: "5300001", differs: null };
+});
+
+const ours = (path: string, body?: unknown, method = "POST", key = "secret") => app.request(path, {
+  method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
+});
+const make = async (price?: number) => {
+  const response = await ours("/offers", { ionCustomerId: "1", by: "test", items: [{ kind: "salt_cell_clean", price }] });
+  assert.equal(response.status, 200);
+  const made = await response.json() as any;
+  return { ...made, path: new URL(made.url).pathname };
+};
+const read = async (id: string) => await (await ours(`/offers/${id}`, undefined, "GET")).json() as any;
+const press = (path: string, ...items: string[]) => app.request(path, { method: "POST", body: new URLSearchParams(items.map(item => ["item", item])) });
+
+test("our doors need the key and the customer's page does not", async () => {
+  assert.equal((await ours("/offers", {}, "POST", "wrong")).status, 401);
+  assert.equal((await app.request("/offers/x")).status, 401);
+  assert.equal((await app.request("/offers/x/withdraw", { method: "POST" })).status, 401);
+  assert.match(await (await app.request("/approve/5262051")).text(), /Link No Longer Active/);
+  assert.equal((await press("/approve/5262051", "salt_cell_clean")).status, 303);
+});
+
+test("what cannot be offered is refused by name", async () => {
+  const code = async (body: unknown) => { const r = await ours("/offers", body); return [r.status, (await r.json() as any).code]; };
+  const items = [{ kind: "salt_cell_clean" }];
+  assert.deepEqual(await code({ items }), [400, "ion_customer_id_by_and_items_required"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items: [{ kind: "toString" }] }), [400, "unknown_kind"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items: [{ kind: "salt_cell_clean", price: "5" }] }), [400, "price_not_a_number"]);
+  assert.deepEqual(await code({ ionCustomerId: "404", by: "t", items }), [404, "no_such_customer"]);
+  office = "Savannah";
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items }), [422, "office_not_served"]);
+});
+
+test("opening the link approves nothing; the button does, once; an unticked page stays open", async () => {
+  const made = await make();
+  const page = await app.request(made.path), html = await page.text();
+  assert.match(html, /Approve for \$50</);
+  assert.match(html, /1 &lt;b&gt;Way/);
+  assert.doesNotMatch(html, /TESTER/);
+  assert.equal(page.headers.get("Cache-Control"), "no-store");
+  assert.ok((await read(made.id)).openedAt);
+
+  await press(made.path);
+  await press(made.path, "made_up");
+  assert.equal((await read(made.id)).approvedAt, null);
+
+  await Promise.all([press(made.path, "salt_cell_clean"), press(made.path, "salt_cell_clean")]);
+  const stands = await read(made.id);
+  assert.deepEqual([stands.order, stands.items[0].approved, stands.approvedTotal], ["waiting", true, 50]);
+  assert.match(await (await app.request(made.path)).text(), /Service Approved/);
+  assert.equal((await ours(`/offers/${made.id}/withdraw`)).status, 409);
+});
+
+test("the same offer again is the same link, even at once; another price withdraws the first", async () => {
+  const [first, again] = await Promise.all([make(), make()]);
+  assert.equal(first.url, again.url);
+  const dearer = await make(85.5);
+  assert.notEqual(first.url, dearer.url);
+  assert.match(await (await app.request(first.path)).text(), /Link No Longer Active/);
+  assert.match(await (await app.request(dearer.path)).text(), /Approve for \$85\.50/);
+  assert.equal((await ours(`/offers/${dearer.id}/withdraw`)).status, 200);
+  assert.match(await (await app.request(dearer.path)).text(), /Link No Longer Active/);
+  clock = new Date("2027-01-10T00:00:00Z");
+  assert.equal((await ours(`/offers/not-an-id`, undefined, "GET")).status, 404);
+});
+
+test("an approval becomes one work order and tells nobody", async () => {
+  const made = await make();
+  await pass();
+  assert.deepEqual(orders, []);
+  await press(made.path, "salt_cell_clean");
+  await pass();
+  await pass();
+  assert.deepEqual([orders, told], [[made.id], []]);
+  assert.equal((await read(made.id)).workOrder, "5300001");
+});
+
+test("a refused order is never sent again, and the office is told once the email goes", async () => {
+  const made = await make();
+  await press(made.path, "salt_cell_clean");
+  [answer, sent] = [{ is: "office", why: "no terms" }, false];
+  await pass();
+  sent = true;
+  await pass();
+  await pass();
+  assert.deepEqual([orders.length, told.length, told[1]!.problem], [1, 2, "no terms"]);
+  assert.equal((await read(made.id)).order, "office");
+});
