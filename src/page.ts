@@ -56,9 +56,10 @@ const issue = (item: Item) => html`<div><b>${catalog[item.kind].equipment}</b><s
 
 // Every opened issue has the same sections in the same order.
 const detail = (item: Item) => {
-  const { equipment, includes, separate, howOften } = catalog[item.kind];
+  const { equipment, why, includes, separate, howOften } = catalog[item.kind];
   return html`<button class="hd" type="button" aria-expanded="true" aria-label="Close ${equipment}">${issue(item)}${cross}</button>
     <div class="d">${item.issue.details ? html`<p>${item.issue.details}</p>` : ""}
+      <section><h3>Why it matters</h3>${why}</section>
       <section><h3>What's included</h3>${includes.map(line => html`<div class="ck">${tick}<span>${line}</span></div>`)}</section>
       <section><h3>Why it's a separate service</h3>${separate}</section>
       <section><h3>How often</h3>${howOften}</section></div>`;

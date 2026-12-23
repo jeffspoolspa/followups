@@ -9,6 +9,8 @@ export type Work = {
   findings: string[];
   title: string;
   priceCents: number;
+  /** One sentence that fits every finding. */
+  why: string;
   /** What the customer is promised. The technician's note covers each of these, so change the two together. */
   includes: string[];
   separate: string;
@@ -29,6 +31,7 @@ export const catalog: Record<Kind, Work> = {
     ],
     title: "Salt cell clean and inspection",
     priceCents: 5000,
+    why: "A dirty or worn cell makes less chlorine, which your pool needs to stay clean and safe.",
     includes: [
       "Acid wash to remove calcium build-up from the plates",
       "Inspection of the plates, wiring and housing for early signs of wear or damage",

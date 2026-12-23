@@ -16,8 +16,8 @@ becomes one work order in ION, on assignment pending for the office. Nothing her
 - **Issue**: what the technician reported: one or more findings from the kind's fixed list, and optional additional
   details in our words.
 - **Kind**: one thing we can offer (`src/catalog.ts`): the equipment, the findings that can be reported on it, its title,
-  usual price, the page's three sections (what's included, why it's a separate service, how often), and the technician's
-  note. Today only `salt_cell_clean`.
+  usual price, the page's four sections (why it matters, what's included, why it's a separate service, how often), and
+  the technician's note. Today only `salt_cell_clean`.
 - **ION request**: the exact call to ionservice that an approval becomes, kept with what came back: when it was sent, how
   many times, the status and the whole answer.
 - **Work order**: ION's. We keep only its number.
