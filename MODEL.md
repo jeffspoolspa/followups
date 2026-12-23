@@ -68,7 +68,7 @@ flowchart LR
 | Outside | Used for | Where |
 |---|---|---|
 | ionservice | the customer, and making the work order. Never ION directly | `src/ion.ts`, the only file with ION's ids |
-| Resend | emails to the office | `src/email.ts` |
+| commsservice | emails to the office. Never an email provider directly | `src/email.ts` |
 | Postgres | two tables, `offers` and `ion_requests`, in this app's own database | `schema.sql`, `src/store.ts` |
 
 It does not use jpsinternal, its database, or QuickBooks.

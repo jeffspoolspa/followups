@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { viaResend } from "./email.ts";
+import { viaCommsservice } from "./email.ts";
 import { follow } from "./follow.ts";
 import { ionservice } from "./ion.ts";
 import { server } from "./server.ts";
@@ -13,7 +13,7 @@ const setting = (name: string) => {
 
 const store = new Store(setting("DATABASE_URL"));
 const ion = ionservice(setting("IONSERVICE_URL"), setting("IONSERVICE_KEY"));
-const tellOffice = viaResend(setting("RESEND_API_KEY"), setting("OFFICE_EMAIL"));
+const tellOffice = viaCommsservice(setting("COMMSSERVICE_URL"), setting("COMMSSERVICE_KEY"), setting("OFFICE_EMAIL"));
 const app = server(store, ion, { apiKey: setting("API_KEY"), publicUrl: setting("PUBLIC_URL") });
 
 store.pool.on("error", failed => console.error("database connection lost:", failed.message));

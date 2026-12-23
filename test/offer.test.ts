@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { catalog } from "../src/catalog.ts";
 import { ionservice, meaning, workOrderRequest } from "../src/ion.ts";
 import { answered, approve, description, isOpen, LIFE, makeOffer, money, techNote, type Offer } from "../src/offer.ts";
-import { officeBody, officeSubject } from "../src/email.ts";
+import { officeBody, officeSubject, viaCommsservice } from "../src/email.ts";
 
 const now = new Date("2026-12-23T03:30:00Z");   // 10:30 PM on the 22nd, our time
 const after = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
@@ -64,6 +64,22 @@ test("the office email names the customer in the body, escaped, and never in the
   const odd = { ...approved, customerName: "TESTER <b>" };
   assert.ok((await officeBody(odd)).includes("TESTER &lt;b&gt;"));
   assert.ok(!officeSubject(odd).includes("TESTER"));
+});
+
+test("the office is told through commsservice, under a key that changes with the words", async t => {
+  const seen: { url: string; init: any }[] = [], status = [200, 503, 200];
+  t.mock.method(globalThis, "fetch", async (url: string, init: any) => { seen.push({ url, init }); return Response.json({}, { status: status.shift()! }); });
+  t.mock.method(console, "error", () => {});
+  const tell = viaCommsservice("https://comms.test/", "k", "office@example.com");
+  const late = { ...approved, problem: "no answer" };
+  assert.deepEqual([await tell(late), await tell(late), await tell({ ...late, problem: "refused" })], [true, false, true]);
+  assert.equal(seen[0]!.url, "https://comms.test/v1/emails");
+  const body = JSON.parse(seen[0]!.init.body);
+  assert.deepEqual([body.to, body.purpose, body.references], ["office@example.com", "transactional", [{ kind: "offer", id: offer.id }]]);
+  const keys = seen.map(one => one.init.headers["Idempotency-Key"]);
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[1], keys[2]);
+  assert.ok(keys[0].length <= 200);
 });
 
 // ---- ION ----
