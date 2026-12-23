@@ -31,7 +31,7 @@ export const catalog: Record<Kind, Work> = {
     ],
     title: "Salt cell clean and inspection",
     priceCents: 5000,
-    why: "A dirty or worn cell makes less chlorine, which your pool needs to stay clean and safe.",
+    why: "A dirty cell can struggle to produce chlorine, leaving the pool unsanitized and putting strain on the cell, which reduces its life.",
     includes: [
       "Acid wash to remove calcium build-up from the plates",
       "Inspection of the plates, wiring and housing for early signs of wear or damage",
