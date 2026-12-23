@@ -8,8 +8,9 @@ import { officeBody, officeSubject } from "../src/email.ts";
 const now = new Date("2026-12-23T03:30:00Z");   // 10:30 PM on the 22nd, our time
 const after = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
 const customer = { ref: "1", name: "TESTER, SAM", address: "1 Test Way, Testville, GA 30000", office: "Brunswick", active: true };
+const visit = { visitDate: "2026-12-21", technician: "Alex", nameOnPage: "Sam Tester" };
 const clean = { kind: "salt_cell_clean" as const, issue: { findings: ["Visible calcium build-up"], details: null } };
-const make = (over = {}, work = [clean]) => makeOffer({ ...customer, ...over }, "2026-12-21", work, "test", now);
+const make = (over = {}, work = [clean]) => makeOffer({ ...customer, ...over }, visit, work, "test", now);
 const offer = make() as Offer;
 const approved = approve(offer, ["salt_cell_clean"], now)!;
 
@@ -18,10 +19,10 @@ test("only active customers of Brunswick and St. Marys are offered work, at a pr
   assert.equal(make({ office: "Richmond Hill" }), "office_not_served");
   assert.equal(make({ office: null }), "office_not_served");
   assert.equal(make({ active: false }), "customer_inactive");
-  assert.equal(makeOffer(null, "2026-12-21", [clean], "test", now), "no_such_customer");
+  assert.equal(makeOffer(null, visit, [clean], "test", now), "no_such_customer");
   assert.equal(make({}, []), "items_not_distinct");
   assert.equal(make({}, [clean, clean]), "items_not_distinct");
-  for (const priceCents of [0, -1, NaN]) assert.equal(makeOffer(customer, "2026-12-21", [{ ...clean, priceCents }], "test", now), "price_not_positive");
+  for (const priceCents of [0, -1, NaN]) assert.equal(makeOffer(customer, visit, [{ ...clean, priceCents }], "test", now), "price_not_positive");
   for (const findings of [[], ["Haunted"]]) assert.equal(make({}, [{ ...clean, issue: { findings, details: null } }] as any), "finding_not_listed");
 });
 

@@ -1,4 +1,4 @@
-// The customer's page, to the design Carter approved on 2026-12-23. It names no customer.
+// The customer's page, to Carter's design (2026-12-23).
 import { readFileSync } from "node:fs";
 import { html, raw } from "hono/html";
 import { catalog } from "./catalog.ts";
@@ -18,8 +18,9 @@ const row = (name: string, cents: number, kind = "") => html`<div class="r ${kin
 const title = (item: Item) => catalog[item.kind].title;
 
 export const openPage = (offer: Offer) => shell("Service follow-up", html`
-  <h1>Service follow-up</h1>
-  <p class="ad">${offer.address.split(",")[0]}, ${day(offer.visitDate)}</p>
+  <section class="c v"><div><h1>${offer.nameOnPage}</h1><p class="ad">Service follow-up</p></div>
+    <dl>${[["Visit date", day(offer.visitDate)], ["Technician", offer.technician], ["Address", offer.address.split(",")[0]]]
+      .map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></section>
   <div class="cols">
     <section class="c is">
       <div class="ls"><h2>Issues reported</h2>${offer.items.map((item, n) =>
@@ -32,7 +33,7 @@ export const openPage = (offer: Offer) => shell("Service follow-up", html`
           ? offer.items.map(item => html`<input type="hidden" name="item" value="${item.kind}">${row(title(item), item.priceCents)}`)
           : offer.items.map(item => html`<label class="r"><input type="checkbox" name="item" value="${item.kind}" data-cents="${item.priceCents}" checked><span>${title(item)}</span><span>${money(item.priceCents)}</span></label>`)}</div>
         ${row("Total", total(offer.items), "t")}
-        <button class="ok">Approve ${arrow}</button>
+        <button class="ok"><span>Approve ${offer.items.length} item${offer.items.length > 1 ? "s" : ""}</span>${arrow}</button>
       </form>
     </section>
   </div>

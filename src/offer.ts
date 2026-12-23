@@ -18,6 +18,10 @@ export type Offer = {
   address: string;
   /** The visit the notice follows, YYYY-MM-DD. */
   visitDate: string;
+  /** The technician's first name. */
+  technician: string;
+  /** The customer as the notice writes them, not as ION does. */
+  nameOnPage: string;
   items: Item[];
   by: string;
   createdAt: Date;
@@ -44,7 +48,7 @@ export const TELL_AFTER = HOUR;
 export const GIVE_UP_AFTER = 20 * HOUR;
 
 export function makeOffer(
-  customer: Customer | null, visitDate: string, work: { kind: Kind; issue: Issue; priceCents?: number }[], by: string, now: Date,
+  customer: Customer | null, visit: Pick<Offer, "visitDate" | "technician" | "nameOnPage">, work: { kind: Kind; issue: Issue; priceCents?: number }[], by: string, now: Date,
 ): Offer | Refusal {
   if (work.length === 0 || new Set(work.map(w => w.kind)).size !== work.length) return "items_not_distinct";
   if (work.some(({ kind, issue }) => !issue.findings.length || issue.findings.some(one => !catalog[kind].findings.includes(one))))
@@ -56,7 +60,7 @@ export function makeOffer(
   if (items.some(item => !Number.isSafeInteger(item.priceCents) || item.priceCents <= 0)) return "price_not_positive";
   return {
     id: randomUUID(), token: randomBytes(24).toString("base64url"),
-    customerRef: customer.ref, customerName: customer.name, address: customer.address, visitDate, items, by,
+    customerRef: customer.ref, customerName: customer.name, address: customer.address, ...visit, items, by,
     createdAt: now, expiresAt: new Date(now.getTime() + LIFE), openedAt: null, withdrawnAt: null, approvedAt: null,
     order: "none", workOrder: null, problem: null, officeToTell: false, officeToldAt: null,
   };
@@ -67,7 +71,7 @@ export const approvedItems = (offer: Offer) => offer.items.filter(item => item.a
 export const total = (items: Item[]) => items.reduce((sum, item) => sum + item.priceCents, 0);
 export const sharesWork = (a: Offer, b: Offer) => a.items.some(x => b.items.some(y => y.kind === x.kind));
 export const sameOffer = (a: Offer, b: Offer) => {
-  const key = (offer: Offer) => JSON.stringify([offer.address, offer.visitDate,
+  const key = (offer: Offer) => JSON.stringify([offer.address, offer.visitDate, offer.technician, offer.nameOnPage,
     offer.items.map(i => JSON.stringify([i.kind, i.priceCents, i.issue.findings, i.issue.details])).sort()]);
   return key(a) === key(b);
 };

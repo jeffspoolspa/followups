@@ -10,7 +10,9 @@ becomes one work order in ION, on assignment pending for the office. Nothing her
 ## Words
 
 - **Offer**: work put to one customer on one link. Holds the customer as ION had them that day (id, name, address), the
-  date of the visit it follows, the items, who made it, and the link's token.
+  name to show on the page, the visit it follows (its date and the technician's first name), the items, who made it, and the link's token.
+- **Name on the page**: the customer's name as the notice writes it. ION's is mostly in capitals, surname first, and
+  sometimes carries office marks, so it is never shown.
 - **Item**: one kind of work in an offer, the issue it answers, its price, and whether the customer approved it.
 - **Issue**: what the technician reported: one or more findings from the kind's fixed list, and optional additional
   details in our words.
@@ -59,7 +61,8 @@ flowchart LR
    approved item. A resend is the saved request to the character, under the same key.
 9. An order that was refused, or may have gone through without an answer, is never sent again. The office is told.
 10. The office is also told when an order is an hour late, or reads back differently in ION.
-11. A customer's name is never in an email subject, and never on the page.
+11. A customer's name is never in an email subject. The page shows it with the street until they approve (Carter,
+    2026-12-23); after that, and on a closed link, neither is shown.
 
 ## Edges
 

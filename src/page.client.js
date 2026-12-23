@@ -18,7 +18,7 @@ function expander(p){
   const go=(el,a,b,start=0,end=1)=>run.push(el.animate(opening?[a,b]:[b,a],{delay:T*start,duration:T*(end-start),easing:end-start<1?'ease-out':'cubic-bezier(.32,.72,0,1)',fill:'both'}));
   go(p,{height:px(h0)},{height:px(h1)});
   go(bx,{left:px(c.x),top:px(c.y),width:px(c.w),height:px(c.h),borderRadius:'16px'},{left:'-1px',top:'-1px',width:px(w+2),height:px(h1),borderRadius:'26px'});
-  go(bx,{borderColor:'#e6e6e6'},{borderColor:'transparent'},opening?.1:.45,opening?.55:.9);
+  go(bx,{backgroundColor:'#f5f5f5'},{backgroundColor:'#fff'});
   els.forEach((el,n)=>go(el,{transform:`translate(${n==2?from[2].cx-to[2].cx:from[n].x-to[n].x}px,${n==2?from[2].cy-to[2].cy:from[n].y-to[n].y}px)`+(n?'':` scale(${k})`)+(n==2?' rotate(0deg)':'')},{transform:'translate(0,0)'+(n?'':' scale(1)')+(n==2?' rotate(45deg)':'')}));
   // The list and the detail never show at the same time: one leaves before the other arrives.
   const d=ov.querySelector('.d');
@@ -39,8 +39,10 @@ const show=()=>{
  if(!boxes.length)return;
  const cents=boxes.reduce((sum,box)=>sum+(box.checked?Number(box.dataset.cents):0),0);
  form.querySelector('.t').lastElementChild.textContent='$'+(cents/100).toLocaleString('en-US',{minimumFractionDigits:2});
+ const n=boxes.filter(box=>box.checked).length;
+ ok.firstElementChild.textContent=n?`Approve ${n} item${n>1?'s':''}`:'Select an item to approve';
  boxes.forEach(box=>box.parentNode.classList.toggle('off',!box.checked));
- ok.disabled=!boxes.some(box=>box.checked);
+ ok.disabled=!n;
 };
 form.addEventListener('change',show);
 form.addEventListener('submit',()=>{ok.disabled=true});
