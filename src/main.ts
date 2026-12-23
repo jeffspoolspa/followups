@@ -7,7 +7,8 @@ import { Store } from "./store.ts";
 
 const setting = (name: string) => {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set (see .env.example)`);
+  // A placeholder left in would be a key anyone could guess.
+  if (!value || value === "REPLACE_ME") throw new Error(`${name} is not set (see .env.example)`);
   return value;
 };
 
