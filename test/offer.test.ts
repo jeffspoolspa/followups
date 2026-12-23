@@ -8,7 +8,7 @@ import { officeBody, officeSubject } from "../src/email.ts";
 const now = new Date("2026-12-23T03:30:00Z");   // 10:30 PM on the 22nd, our time
 const after = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
 const customer = { ref: "1", name: "TESTER, SAM", address: "1 Test Way, Testville, GA 30000", office: "Brunswick", active: true };
-const visit = { visitDate: "2026-12-21", technician: "Alex", nameOnPage: "Sam Tester" };
+const visit = { visitDate: "2026-12-21", technician: "Alex" };
 const clean = { kind: "salt_cell_clean" as const, issue: { findings: ["Visible calcium build-up"], details: null } };
 const make = (over = {}, work = [clean]) => makeOffer({ ...customer, ...over }, visit, work, "test", now);
 const offer = make() as Offer;

@@ -28,7 +28,7 @@ Send `Authorization: Bearer <API_KEY>`.
 
 ```
 POST /offers
-{ "ionCustomerId": "123", "by": "name", "nameOnPage": "Sam Tester", "visitDate": "2026-12-22", "technician": "Alex",
+{ "ionCustomerId": "123", "by": "name", "visitDate": "2026-12-22", "technician": "Alex",
   "items": [ { "kind": "salt_cell_clean", "findings": ["Visible calcium build-up"], "details": "optional", "price": 50 } ] }
 → 200 { "id", "url", "items", "total", "expiresAt", "approvedAt", "order", "workOrder", "problem", … }
 → 400 missing | unknown_kind | visit_date_not_a_date | …

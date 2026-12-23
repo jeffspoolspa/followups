@@ -10,9 +10,8 @@ becomes one work order in ION, on assignment pending for the office. Nothing her
 ## Words
 
 - **Offer**: work put to one customer on one link. Holds the customer as ION had them that day (id, name, address), the
-  name to show on the page, the visit it follows (its date and the technician's first name), the items, who made it, and the link's token.
-- **Name on the page**: the customer's name as the notice writes it. ION's is mostly in capitals, surname first, and
-  sometimes carries office marks, so it is never shown.
+  visit it follows (its date and the technician's first name), the items, who made it, and the link's token.
+- **Account ID**: ION's customer id, under the name the customer sees on the page.
 - **Item**: one kind of work in an offer, the issue it answers, its price, and whether the customer approved it.
 - **Issue**: what the technician reported: one or more findings from the kind's fixed list, and optional additional
   details in our words.
@@ -53,7 +52,7 @@ flowchart LR
 3. Every item says what was found, only in the words of its kind's list.
 4. A customer has one open link per piece of work. The same offer again is the same link; a different one that shares
    work with it replaces it.
-5. The token is random. A link never carries a customer or work order number.
+5. The token is random. The link itself never carries an account ID or work order number.
 6. Opening the link approves nothing. Only the button does, with at least one item ticked. An offer of one item has no
    box to tick.
 7. The first approval stands. Items left out are closed with it; offering one again takes a new link.
@@ -61,8 +60,8 @@ flowchart LR
    approved item. A resend is the saved request to the character, under the same key.
 9. An order that was refused, or may have gone through without an answer, is never sent again. The office is told.
 10. The office is also told when an order is an hour late, or reads back differently in ION.
-11. A customer's name is never in an email subject. The page shows it with the street until they approve (Carter,
-    2026-12-23); after that, and on a closed link, neither is shown.
+11. A customer's name is never in an email subject. It is never on the page either, which shows the account
+    ID and the street (Carter, 2026-12-23).
 
 ## Edges
 

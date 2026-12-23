@@ -20,8 +20,6 @@ export type Offer = {
   visitDate: string;
   /** The technician's first name. */
   technician: string;
-  /** The customer as the notice writes them, not as ION does. */
-  nameOnPage: string;
   items: Item[];
   by: string;
   createdAt: Date;
@@ -48,7 +46,7 @@ export const TELL_AFTER = HOUR;
 export const GIVE_UP_AFTER = 20 * HOUR;
 
 export function makeOffer(
-  customer: Customer | null, visit: Pick<Offer, "visitDate" | "technician" | "nameOnPage">, work: { kind: Kind; issue: Issue; priceCents?: number }[], by: string, now: Date,
+  customer: Customer | null, visit: Pick<Offer, "visitDate" | "technician">, work: { kind: Kind; issue: Issue; priceCents?: number }[], by: string, now: Date,
 ): Offer | Refusal {
   if (work.length === 0 || new Set(work.map(w => w.kind)).size !== work.length) return "items_not_distinct";
   if (work.some(({ kind, issue }) => !issue.findings.length || issue.findings.some(one => !catalog[kind].findings.includes(one))))
@@ -71,7 +69,7 @@ export const approvedItems = (offer: Offer) => offer.items.filter(item => item.a
 export const total = (items: Item[]) => items.reduce((sum, item) => sum + item.priceCents, 0);
 export const sharesWork = (a: Offer, b: Offer) => a.items.some(x => b.items.some(y => y.kind === x.kind));
 export const sameOffer = (a: Offer, b: Offer) => {
-  const key = (offer: Offer) => JSON.stringify([offer.address, offer.visitDate, offer.technician, offer.nameOnPage,
+  const key = (offer: Offer) => JSON.stringify([offer.address, offer.visitDate, offer.technician,
     offer.items.map(i => JSON.stringify([i.kind, i.priceCents, i.issue.findings, i.issue.details])).sort()]);
   return key(a) === key(b);
 };

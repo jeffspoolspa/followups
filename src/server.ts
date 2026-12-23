@@ -21,7 +21,7 @@ export function server(store: Store, ion: Ion, settings: { apiKey: string; publi
   const shape = (offer: Offer) => ({
     id: offer.id, url: `${settings.publicUrl.replace(/\/$/, "")}/approve/${offer.token}`,
     customerName: offer.customerName, address: offer.address, visitDate: offer.visitDate,
-    technician: offer.technician, nameOnPage: offer.nameOnPage,
+    technician: offer.technician,
     items: offer.items.map(item => ({ kind: item.kind, title: catalog[item.kind].title, ...item.issue, price: item.priceCents / 100, approved: item.approved })),
     total: total(offer.items) / 100, approvedTotal: total(approvedItems(offer)) / 100,
     createdAt: offer.createdAt, expiresAt: offer.expiresAt, openedAt: offer.openedAt, withdrawnAt: offer.withdrawnAt,
@@ -44,7 +44,7 @@ export function server(store: Store, ion: Ion, settings: { apiKey: string; publi
   app.post("/offers", async c => {
     const body = await c.req.json().catch(() => null) as any;
     const items = Array.isArray(body?.items) ? body.items : [];
-    const missing = ["ionCustomerId", "by", "nameOnPage", "technician"].filter(field => typeof body?.[field] !== "string" || !body[field].trim());
+    const missing = ["ionCustomerId", "by", "technician"].filter(field => typeof body?.[field] !== "string" || !body[field].trim());
     if (missing.length || !items.length) return c.json({ code: "missing", fields: items.length ? missing : [...missing, "items"] }, 400);
     if (!items.every((item: any) => isKind(item?.kind))) return c.json({ code: "unknown_kind", kinds: Object.keys(catalog) }, 400);
     if (!items.every((item: any) => item.price == null || typeof item.price === "number")) return c.json({ code: "price_not_a_number" }, 400);
@@ -52,7 +52,7 @@ export function server(store: Store, ion: Ion, settings: { apiKey: string; publi
     if (!items.every((item: any) => Array.isArray(item.findings) && (item.details == null || typeof item.details === "string")))
       return c.json({ code: "findings_required" }, 400);
     const made = makeOffer(await ion.customer(body.ionCustomerId.trim()),
-      { visitDate: body.visitDate, technician: body.technician.trim(), nameOnPage: body.nameOnPage.trim() },
+      { visitDate: body.visitDate, technician: body.technician.trim() },
       items.map((item: any) => ({ kind: item.kind, issue: { findings: item.findings, details: item.details?.trim() || null }, ...(item.price == null ? {} : { priceCents: Math.round(item.price * 100) }) })), body.by.trim(), now());
     if (typeof made === "string") return c.json({ code: made }, made === "no_such_customer" ? 404 : 422);
     return c.json(shape(await store.add(made)));

@@ -6,7 +6,7 @@ import type { Kind } from "./catalog.ts";
 
 const read = (row: any): Offer => ({
   id: row.id, token: row.token, customerRef: row.customer_ref, customerName: row.customer_name, address: row.address,
-  visitDate: row.visit_date, technician: row.technician, nameOnPage: row.name_on_page, items: row.items, by: row.made_by, createdAt: row.created_at, expiresAt: row.expires_at, openedAt: row.opened_at,
+  visitDate: row.visit_date, technician: row.technician, items: row.items, by: row.made_by, createdAt: row.created_at, expiresAt: row.expires_at, openedAt: row.opened_at,
   withdrawnAt: row.withdrawn_at, approvedAt: row.approved_at, order: row.order_status, workOrder: row.work_order,
   problem: row.problem, officeToTell: row.office_to_tell, officeToldAt: row.office_told_at,
 });
@@ -50,9 +50,9 @@ export class Store {
       if (same) return same;
       for (const one of open.filter(one => sharesWork(one, offer))) await save(db, { ...one, withdrawnAt: offer.createdAt });
       await db.query(
-        `insert into offers (id, token, customer_ref, customer_name, address, visit_date, technician, name_on_page, items, made_by, created_at, expires_at, order_status, office_to_tell)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-        [offer.id, offer.token, offer.customerRef, offer.customerName, offer.address, offer.visitDate, offer.technician, offer.nameOnPage, JSON.stringify(offer.items), offer.by,
+        `insert into offers (id, token, customer_ref, customer_name, address, visit_date, technician, items, made_by, created_at, expires_at, order_status, office_to_tell)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [offer.id, offer.token, offer.customerRef, offer.customerName, offer.address, offer.visitDate, offer.technician, JSON.stringify(offer.items), offer.by,
           offer.createdAt, offer.expiresAt, offer.order, offer.officeToTell]);
       return offer;
     });

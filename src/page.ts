@@ -1,4 +1,4 @@
-// The customer's page, to Carter's design (2026-12-23).
+// The customer's page, to Carter's design (2026-12-23). It never names the customer.
 import { readFileSync } from "node:fs";
 import { html, raw } from "hono/html";
 import { catalog } from "./catalog.ts";
@@ -18,8 +18,8 @@ const row = (name: string, cents: number, kind = "") => html`<div class="r ${kin
 const title = (item: Item) => catalog[item.kind].title;
 
 export const openPage = (offer: Offer) => shell("Service follow-up", html`
-  <section class="c v"><div><h1>${offer.nameOnPage}</h1><p class="ad">Service follow-up</p></div>
-    <dl>${[["Visit date", day(offer.visitDate)], ["Technician", offer.technician], ["Address", offer.address.split(",")[0]]]
+  <section class="c v"><h1>Service follow-up</h1>
+    <dl>${[["Account ID", offer.customerRef], ["Visit date", day(offer.visitDate)], ["Technician", offer.technician], ["Address", offer.address.split(",")[0]]]
       .map(([name, value]) => html`<div><dt>${name}</dt><dd>${value}</dd></div>`)}</dl></section>
   <div class="cols">
     <section class="c is">

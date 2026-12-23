@@ -36,9 +36,8 @@ const ours = (path: string, body?: unknown, method = "POST", key = "secret") => 
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
 });
 const clean = { kind: "salt_cell_clean", findings: ["Visible calcium build-up", "Leaking"], details: "Heavy <i>scale" };
-const names = { technician: "Alex", nameOnPage: "Sam & Co" };
 const make = async (price?: number) => {
-  const response = await ours("/offers", { ionCustomerId: "1", by: "test", visitDate: "2026-12-21", ...names, items: [{ ...clean, price }] });
+  const response = await ours("/offers", { ionCustomerId: "1", by: "test", visitDate: "2026-12-21", technician: "Alex", items: [{ ...clean, price }] });
   assert.equal(response.status, 200);
   const made = await response.json() as any;
   return { ...made, path: new URL(made.url).pathname };
@@ -58,21 +57,21 @@ test("what cannot be offered is refused by name", async () => {
   const code = async (body: unknown) => { const r = await ours("/offers", body); return [r.status, (await r.json() as any).code]; };
   const items = [clean], visitDate = "2026-12-21";
   assert.deepEqual(await code({ items }), [400, "missing"]);
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", ...names, items: [{ kind: "toString" }] }), [400, "unknown_kind"]);
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", ...names, items: [{ ...clean, price: "5" }] }), [400, "price_not_a_number"]);
-  assert.deepEqual(await code({ ionCustomerId: "404", by: "t", ...names, visitDate, items }), [404, "no_such_customer"]);
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", ...names, visitDate: "2026-02-30", items }), [400, "visit_date_not_a_date"]);
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", ...names, visitDate, items: [{ kind: "salt_cell_clean" }] }), [400, "findings_required"]);
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", ...names, visitDate, items: [{ ...clean, findings: ["Haunted"] }] }), [422, "finding_not_listed"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", technician: "Alex", items: [{ kind: "toString" }] }), [400, "unknown_kind"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", technician: "Alex", items: [{ ...clean, price: "5" }] }), [400, "price_not_a_number"]);
+  assert.deepEqual(await code({ ionCustomerId: "404", by: "t", technician: "Alex", visitDate, items }), [404, "no_such_customer"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", technician: "Alex", visitDate: "2026-02-30", items }), [400, "visit_date_not_a_date"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", technician: "Alex", visitDate, items: [{ kind: "salt_cell_clean" }] }), [400, "findings_required"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", technician: "Alex", visitDate, items: [{ ...clean, findings: ["Haunted"] }] }), [422, "finding_not_listed"]);
   office = "Savannah";
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", ...names, visitDate, items }), [422, "office_not_served"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", technician: "Alex", visitDate, items }), [422, "office_not_served"]);
 });
 
 test("opening the link approves nothing; the button does, once; an unticked page stays open", async () => {
   const made = await make();
   const page = await app.request(made.path), html = await page.text();
   assert.match(html, /Total<\/span><span>\$50\.00</);
-  assert.match(html, /Sam &amp; Co<.*12\/21\/2026<.*Alex<.*1 &lt;b&gt;Way</s);
+  assert.match(html, /Account ID<\/dt><dd>1<.*12\/21\/2026<.*Alex<.*1 &lt;b&gt;Way</s);
   assert.match(html, /Visible calcium build-up, leaking/);
   assert.match(html, /Heavy &lt;i&gt;scale/);
   assert.equal((await app.request("/figtree.woff2")).headers.get("Content-Type"), "font/woff2");
@@ -88,9 +87,7 @@ test("opening the link approves nothing; the button does, once; an unticked page
   await Promise.all([press(made.path, "salt_cell_clean"), press(made.path, "salt_cell_clean")]);
   const stands = await read(made.id);
   assert.deepEqual([stands.order, stands.items[0].approved, stands.approvedTotal], ["waiting", true, 50]);
-  const thanks = await (await app.request(made.path)).text();
-  assert.match(thanks, /Our office will contact you to schedule/);
-  assert.doesNotMatch(thanks, /Sam/);
+  assert.match(await (await app.request(made.path)).text(), /Our office will contact you to schedule/);
   assert.equal((await ours(`/offers/${made.id}/withdraw`)).status, 409);
 });
 
