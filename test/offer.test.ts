@@ -8,7 +8,8 @@ import { officeBody, officeSubject } from "../src/email.ts";
 const now = new Date("2026-12-23T03:30:00Z");   // 10:30 PM on the 22nd, our time
 const after = (hours: number) => new Date(now.getTime() + hours * 3_600_000);
 const customer = { ref: "1", name: "TESTER, SAM", address: "1 Test Way, Testville, GA 30000", office: "Brunswick", active: true };
-const make = (over = {}, work = [{ kind: "salt_cell_clean" as const }]) => makeOffer({ ...customer, ...over }, work, "test", now);
+const clean = { kind: "salt_cell_clean" as const, issue: { findings: ["Visible calcium build-up"], details: null } };
+const make = (over = {}, work = [clean]) => makeOffer({ ...customer, ...over }, "2026-12-21", work, "test", now);
 const offer = make() as Offer;
 const approved = approve(offer, ["salt_cell_clean"], now)!;
 
@@ -17,10 +18,11 @@ test("only active customers of Brunswick and St. Marys are offered work, at a pr
   assert.equal(make({ office: "Richmond Hill" }), "office_not_served");
   assert.equal(make({ office: null }), "office_not_served");
   assert.equal(make({ active: false }), "customer_inactive");
-  assert.equal(makeOffer(null, [{ kind: "salt_cell_clean" }], "test", now), "no_such_customer");
+  assert.equal(makeOffer(null, "2026-12-21", [clean], "test", now), "no_such_customer");
   assert.equal(make({}, []), "items_not_distinct");
-  assert.equal(make({}, [{ kind: "salt_cell_clean" }, { kind: "salt_cell_clean" }]), "items_not_distinct");
-  for (const priceCents of [0, -1, NaN]) assert.equal(makeOffer(customer, [{ kind: "salt_cell_clean", priceCents }], "test", now), "price_not_positive");
+  assert.equal(make({}, [clean, clean]), "items_not_distinct");
+  for (const priceCents of [0, -1, NaN]) assert.equal(makeOffer(customer, "2026-12-21", [{ ...clean, priceCents }], "test", now), "price_not_positive");
+  for (const findings of [[], ["Haunted"]]) assert.equal(make({}, [{ ...clean, issue: { findings, details: null } }] as any), "finding_not_listed");
 });
 
 test("a lapsed or withdrawn link approves nothing, nor does choosing nothing, and the first approval stands", () => {
@@ -32,7 +34,7 @@ test("a lapsed or withdrawn link approves nothing, nor does choosing nothing, an
 });
 
 test("the work order is worded from the approved items only, on our day", () => {
-  const item = { kind: "salt_cell_clean" as const, priceCents: 5000, approved: true };
+  const item = { ...clean, priceCents: 5000, approved: true };
   const several = { ...approved, items: [item, { ...item, priceCents: 1250 }, { ...item, priceCents: 40000, approved: false }] };
   assert.equal(description(several), "Approved online by customer on 12/22/2026. Salt cell clean and inspection. Salt cell clean and inspection.");
   assert.equal(techNote(several).split("SALT CELL CLEAN AND INSPECTION").length, 3);
@@ -54,7 +56,7 @@ test("the technician's note covers what the customer is promised, as plain bulle
   const { techNote: note } = catalog.salt_cell_clean;
   for (const promised of ["Acid wash", "Plates", "Wiring", "Housing"]) assert.ok(note.includes(promised));
   assert.ok(!note.includes("["));
-  assert.deepEqual([money(5000), money(6499), money(123400)], ["$50", "$64.99", "$1,234"]);
+  assert.deepEqual([money(5000), money(6499), money(123400)], ["$50.00", "$64.99", "$1,234.00"]);
 });
 
 test("the office email names the customer in the body, escaped, and never in the subject", async () => {

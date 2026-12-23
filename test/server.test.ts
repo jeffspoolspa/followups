@@ -35,8 +35,9 @@ beforeEach(async () => {
 const ours = (path: string, body?: unknown, method = "POST", key = "secret") => app.request(path, {
   method, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
 });
+const clean = { kind: "salt_cell_clean", findings: ["Visible calcium build-up", "Leaking"], details: "Heavy <i>scale" };
 const make = async (price?: number) => {
-  const response = await ours("/offers", { ionCustomerId: "1", by: "test", items: [{ kind: "salt_cell_clean", price }] });
+  const response = await ours("/offers", { ionCustomerId: "1", by: "test", visitDate: "2026-12-21", items: [{ ...clean, price }] });
   assert.equal(response.status, 200);
   const made = await response.json() as any;
   return { ...made, path: new URL(made.url).pathname };
@@ -48,26 +49,32 @@ test("our doors need the key and the customer's page does not", async () => {
   assert.equal((await ours("/offers", {}, "POST", "wrong")).status, 401);
   assert.equal((await app.request("/offers/x")).status, 401);
   assert.equal((await app.request("/offers/x/withdraw", { method: "POST" })).status, 401);
-  assert.match(await (await app.request("/approve/5262051")).text(), /Link No Longer Active/);
+  assert.match(await (await app.request("/approve/5262051")).text(), /Link no longer active/);
   assert.equal((await press("/approve/5262051", "salt_cell_clean")).status, 303);
 });
 
 test("what cannot be offered is refused by name", async () => {
   const code = async (body: unknown) => { const r = await ours("/offers", body); return [r.status, (await r.json() as any).code]; };
-  const items = [{ kind: "salt_cell_clean" }];
+  const items = [clean], visitDate = "2026-12-21";
   assert.deepEqual(await code({ items }), [400, "ion_customer_id_by_and_items_required"]);
   assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items: [{ kind: "toString" }] }), [400, "unknown_kind"]);
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items: [{ kind: "salt_cell_clean", price: "5" }] }), [400, "price_not_a_number"]);
-  assert.deepEqual(await code({ ionCustomerId: "404", by: "t", items }), [404, "no_such_customer"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items: [{ ...clean, price: "5" }] }), [400, "price_not_a_number"]);
+  assert.deepEqual(await code({ ionCustomerId: "404", by: "t", visitDate, items }), [404, "no_such_customer"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", visitDate: "2026-02-30", items }), [400, "visit_date_not_a_date"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", visitDate, items: [{ kind: "salt_cell_clean" }] }), [400, "findings_required"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", visitDate, items: [{ ...clean, findings: ["Haunted"] }] }), [422, "finding_not_listed"]);
   office = "Savannah";
-  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", items }), [422, "office_not_served"]);
+  assert.deepEqual(await code({ ionCustomerId: "1", by: "t", visitDate, items }), [422, "office_not_served"]);
 });
 
 test("opening the link approves nothing; the button does, once; an unticked page stays open", async () => {
   const made = await make();
   const page = await app.request(made.path), html = await page.text();
-  assert.match(html, /Approve for \$50</);
-  assert.match(html, /1 &lt;b&gt;Way/);
+  assert.match(html, /Total<\/span><span>\$50\.00</);
+  assert.match(html, /1 &lt;b&gt;Way, 12\/21\/2026/);
+  assert.match(html, /Visible calcium build-up, leaking/);
+  assert.match(html, /Heavy &lt;i&gt;scale/);
+  assert.equal((await app.request("/figtree.woff2")).headers.get("Content-Type"), "font/woff2");
   assert.doesNotMatch(html, /TESTER/);
   assert.equal(page.headers.get("Cache-Control"), "no-store");
   assert.ok((await read(made.id)).openedAt);
@@ -80,7 +87,7 @@ test("opening the link approves nothing; the button does, once; an unticked page
   await Promise.all([press(made.path, "salt_cell_clean"), press(made.path, "salt_cell_clean")]);
   const stands = await read(made.id);
   assert.deepEqual([stands.order, stands.items[0].approved, stands.approvedTotal], ["waiting", true, 50]);
-  assert.match(await (await app.request(made.path)).text(), /Service Approved/);
+  assert.match(await (await app.request(made.path)).text(), /Our office will contact you to schedule/);
   assert.equal((await ours(`/offers/${made.id}/withdraw`)).status, 409);
 });
 
@@ -89,10 +96,10 @@ test("the same offer again is the same link, even at once; another price withdra
   assert.equal(first.url, again.url);
   const dearer = await make(85.5);
   assert.notEqual(first.url, dearer.url);
-  assert.match(await (await app.request(first.path)).text(), /Link No Longer Active/);
-  assert.match(await (await app.request(dearer.path)).text(), /Approve for \$85\.50/);
+  assert.match(await (await app.request(first.path)).text(), /Link no longer active/);
+  assert.match(await (await app.request(dearer.path)).text(), /\$85\.50/);
   assert.equal((await ours(`/offers/${dearer.id}/withdraw`)).status, 200);
-  assert.match(await (await app.request(dearer.path)).text(), /Link No Longer Active/);
+  assert.match(await (await app.request(dearer.path)).text(), /Link no longer active/);
   clock = new Date("2027-01-10T00:00:00Z");
   assert.equal((await ours(`/offers/not-an-id`, undefined, "GET")).status, 404);
 });

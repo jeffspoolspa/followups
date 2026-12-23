@@ -1,67 +1,70 @@
-// The customer's page. It names no customer. The look is a placeholder until Carter approves the new design.
+// The customer's page, to the design Carter approved on 2026-12-23. It names no customer.
+import { readFileSync } from "node:fs";
 import { html, raw } from "hono/html";
 import { catalog } from "./catalog.ts";
 import { approvedItems, money, total, type Item, type Offer } from "./offer.ts";
 
-const phone = html`<a href="tel:+19125540636">(912) 554-0636</a>`;
+const beside = (file: string) => raw(readFileSync(new URL(file, import.meta.url), "utf8"));
+const css = beside("./page.css"), script = beside("./page.client.js");
 
-export const openPage = (offer: Offer) => shell("Approve Service", html`
-  <p class="small">${offer.address}</p>
-  <form method="post">
-    ${offer.items.map(item => card(item, true))}
-    <button>Approve for ${money(total(offer.items))}</button>
-  </form>
-  ${choosing}
-  <p class="small">Approving authorizes this work. You are not charged today; the work is billed after it is completed.</p>
-  <p class="small">Questions? Call the office at ${phone}.</p>`);
+const icon = (size: number, box: number, width: number, path: string) => raw(`<svg viewBox="0 0 ${box} ${box}" width="${size}" height="${size}"
+  fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`);
+const plus = icon(20, 20, 1.6, '<path d="M4 10h12"/><path d="M10 4v12"/>');
+const tick = icon(16, 16, 1.8, '<path d="M3 8.500l3.300 3.300L13 4.500"/>');
+const arrow = icon(18, 18, 1.8, '<path d="M3 9h12M10.500 4.500L15 9l-4.500 4.500"/>');
+
+const day = (visitDate: string) => { const [year, month, date] = visitDate.split("-"); return `${month}/${date}/${year}`; };
+const row = (name: string, cents: number, kind = "") => html`<div class="r ${kind}"><span>${name}</span><span>${money(cents)}</span></div>`;
+const title = (item: Item) => catalog[item.kind].title;
+
+export const openPage = (offer: Offer) => shell("Service follow-up", html`
+  <h1>Service follow-up</h1>
+  <p class="ad">${offer.address.split(",")[0]}, ${day(offer.visitDate)}</p>
+  <div class="cols">
+    <section class="c is">
+      <div class="ls"><h2>Issues reported</h2>${offer.items.map((item, n) =>
+        html`<button class="i" type="button" data-n="${n}" aria-expanded="false"><div class="hd">${issue(item)}</div></button>`)}</div>
+      ${offer.items.map(item => html`<template>${detail(item)}</template>`)}
+    </section>
+    <section class="c"><h2>Recommended parts and services</h2>
+      <form method="post">
+        <div class="list">${offer.items.length === 1
+          ? offer.items.map(item => html`<input type="hidden" name="item" value="${item.kind}">${row(title(item), item.priceCents)}`)
+          : offer.items.map(item => html`<label class="r"><input type="checkbox" name="item" value="${item.kind}" data-cents="${item.priceCents}" checked><span>${title(item)}</span><span>${money(item.priceCents)}</span></label>`)}</div>
+        ${row("Total", total(offer.items), "t")}
+        <button class="ok">Approve ${arrow}</button>
+      </form>
+    </section>
+  </div>
+  <script>${script}</script>`);
 
 export const approvedPage = (offer: Offer) => {
   const left = offer.items.filter(item => !item.approved);
-  return shell("Service Approved", html`
-    <p>Thank you. We have your approval and the office will schedule the work.</p>
-    <p class="small">${offer.address}</p>
-    ${approvedItems(offer).map(item => card(item, false))}
-    ${left.length ? html`<p class="small">Not approved: ${left.map(item => catalog[item.kind].title).join(", ")}.</p>` : ""}
-    <p class="small">To change or cancel, call the office at ${phone}.</p>`);
+  return shell("Thank you", html`<div class="c done"><h1>Thank you</h1>
+    <p class="ad">Our office will contact you to schedule.</p>
+    <div class="list">${approvedItems(offer).map(item => row(title(item), item.priceCents))}</div>
+    ${row("Total", total(approvedItems(offer)), "t")}
+    ${left.length ? html`<p class="x">Not approved: ${left.map(title).join(", ")}</p>` : ""}</div>`);
 };
 
-export const closedPage = () => shell("Link No Longer Active", html`
-  <p>This approval link has expired or is no longer active. Please call the office at ${phone} and we will help you.</p>`);
+export const closedPage = () => shell("Link no longer active", html`<div class="c done"><h1>Link no longer active</h1>
+  <p class="ad">This link has expired or was replaced. Please call the office and we will help you.</p></div>`);
 
-const card = (item: Item, choose: boolean) => html`
-  <div class="card">
-    <label class="row"><strong>${choose
-      ? html`<input type="checkbox" name="item" value="${item.kind}" data-cents="${item.priceCents}" checked> ` : ""}${catalog[item.kind].title}</strong>
-      <strong class="price">${money(item.priceCents)}</strong></label>
-    <ul>${catalog[item.kind].includes.map(line => html`<li>${line}</li>`)}</ul>
-  </div>`;
+const issue = (item: Item) => html`<div><b>${catalog[item.kind].equipment}</b><span>${
+  item.issue.findings.map((one, n) => n ? one[0]!.toLowerCase() + one.slice(1) : one).join(", ")}</span></div>${plus}`;
 
-// The button carries the total of what is ticked and waits for a tick. The server decides either way.
-const choosing = raw(`<script>
-  const form = document.querySelector("form"), button = form.querySelector("button"), boxes = [...form.querySelectorAll("input")];
-  const show = () => {
-    const cents = boxes.reduce((sum, box) => sum + (box.checked ? Number(box.dataset.cents) : 0), 0);
-    button.disabled = !boxes.some(box => box.checked);
-    button.textContent = button.disabled ? "Select an item to approve" : "Approve for $" + (cents / 100)
-      .toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
-  };
-  form.addEventListener("change", show);
-  form.addEventListener("submit", () => { button.disabled = true; });
-  show();
-</script>`);
+// Every opened issue has the same sections in the same order.
+const detail = (item: Item) => {
+  const { equipment, includes, separate, howOften } = catalog[item.kind];
+  return html`<button class="hd" type="button" aria-expanded="true" aria-label="Close ${equipment}">${issue(item)}</button>
+    <div class="d">${item.issue.details ? html`<p>${item.issue.details}</p>` : ""}
+      <section><h3>What's included</h3>${includes.map(line => html`<div class="ck">${tick}<span>${line}</span></div>`)}</section>
+      <section><h3>Why it's a separate service</h3>${separate}</section>
+      <section><h3>How often</h3>${howOften}</section></div>`;
+};
 
-const shell = (title: string, body: unknown) => html`<!doctype html>
+const shell = (name: string, body: unknown) => html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>${title}</title>
-<style>
-  body{margin:0;padding:24px 12px;background:#EEF2F6;color:#1C2733;font:16px/24px "Helvetica Neue",Helvetica,Arial,sans-serif}
-  main{max-width:480px;margin:0 auto;background:#fff;border-radius:8px;padding:24px}
-  img{display:block;margin:0 auto 16px} h1{margin:0 0 16px;padding-top:20px;border-top:3px solid #2F4A8A;font-size:20px;color:#2F4A8A}
-  .card{border:1px solid #E3E8EE;border-radius:6px;padding:16px;margin:16px 0}
-  .row{display:flex;justify-content:space-between;gap:16px} .price{color:#2F4A8A;font-size:20px}
-  input{width:20px;height:20px;margin:0 6px 0 0;vertical-align:-4px;accent-color:#2F4A8A}
-  ul{margin:12px 0 0;padding-left:20px} li{margin-bottom:6px} .small{font-size:14px;line-height:20px;color:#52606D}
-  button{width:100%;padding:14px;border:0;border-radius:6px;background:#2F4A8A;color:#fff;font:inherit;font-weight:700;cursor:pointer}
-  button:disabled{opacity:.6} button:focus-visible{outline:3px solid #8FA6DC;outline-offset:2px} a{color:#2F4A8A;white-space:nowrap}
-</style></head>
-<body><main><img src="https://vvprodiuwraceabviyes.supabase.co/storage/v1/object/public/email-assets/psa-logo-email.png" width="90" height="90" alt="Jeff's Pool &amp; Spa Service"><h1>${title}</h1>${body}</main></body></html>`;
+<meta name="robots" content="noindex"><title>${name} | Jeff's Pool &amp; Spa Service</title><style>${css}</style></head>
+<body><header><div class="w"><div class="pill">Jeff's Pool &amp; Spa Service</div><a class="pill" href="tel:+19125540636">Call Us: (912) 554-0636</a></div></header>
+<main class="w">${body}</main></body></html>`;

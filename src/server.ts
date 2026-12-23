@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
 import { catalog, isKind } from "./catalog.ts";
 import { workOrderRequest, type Ion } from "./ion.ts";
@@ -10,6 +11,8 @@ const same = (a: string, b: string) => {
   const digest = (text: string) => createHash("sha256").update(text).digest();
   return timingSafeEqual(digest(a), digest(b));
 };
+const isDay = (value: unknown) => typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value)
+  && new Date(`${value}T00:00:00Z`).toJSON()?.slice(0, 10) === value;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function server(store: Store, ion: Ion, settings: { apiKey: string; publicUrl: string }, now = () => new Date()) {
@@ -17,14 +20,18 @@ export function server(store: Store, ion: Ion, settings: { apiKey: string; publi
 
   const shape = (offer: Offer) => ({
     id: offer.id, url: `${settings.publicUrl.replace(/\/$/, "")}/approve/${offer.token}`,
-    customerName: offer.customerName, address: offer.address,
-    items: offer.items.map(item => ({ kind: item.kind, title: catalog[item.kind].title, price: item.priceCents / 100, approved: item.approved })),
+    customerName: offer.customerName, address: offer.address, visitDate: offer.visitDate,
+    items: offer.items.map(item => ({ kind: item.kind, title: catalog[item.kind].title, ...item.issue, price: item.priceCents / 100, approved: item.approved })),
     total: total(offer.items) / 100, approvedTotal: total(approvedItems(offer)) / 100,
     createdAt: offer.createdAt, expiresAt: offer.expiresAt, openedAt: offer.openedAt, withdrawnAt: offer.withdrawnAt,
     approvedAt: offer.approvedAt, order: offer.order, workOrder: offer.workOrder, problem: offer.problem,
   });
 
   app.get("/health", c => c.text("ok"));
+
+  const font = readFile(new URL("./figtree.woff2", import.meta.url));
+  app.get("/figtree.woff2", async c =>
+    c.body(new Uint8Array(await font), 200, { "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" }));
 
   // ---- ours: make, read and withdraw a link ----
 
@@ -40,8 +47,11 @@ export function server(store: Store, ion: Ion, settings: { apiKey: string; publi
       return c.json({ code: "ion_customer_id_by_and_items_required" }, 400);
     if (!items.every((item: any) => isKind(item?.kind))) return c.json({ code: "unknown_kind", kinds: Object.keys(catalog) }, 400);
     if (!items.every((item: any) => item.price == null || typeof item.price === "number")) return c.json({ code: "price_not_a_number" }, 400);
-    const made = makeOffer(await ion.customer(body.ionCustomerId.trim()),
-      items.map((item: any) => ({ kind: item.kind, ...(item.price == null ? {} : { priceCents: Math.round(item.price * 100) }) })), body.by.trim(), now());
+    if (!isDay(body.visitDate)) return c.json({ code: "visit_date_not_a_date" }, 400);
+    if (!items.every((item: any) => Array.isArray(item.findings) && (item.details == null || typeof item.details === "string")))
+      return c.json({ code: "findings_required" }, 400);
+    const made = makeOffer(await ion.customer(body.ionCustomerId.trim()), body.visitDate,
+      items.map((item: any) => ({ kind: item.kind, issue: { findings: item.findings, details: item.details?.trim() || null }, ...(item.price == null ? {} : { priceCents: Math.round(item.price * 100) }) })), body.by.trim(), now());
     if (typeof made === "string") return c.json({ code: made }, made === "no_such_customer" ? 404 : 422);
     return c.json(shape(await store.add(made)));
   });

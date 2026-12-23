@@ -5,7 +5,8 @@ create table if not exists offers (
   customer_ref text not null,
   customer_name text not null,
   address text not null,
-  items jsonb not null check (jsonb_typeof(items) = 'array' and items <> '[]'),   -- [{kind, priceCents, approved}]
+  visit_date date not null,
+  items jsonb not null check (jsonb_typeof(items) = 'array' and items <> '[]'),   -- [{kind, issue: {findings, details}, priceCents, approved}]
   made_by text not null,
   created_at timestamptz not null,
   expires_at timestamptz not null,

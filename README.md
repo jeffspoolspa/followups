@@ -13,7 +13,7 @@ cp .env.example .env     # fill it in; never commit it
 node --env-file=.env src/main.ts
 ```
 
-It makes its own table when it starts. **Run one copy**: the pass that makes work orders assumes it is alone.
+It makes its own tables when it starts. **Run one copy**: the pass that makes work orders assumes it is alone.
 
 ## Check
 
@@ -28,15 +28,16 @@ Send `Authorization: Bearer <API_KEY>`.
 
 ```
 POST /offers
-{ "ionCustomerId": "123", "by": "name", "items": [ { "kind": "salt_cell_clean", "price": 50 } ] }
+{ "ionCustomerId": "123", "by": "name", "visitDate": "2026-12-22",
+  "items": [ { "kind": "salt_cell_clean", "findings": ["Visible calcium build-up"], "details": "optional", "price": 50 } ] }
 → 200 { "id", "url", "items", "total", "expiresAt", "approvedAt", "order", "workOrder", "problem", … }
-→ 404 no_such_customer · 422 customer_inactive | office_not_served | price_not_positive | items_not_distinct
+→ 404 no_such_customer · 422 customer_inactive | office_not_served | price_not_positive | items_not_distinct | finding_not_listed
 
 GET  /offers/{id}
 POST /offers/{id}/withdraw     → 409 already_approved
 ```
 
-`price` can be left out. Nothing is sent to the customer: put `url` in the notice.
+`price` can be left out; `findings` come from the kind's list in `src/catalog.ts`. Nothing is sent to the customer: put `url` in the notice.
 
 ## Deploy
 

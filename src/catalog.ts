@@ -4,10 +4,15 @@
 export type Kind = "salt_cell_clean";
 
 export type Work = {
+  equipment: string;
+  /** What can be reported on it: the fixed wording of the follow-up email's issue list. */
+  findings: string[];
   title: string;
   priceCents: number;
   /** What the customer is promised. The technician's note covers each of these, so change the two together. */
   includes: string[];
+  separate: string;
+  howOften: string;
   /** Plain bullets: nothing can be ticked in a work order. */
   techNote: string;
 };
@@ -17,12 +22,19 @@ export const offices = ["Brunswick", "St. Marys"];
 
 export const catalog: Record<Kind, Work> = {
   salt_cell_clean: {
+    equipment: "Salt cell",
+    findings: [
+      "Visible calcium build-up", "Check cell light on", "Salt reading does not match test", "Not producing chlorine",
+      "Off due to cold water", "Low salt level", "Leaking",
+    ],
     title: "Salt cell clean and inspection",
     priceCents: 5000,
     includes: [
-      "Acid wash to remove calcium buildup from the plates",
+      "Acid wash to remove calcium build-up from the plates",
       "Inspection of the plates, wiring and housing for early signs of wear or damage",
     ],
+    separate: "Cleaning requires careful handling to avoid damaging the cell's electrical components. It is done by a technician trained in cell cleaning who knows what to look for during the inspection.",
+    howOften: "Every 3 months. Sooner if you notice low chlorine levels, inconsistent salt readings, visible build-up or error codes on the cell display.",
     techNote: `SALT CELL CLEAN AND INSPECTION
 
 Clean

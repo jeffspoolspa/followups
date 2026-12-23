@@ -6,7 +6,7 @@ import type { Kind } from "./catalog.ts";
 
 const read = (row: any): Offer => ({
   id: row.id, token: row.token, customerRef: row.customer_ref, customerName: row.customer_name, address: row.address,
-  items: row.items, by: row.made_by, createdAt: row.created_at, expiresAt: row.expires_at, openedAt: row.opened_at,
+  visitDate: row.visit_date, items: row.items, by: row.made_by, createdAt: row.created_at, expiresAt: row.expires_at, openedAt: row.opened_at,
   withdrawnAt: row.withdrawn_at, approvedAt: row.approved_at, order: row.order_status, workOrder: row.work_order,
   problem: row.problem, officeToTell: row.office_to_tell, officeToldAt: row.office_told_at,
 });
@@ -15,6 +15,8 @@ const save = (db: pg.Pool | pg.PoolClient, o: Offer) => db.query(
   `update offers set items = $2, opened_at = $3, withdrawn_at = $4, approved_at = $5, order_status = $6, work_order = $7,
    problem = $8, office_to_tell = $9, office_told_at = $10 where id = $1`,
   [o.id, JSON.stringify(o.items), o.openedAt, o.withdrawnAt, o.approvedAt, o.order, o.workOrder, o.problem, o.officeToTell, o.officeToldAt]);
+
+pg.types.setTypeParser(pg.types.builtins.DATE, day => day);   // a day stays a day: no clock, no zone
 
 export class Store {
   readonly pool: pg.Pool;
@@ -48,9 +50,9 @@ export class Store {
       if (same) return same;
       for (const one of open.filter(one => sharesWork(one, offer))) await save(db, { ...one, withdrawnAt: offer.createdAt });
       await db.query(
-        `insert into offers (id, token, customer_ref, customer_name, address, items, made_by, created_at, expires_at, order_status, office_to_tell)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [offer.id, offer.token, offer.customerRef, offer.customerName, offer.address, JSON.stringify(offer.items), offer.by,
+        `insert into offers (id, token, customer_ref, customer_name, address, visit_date, items, made_by, created_at, expires_at, order_status, office_to_tell)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [offer.id, offer.token, offer.customerRef, offer.customerName, offer.address, offer.visitDate, JSON.stringify(offer.items), offer.by,
           offer.createdAt, offer.expiresAt, offer.order, offer.officeToTell]);
       return offer;
     });
