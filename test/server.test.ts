@@ -72,7 +72,7 @@ test("opening the link approves nothing; the button does, once; an unticked page
   const page = await app.request(made.path), html = await page.text();
   assert.match(html, /Total<\/span><span>\$50\.00</);
   assert.match(html, /Account ID<\/dt><dd>1<.*12\/21\/2026<.*Alex<.*1 &lt;b&gt;Way</s);
-  assert.match(html, /Visible calcium build-up, leaking/);
+  assert.match(html, /<i>Visible calcium build-up,<\/i> <i>leaking<\/i>/);
   assert.match(html, /Heavy &lt;i&gt;scale/);
   assert.equal((await app.request("/figtree.woff2")).headers.get("Content-Type"), "font/woff2");
   assert.doesNotMatch(html, /TESTER/);

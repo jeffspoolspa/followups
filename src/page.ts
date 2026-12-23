@@ -9,7 +9,7 @@ const css = beside("./page.css"), script = beside("./page.client.js");
 
 const icon = (size: number, box: number, width: number, path: string) => raw(`<svg viewBox="0 0 ${box} ${box}" width="${size}" height="${size}"
   fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`);
-const plus = icon(20, 20, 1.6, '<path d="M4 10h12"/><path d="M10 4v12"/>');
+const cross = icon(20, 20, 1.6, '<path d="M5.500 5.500l9 9M14.500 5.500l-9 9"/>');
 const tick = icon(16, 16, 1.8, '<path d="M3 8.500l3.300 3.300L13 4.500"/>');
 const arrow = icon(18, 18, 1.8, '<path d="M3 9h12M10.500 4.500L15 9l-4.500 4.500"/>');
 
@@ -24,7 +24,7 @@ export const openPage = (offer: Offer) => shell("Service follow-up", html`
   <div class="cols">
     <section class="c is">
       <div class="ls"><h2>Issues reported</h2>${offer.items.map((item, n) =>
-        html`<button class="i" type="button" data-n="${n}" aria-expanded="false"><div class="hd">${issue(item)}</div></button>`)}</div>
+        html`<button class="i" type="button" data-n="${n}" aria-expanded="false"><div class="hd">${issue(item)}<span class="go">Details</span></div></button>`)}</div>
       ${offer.items.map(item => html`<template>${detail(item)}</template>`)}
     </section>
     <section class="c"><h2>Recommended parts and services</h2>
@@ -52,12 +52,12 @@ export const closedPage = () => shell("Link no longer active", html`<div class="
   <p class="ad">This link has expired or was replaced. Please call the office and we will help you.</p></div>`);
 
 const issue = (item: Item) => html`<div><b>${catalog[item.kind].equipment}</b><span>${
-  item.issue.findings.map((one, n) => n ? one[0]!.toLowerCase() + one.slice(1) : one).join(", ")}</span></div>${plus}`;
+  item.issue.findings.map((one, n, all) => html`<i>${n ? one[0]!.toLowerCase() + one.slice(1) : one}${n < all.length - 1 ? "," : ""}</i> `)}</span></div>`;
 
 // Every opened issue has the same sections in the same order.
 const detail = (item: Item) => {
   const { equipment, includes, separate, howOften } = catalog[item.kind];
-  return html`<button class="hd" type="button" aria-expanded="true" aria-label="Close ${equipment}">${issue(item)}</button>
+  return html`<button class="hd" type="button" aria-expanded="true" aria-label="Close ${equipment}">${issue(item)}${cross}</button>
     <div class="d">${item.issue.details ? html`<p>${item.issue.details}</p>` : ""}
       <section><h3>What's included</h3>${includes.map(line => html`<div class="ck">${tick}<span>${line}</span></div>`)}</section>
       <section><h3>Why it's a separate service</h3>${separate}</section>

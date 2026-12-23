@@ -10,19 +10,20 @@ function expander(p){
   opening=!opening;
   if(run.length)return run.forEach(a=>a.reverse());
   // Measure both ends. The words then move with transforms only, so no text reflows on the way.
-  const parts=el=>['b','span','svg'].map(q=>el.querySelector('.hd '+q)),at=el=>{const o=p.getBoundingClientRect(),r=el.getBoundingClientRect();return{x:r.left-o.left-1,y:r.top-o.top-1,w:r.width,h:r.height,cx:r.left-o.left+r.width/2,cy:r.top-o.top+r.height/2}};
-  ov.hidden=true;state('');const h0=p.offsetHeight,c=at(card),from=parts(card).map(at),top=p.getBoundingClientRect().top;
+  const parts=el=>['b','div span'].map(q=>el.querySelector('.hd '+q)),at=el=>{const o=p.getBoundingClientRect(),r=el.getBoundingClientRect();return{x:r.left-o.left-1,y:r.top-o.top-1,w:r.width,h:r.height}};
+  ov.hidden=true;state('');const h0=p.offsetHeight,c=at(card),from=parts(card).map(at),link=card.querySelector('.go'),lk=at(link),top=p.getBoundingClientRect().top;
   ov.hidden=false;state('open');const h1=p.offsetHeight,w=p.clientWidth,els=parts(ov),to=els.map(at),k=parseFloat(getComputedStyle(parts(card)[0]).fontSize)/parseFloat(getComputedStyle(els[0]).fontSize);
-  bx=document.createElement('div');bx.className='bx';ov.before(bx);state('move');card.style.visibility='hidden';
+  bx=document.createElement('div');bx.className='bx';bx.append(link.cloneNode(true));Object.assign(bx.firstChild.style,{right:c.x+c.w-lk.x-lk.w+'px',top:lk.y-c.y+'px'});ov.before(bx);state('move');card.style.visibility='hidden';
   const still=matchMedia('(prefers-reduced-motion:reduce)').matches,T=still?0:480,px=n=>n+'px';
   const go=(el,a,b,start=0,end=1)=>run.push(el.animate(opening?[a,b]:[b,a],{delay:T*start,duration:T*(end-start),easing:end-start<1?'ease-out':'cubic-bezier(.32,.72,0,1)',fill:'both'}));
   go(p,{height:px(h0)},{height:px(h1)});
   go(bx,{left:px(c.x),top:px(c.y),width:px(c.w),height:px(c.h),borderRadius:'16px'},{left:'-1px',top:'-1px',width:px(w+2),height:px(h1),borderRadius:'26px'});
   go(bx,{backgroundColor:'#f5f5f5'},{backgroundColor:'#fff'});
-  els.forEach((el,n)=>go(el,{transform:`translate(${n==2?from[2].cx-to[2].cx:from[n].x-to[n].x}px,${n==2?from[2].cy-to[2].cy:from[n].y-to[n].y}px)`+(n?'':` scale(${k})`)+(n==2?' rotate(0deg)':'')},{transform:'translate(0,0)'+(n?'':' scale(1)')+(n==2?' rotate(45deg)':'')}));
+  els.forEach((el,n)=>go(el,{transform:`translate(${from[n].x-to[n].x}px,${from[n].y-to[n].y}px)`+(n?'':` scale(${k})`)},{transform:'translate(0,0)'+(n?'':' scale(1)')}));
+  const x=ov.querySelector('.hd svg');
   // The list and the detail never show at the same time: one leaves before the other arrives.
   const d=ov.querySelector('.d');
-  if(opening){go(ls,{opacity:1},{opacity:0},0,.2);go(d,{opacity:0},{opacity:1},.2,.7)}else{go(d,{opacity:0},{opacity:1},0,.2);go(ls,{opacity:1},{opacity:0},.4,.9)}
+  if(opening){go(ls,{opacity:1},{opacity:0},0,.2);go(bx.firstChild,{opacity:1},{opacity:0},0,.2);go(x,{opacity:0},{opacity:1},.2,.7);go(d,{opacity:0},{opacity:1},.2,.7)}else{go(d,{opacity:0},{opacity:1},0,.2);go(x,{opacity:0},{opacity:1},0,.2);go(bx.firstChild,{opacity:1},{opacity:0},.4,.9);go(ls,{opacity:1},{opacity:0},.4,.9)}
   if(top<0)scrollTo({top:scrollY+top-12,behavior:still?'auto':'smooth'});
   run[0].onfinish=settle;
  };
