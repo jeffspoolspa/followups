@@ -29,8 +29,8 @@ QuickBooks sends, and the code that guards their wallet.
 - **Method** (payment): a card or bank account in the customer's QuickBooks wallet. We keep its QuickBooks id, brand and
   last four digits with the payment, never a full number.
 - **Wallet** (payment): all the methods QuickBooks has for the customer. Read each time the page opens, never copied.
-- **Default** (payment): the method shown first. jpsinternal holds it: the one the customer chose, until a newer one is
-  added.
+- **Default** (payment): the method shown first. jpsinternal holds it: the one the customer chose, or the newest when they
+  have not chosen.
 - **Autopay** (payment): the method charged for monthly maintenance. jpsinternal holds it, on the maintenance agreement.
   It is separate from the default.
 - **Payment request** (payment): the exact charge an approval asks for, kept with what came back, as an ION request is.
@@ -119,7 +119,9 @@ flowchart LR
     Once entered, it covers changes in that browser for thirty minutes.
 27. Changing the default never moves autopay, and moving autopay never changes the default.
 28. Autopay can be moved here, not started or stopped. Starting it needs the terms of service, in the billing portal.
-29. Card and bank numbers go only into the card vault's own form, never through this app.
+29. A method added here pays for this work. It does not replace a default the customer chose: only Make default in Manage
+    wallet does (Carter, 2026-12-28).
+30. Card and bank numbers go only into the card vault's own form, never through this app.
 
 ## Edges
 
@@ -137,9 +139,8 @@ It does not use jpsinternal's code or its database.
 
 ## Still open
 
-- Adding a method makes it the default today, and rule 25 does not cover that: anyone with the link could change the default
-  by adding a card. Proposed: a method added here is used for this payment, and a default the customer chose stays until
-  they change it with a code. That is a change in jpsinternal.
+- Rule 29 needs a change in jpsinternal, where a newer method replaces a chosen default (`DefaultMethod`, Carter,
+  2026-11-02).
 - jpsinternal's billing API finds a customer only by its own account id, and names methods by its own ids. This app has
   QuickBooks' ids. It needs a way to ask by those before the default or autopay can be shown.
 - Service billing charges the newest method, not the default. Until that changes, a new default does not decide what later
