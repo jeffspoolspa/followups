@@ -113,7 +113,7 @@ flowchart LR
 ### Wallet
 
 23. The payment page shows one method: the default. A method is added there only when the wallet is empty. Everything else
-    is done in Manage wallet, a page of its own that returns to the payment page (Carter, 2026-12-28).
+    is done in Manage wallet, a modal over the payment page (Carter, 2026-12-28).
 24. Manage wallet looks and reads like Payment methods in the customer portal (Carter, 2026-12-28). It lists every method
     with its status and expiry, says which is the default and which is on autopay, and is where one is added or removed.
     To pay with a different method, the customer makes it the default.
@@ -122,8 +122,9 @@ flowchart LR
 26. The wallet code is the customer portal's sign-in code: it works for ten minutes and five tries. Once entered, it keeps
     the wallet open in that browser for thirty minutes. If the email reaches more than one account, the wallet is the one
     of the customer on the link, never another.
-27. Default, autopay and removals are marked first. Save lists what will change, applies all of it together, and returns to
-    the payment page, which shows the default. Leaving without saving changes none of them.
+27. Default, autopay and removals are marked first. Save lists what will change, applies all of it together, and closes
+    the modal. The payment page then shows the default. Closing without saving changes none of them. The code, adding a
+    method and the confirmation are steps in the same modal, never a second one on top.
 28. An added method is in the wallet as soon as the card vault takes it, saved or not. It becomes the default only if the
     customer marks it. jpsinternal makes a newer method the default, so after one is added the app sets the default that
     stood before.
