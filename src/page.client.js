@@ -46,6 +46,8 @@ const show=()=>{
  ok.disabled=!n;
 };
 form.addEventListener('change',show);
-form.addEventListener('submit',()=>{ok.disabled=true});
-addEventListener('pageshow',()=>{ok.disabled=false;show()});
+// From the press until the next page, the button says so. Coming back to this page puts it as it was.
+const label=ok.firstElementChild,before=label.textContent;
+form.addEventListener('submit',()=>{ok.disabled=true;ok.classList.add('busy');label.textContent='Approving'});
+addEventListener('pageshow',()=>{ok.disabled=false;ok.classList.remove('busy');label.textContent=before;show()});
 }
