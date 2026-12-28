@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { html } from "hono/html";
 import { catalog } from "./catalog.ts";
 import type { TellOffice } from "./follow.ts";
@@ -17,14 +18,21 @@ export const officeBody = async (offer: Offer) => String(await html`
       ["What happened", offer.problem ?? ""]].map(([name, value]) => html`<tr><td><b>${name}</b></td><td>${value}</td></tr>`)}
   </table>`);
 
-export const viaResend = (key: string, to: string): TellOffice => async offer => {
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST", signal: AbortSignal.timeout(15_000),
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `${offer.id}-${offer.order}` },
+/** Through commsservice (its docs/api.md), which picks the sender. The key holds the words too: it refuses a key whose
+ * message has changed, and an order's problem can change between tries. */
+export const viaCommsservice = (url: string, key: string, to: string): TellOffice => async offer => {
+  const html = await officeBody(offer);
+  const response = await fetch(`${url.replace(/\/$/, "")}/v1/emails`, {
+    method: "POST", signal: AbortSignal.timeout(30_000),
+    headers: {
+      Authorization: `Bearer ${key}`, "Content-Type": "application/json",
+      "Idempotency-Key": `${offer.id}-${offer.order}-${createHash("sha256").update(html).digest("hex").slice(0, 16)}`,
+    },
     body: JSON.stringify({
-      from: "Jeff's Pool & Spa Service <notifications@jeffspoolspa.com>", to, subject: officeSubject(offer), html: await officeBody(offer),
+      to, subject: officeSubject(offer), html, purpose: "transactional", reason: "online_approval_problem",
+      references: [{ kind: "offer", id: offer.id }],
     }),
   });
-  if (!response.ok) console.error(`the office was not told of offer ${offer.id}: Resend answered ${response.status}`);
+  if (!response.ok) console.error(`the office was not told of offer ${offer.id}: commsservice answered ${response.status}`);
   return response.ok;
 };
