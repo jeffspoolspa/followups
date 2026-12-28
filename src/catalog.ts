@@ -29,7 +29,7 @@ export const catalog: Record<Kind, Work> = {
       "Visible calcium build-up", "Check cell light on", "Salt reading does not match test", "Not producing chlorine",
       "Off due to cold water", "Low salt level", "Leaking",
     ],
-    title: "Salt cell clean and inspection",
+    title: "Salt cell clean & inspection",
     priceCents: 5000,
     why: "A dirty cell can struggle to produce chlorine, leaving the pool unsanitized and putting strain on the cell, which reduces its life.",
     includes: [
