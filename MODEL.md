@@ -92,9 +92,9 @@ flowchart LR
 ### Payment
 
 12. The method is charged at approval, before the work order is made (Carter, 2026-12-28).
-13. The page shows the default, already picked, with Manage wallet beside it, and an invoice by email as the other choice.
-    With no method on file, that choice reads No card on file and cannot be picked, Manage wallet stays beside it, and the
-    invoice is picked (Carter, 2026-12-28).
+13. The page shows the default, already picked, with Manage wallet beside it, and an invoice by email as the other
+    choice. With no method on file, that choice reads No card on file and cannot be picked, Manage wallet stays beside
+    it, and the invoice is picked (Carter, 2026-12-28).
 14. One approval makes at most one charge, for the total of the approved items. The payment request is saved before it is
     sent. A resend is the same request under the same key, which cannot charge twice.
 15. Declined approves nothing. The link stays open. The customer takes the invoice, or sets another default in Manage
@@ -118,18 +118,18 @@ flowchart LR
 24. Manage wallet looks and reads like Payment methods in the customer portal (Carter, 2026-12-28). It lists every method
     with its status and expiry, says which is the default and which is on autopay, and is where one is added or removed.
     To pay with a different method, the customer makes it the default.
-25. Manage wallet opens only with a wallet code, because the link has no sign-in and changing the default or autopay needs
-    one (Carter, 2026-12-28). With no email in QuickBooks, Manage wallet is not offered, so
-    a customer with no method either can only choose the invoice.
+25. Manage wallet opens only with a wallet code, because the link has no sign-in and changing the default or autopay
+    needs one (Carter, 2026-12-28). With no email in QuickBooks, Manage wallet is not offered, so a customer with no
+    method either can only choose the invoice.
 26. The wallet code is the customer portal's sign-in code: it works for ten minutes and five tries. Once entered, it keeps
     the wallet open in that browser for thirty minutes. If the email reaches more than one account, the wallet is the one
     of the customer on the link, never another.
 27. Default, autopay and removals are marked first. Save lists what will change, applies all of it together, and closes
     the modal. The payment page then shows the default. Closing without saving changes none of them. The code, adding a
     method and the confirmation are steps in the same modal, never a second one on top.
-28. An added method is in the wallet as soon as the card vault takes it, saved or not. It becomes the default only if the
-    customer marks it, or if it is the only one, and then the payment page has it picked. jpsinternal makes a newer method the default, so after one is added the app sets the default that
-    stood before.
+28. An added method is in the wallet as soon as the card vault takes it, saved or not. It becomes the default only if
+    the customer marks it, or if it is the only one, and then the payment page has it picked. jpsinternal makes a newer
+    method the default, so after one is added the app sets the default that stood before.
 29. Autopay is never required (Carter, 2026-12-28). It can be moved, turned off or turned on. Turning it on needs the terms
     of service agreed to; turning it off says the customer then pays each invoice themselves. Changing the default never
     moves autopay, and moving autopay never changes the default.
