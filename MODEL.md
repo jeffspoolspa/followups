@@ -7,7 +7,7 @@ What this app knows, and the rules it keeps. Change this first, then the code.
 A follow-up notice carries one link. The customer opens it, ticks the work they want and approves. What they approved
 becomes one work order in ION, on assignment pending for the office. They choose how to pay on the same page: a card or
 bank account on file, a new one, or an invoice by email. The only things sent to a customer are a payment's receipt, which
-QuickBooks sends, and the code that guards their wallet.
+QuickBooks sends, and the code that opens their wallet.
 
 **Payment is agreed here first and is not built yet.** Everything marked (payment) below waits for the code.
 
@@ -35,7 +35,7 @@ QuickBooks sends, and the code that guards their wallet.
   It is separate from the default.
 - **Payment request** (payment): the exact charge an approval asks for, kept with what came back, as an ION request is.
 - **Wallet code** (payment): a short code sent to the email QuickBooks has for the customer. It proves who is asking
-  before the default or autopay changes.
+  before the wallet page opens.
 
 ## An offer's life
 
@@ -96,7 +96,8 @@ flowchart LR
     With no method on file it shows the form to add one instead (Carter, 2026-12-28).
 14. One approval makes at most one charge, for the total of the approved items. The payment request is saved before it is
     sent. A resend is the same request under the same key, which cannot charge twice.
-15. Declined approves nothing. The link stays open and the customer picks again, which is a new payment request.
+15. Declined approves nothing. The link stays open. The customer takes the invoice, or sets another default in Manage
+    wallet and tries again, which is a new payment request.
 16. With no clear answer the link is held: no second approval, no withdrawal, no expiry. The same request is sent again
     until there is an answer. The office is told after an hour.
 17. Money taken but not yet written in QuickBooks counts as paid. The work order goes ahead and the same request is sent
@@ -111,16 +112,21 @@ flowchart LR
 
 ### Wallet
 
-23. Manage wallet lists every method, says which is the default and which is on autopay, and offers to add one.
-24. Using another method for this payment changes nothing else and needs no code.
-25. Making a method the default, or moving autopay to it, needs a wallet code first (Carter, 2026-12-28), because the link
-    has no sign-in. With no email in QuickBooks, neither is offered.
+23. The payment page shows one method: the default. A method is added there only when the wallet is empty. Everything else
+    is done in Manage wallet, a page of its own that returns to the payment page (Carter, 2026-12-28).
+24. Manage wallet lists every method, says which is the default and which is on autopay, and is where another is added. To
+    pay with a different method, the customer makes it the default.
+25. Manage wallet opens only with a wallet code, because the link has no sign-in and changing the default or autopay needs
+    one (Carter, 2026-12-28). With no email in QuickBooks, Manage wallet is not offered.
 26. A wallet code works for ten minutes, for five tries, on the offer and browser that asked. At most three are sent an hour.
-    Once entered, it covers changes in that browser for thirty minutes.
-27. Changing the default never moves autopay, and moving autopay never changes the default.
-28. Autopay can be moved here, not started or stopped. Starting it needs the terms of service, in the billing portal.
-29. A method added here pays for this work. It does not replace a default the customer chose: only Make default in Manage
-    wallet does (Carter, 2026-12-28).
+    Once entered, it keeps the wallet open in that browser for thirty minutes.
+27. Save applies the default and autopay as they are marked, then returns to the payment page, which shows the default.
+    Leaving without saving changes neither.
+28. An added method is in the wallet as soon as the card vault takes it, saved or not. It becomes the default only if the
+    customer marks it. jpsinternal makes a newer method the default, so after one is added the app has jpsinternal read
+    the wallet again and then sets the default that stood before.
+29. Changing the default never moves autopay, and moving autopay never changes the default. Autopay can be moved here, not
+    started or stopped. Starting it needs the terms of service, in the billing portal.
 30. Card and bank numbers go only into the card vault's own form, never through this app.
 
 ## Edges
@@ -139,8 +145,6 @@ It does not use jpsinternal's code or its database.
 
 ## Still open
 
-- Rule 29 needs a change in jpsinternal, where a newer method replaces a chosen default (`DefaultMethod`, Carter,
-  2026-11-02).
 - jpsinternal's billing API finds a customer only by its own account id, and names methods by its own ids. This app has
   QuickBooks' ids. It needs a way to ask by those before the default or autopay can be shown.
 - Service billing charges the newest method, not the default. Until that changes, a new default does not decide what later
