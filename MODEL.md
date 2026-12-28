@@ -114,20 +114,25 @@ flowchart LR
 
 23. The payment page shows one method: the default. A method is added there only when the wallet is empty. Everything else
     is done in Manage wallet, a page of its own that returns to the payment page (Carter, 2026-12-28).
-24. Manage wallet lists every method, says which is the default and which is on autopay, and is where another is added. To
-    pay with a different method, the customer makes it the default.
+24. Manage wallet looks and reads like Payment methods in the customer portal (Carter, 2026-12-28). It lists every method
+    with its status and expiry, says which is the default and which is on autopay, and is where one is added or removed.
+    To pay with a different method, the customer makes it the default.
 25. Manage wallet opens only with a wallet code, because the link has no sign-in and changing the default or autopay needs
     one (Carter, 2026-12-28). With no email in QuickBooks, Manage wallet is not offered.
-26. A wallet code works for ten minutes, for five tries, on the offer and browser that asked. At most three are sent an hour.
-    Once entered, it keeps the wallet open in that browser for thirty minutes.
-27. Save applies the default and autopay as they are marked, then returns to the payment page, which shows the default.
-    Leaving without saving changes neither.
+26. The wallet code is the customer portal's sign-in code: it works for ten minutes and five tries. Once entered, it keeps
+    the wallet open in that browser for thirty minutes. If the email reaches more than one account, the wallet is the one
+    of the customer on the link, never another.
+27. Default, autopay and removals are marked first. Save lists what will change, applies all of it together, and returns to
+    the payment page, which shows the default. Leaving without saving changes none of them.
 28. An added method is in the wallet as soon as the card vault takes it, saved or not. It becomes the default only if the
-    customer marks it. jpsinternal makes a newer method the default, so after one is added the app has jpsinternal read
-    the wallet again and then sets the default that stood before.
-29. Changing the default never moves autopay, and moving autopay never changes the default. Autopay can be moved here, not
-    started or stopped. Starting it needs the terms of service, in the billing portal.
-30. Card and bank numbers go only into the card vault's own form, never through this app.
+    customer marks it. jpsinternal makes a newer method the default, so after one is added the app sets the default that
+    stood before.
+29. Autopay is never required (Carter, 2026-12-28). It can be moved, turned off or turned on. Turning it on needs the terms
+    of service agreed to; turning it off says the customer then pays each invoice themselves. Changing the default never
+    moves autopay, and moving autopay never changes the default.
+30. Any method can be removed (Carter, 2026-12-28). Removing the one on autopay turns autopay off. Removing the default
+    makes the newest one left the default, unless the customer marks another. With none left, the payment page asks for one.
+31. Card and bank numbers go only into the card vault's own form, never through this app.
 
 ## Edges
 
@@ -138,19 +143,18 @@ flowchart LR
 | Postgres | two tables, `offers` and `ion_requests`, in this app's own database | `schema.sql`, `src/store.ts` |
 | qboservice (payment) | the wallet, the charge, and the number on the payment. Never QuickBooks directly | not built |
 | card vault (payment) | the form that adds a method, shown inside our page | not built |
-| commsservice (payment) | the wallet code, to the customer | not built |
-| jpsinternal's billing API (payment) | reading and changing the default and autopay, and nothing else (Carter, 2026-12-28) | not built |
+| jpsinternal's customer portal API (payment) | the wallet code, and reading and changing the wallet: add, remove, default, autopay. Nothing else (Carter, 2026-12-28) | not built |
 
 It does not use jpsinternal's code or its database.
 
 ## Still open
 
-- jpsinternal's billing API finds a customer only by its own account id, and names methods by its own ids. This app has
-  QuickBooks' ids. It needs a way to ask by those before the default or autopay can be shown.
+- The portal API answers only after the code is entered, and names methods by its own ids. The payment page needs the default
+  before that, asked by QuickBooks customer id and answered with QuickBooks' id for the method. That one read is missing.
 - Service billing charges the newest method, not the default. Until that changes, a new default does not decide what later
   service work is charged to.
 - Bank accounts: included above. A bank payment can still bounce days after it is accepted.
-- The numbers in rules 16 and 26, and the wording of the code email.
+- The numbers in rule 16, the thirty minutes in rule 26, and whether the portal's code email reads right for this page.
 - Tax: a taxable flag per kind and the rate for each county (7% in Glynn; St. Marys to confirm). The salt cell clean is
   not taxed, so the page has no tax row yet.
 - The kinds after the salt cell clean (pump basket, pressure gauge): their wording and their ION items.
