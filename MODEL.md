@@ -4,7 +4,7 @@ What this app knows, and the rules it keeps. Change this first, then the code.
 
 ## What it is for
 
-A technician reports something. It becomes a follow-up, with what we recommend. The customer gets one link to their
+A technician's report becomes one or more follow-ups, each one issue with what we recommend. The customer gets one link to their
 follow-ups and accepts or declines each recommendation. Every answer is kept with exactly what the customer was shown,
 so it can be cited later. Accepted work becomes one work order in ION, on assignment pending for the office, and the
 customer chooses how to pay for it on the same page: a card or bank account on file, or an invoice by email. The only
@@ -16,11 +16,12 @@ record, marked (answers).
 
 ## Words
 
-- **Follow-up** (answers): one reported issue for one customer, from one visit. It starts as the technician's own words
-  and photos; the office then names the issue and sets one recommendation, with an estimate or without. It has a
-  customer, office, someone it is assigned to, a dated log of notes with who wrote each, and the Airtable ticket it came
-  from, if any. A visit with two issues is two follow-ups, shown together. It lives on after its link closes, until the
-  office closes it with an outcome.
+- **Report** (answers): what a technician sent in from one visit: their own words, photos, whether equipment was left
+  off, the customer and the office. Holds the id of the ticket it came from, if any, and a dated log of notes with who
+  wrote each. One report can name several issues, so one or more follow-ups come from it.
+- **Follow-up** (answers): one issue from a report, with one recommendation, with an estimate or without. The office names
+  the issue and sets the recommendation, and assigns it to someone. It lives on after its link closes, until the office
+  closes it with an outcome.
 - **Issue**: what the technician reported about one piece of equipment, or the chemicals that are low or out: one or
   more findings from a fixed list, and optional additional details in our words.
 - **Recommendation** (answers): what we advise for the issue. With an estimate, it is work we do for a price. Without
@@ -187,7 +188,7 @@ flowchart LR
 34. Each issue and its estimate rows point to each other on the page (Carter, 2026-12-28). A follow-up without an
     estimate has no row.
 35. Where a follow-up has several options, the first is shown and Swap changes it (Carter, 2026-12-28). Swapping changes
-    that follow-up's rows and the total, nothing else. Accepting accepts the option showing. Declining declines them
+    that follow-up's rows and the total, and clears its answer if it had one. Accepting accepts the option showing. Declining declines them
     all.
 36. Declining opens a modal, which the customer must confirm (Carter, 2026-12-28). Proposed words: "You are responsible
     for handling this issue. Maintenance may be paused if equipment is not working, or if our technicians do not have
@@ -227,6 +228,8 @@ It does not use jpsinternal's code or its database.
 
 - The list of outcomes. Proposed: work order made, customer handling it, customer declined, customer not needed, no
   answer.
+- Where reports come from. Technicians file them in a form that saves to jpsinternal's database, and Airtable is a copy.
+  Receiving them here crosses into jpsinternal, so it needs Carter's decision. It comes with the migration plan.
 - How staff sign in, which rules 37, 43 and 44 need to name who did it. That comes with the office page.
 - An option with no charge, such as running the heater for a cold salt cell: is it an estimate row at $0.00, or left
   out?
