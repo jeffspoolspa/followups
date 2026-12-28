@@ -37,7 +37,7 @@ test("a lapsed or withdrawn link approves nothing, nor does choosing nothing, an
 test("the work order is worded from the approved items only, on our day", () => {
   const item = { ...clean, priceCents: 5000, approved: true };
   const several = { ...approved, items: [item, { ...item, priceCents: 1250 }, { ...item, priceCents: 40000, approved: false }] };
-  assert.equal(description(several), "Approved online by customer on 12/22/2026. Salt cell clean and inspection. Salt cell clean and inspection.");
+  assert.equal(description(several), "Approved online by customer on 12/22/2026. Salt cell clean & inspection. Salt cell clean & inspection.");
   assert.equal(techNote(several).split("SALT CELL CLEAN AND INSPECTION").length, 3);
   assert.deepEqual(JSON.parse(workOrderRequest(several).body).lines.map((line: any) => line.price), [50, 12.5]);
 });
@@ -98,7 +98,7 @@ test("the order is the call that made test work order 5262632, under the request
   assert.equal((seen[0]!.init.headers as any)["Idempotency-Key"], request.id);
   assert.deepEqual(JSON.parse(seen[0]!.init.body as string), {
     customerId: "1", date: "2026-12-22", typeId: "54844", assignedToId: "14912", termId: "13232", billingTypeId: "1",
-    description: "Approved online by customer on 12/22/2026. Salt cell clean and inspection.", techNote: catalog.salt_cell_clean.techNote,
+    description: "Approved online by customer on 12/22/2026. Salt cell clean & inspection.", techNote: catalog.salt_cell_clean.techNote,
     lines: [{ itemId: "932207", sku: "SALT CELL CLEAN", quantity: 1, price: 50 }],
   });
 });
