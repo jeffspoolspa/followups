@@ -1,82 +1,123 @@
-# The model
+# Follow-up model
 
-What this app knows, and the rules it keeps. Change this first, then the code.
+Approved by Carter, 2026-12-29. With its diagrams: https://claude.ai/artifact/3wFhKzEjxdthWDCp9dqpgi
 
-## What it is for
+A technician submits the issues found on a visit, each issue that needs one gets a proposed action, and every issue ends
+with a recorded resolution.
 
-A follow-up notice carries one link. The customer opens it, ticks the work they want and approves. What they approved
-becomes one work order in ION, on assignment pending for the office. Nothing here sends anything to a customer.
+## Terms
 
-## Words
+The catalogs describe what can go wrong and what we can do about it, and the office edits them. The records hold what
+happened. Changing a catalog row changes what the app does, without new code.
 
-- **Offer**: work put to one customer on one link. Holds the customer as ION had them that day (id, name, address), the
-  visit it follows (its date and the technician's first name), the items, who made it, and the link's token.
-- **Account ID**: ION's customer id, under the name the customer sees on the page.
-- **Item**: one kind of work in an offer, the issue it answers, its price, and whether the customer approved it.
-- **Issue**: what the technician reported: one or more findings from the kind's fixed list, and optional additional
-  details in our words.
-- **Kind**: one thing we can offer (`src/catalog.ts`): the equipment, the findings that can be reported on it, its title,
-  usual price, the page's four sections (why it matters, what's included, why it's a separate service, how often), and
-  the technician's note. Today only `salt_cell_clean`.
-- **ION request**: the exact call to ionservice that an approval becomes, kept with what came back: when it was sent, how
-  many times, the status and the whole answer.
-- **Work order**: ION's. We keep only its number.
+| Term | Level | What it means |
+|---|---|---|
+| Type | Catalog | The broad group an issue belongs to, such as equipment or chemical refill. |
+| Subtype | Catalog | A choice within one type, such as salt cell under equipment or bicarb under chemical refill. The office adds issues to it and removes them from it. |
+| Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It is added to one subtype and stays there, and says whether it needs an action. |
+| Catalog action | Catalog | Something we can do about an issue, such as a salt cell clean. It has no price. It says whether it needs an estimate, and can have a default template for it. A return visit needs none. |
+| Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
+| Estimate template | Catalog | Saved parts, services and prices. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
+| Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
+| Visit | Record | One stop at a customer's pool, as ION has it. |
+| Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
+| Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
+| Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one action, and a status: to review, waiting on customer, in progress or resolved. |
+| Action | Record | What we do about one or more issues, from the action catalog. It goes from proposed to in progress to completed, and holds its estimate and its linked record. The office can't change which action an issue gets. To change it, they edit the catalog. |
+| Estimate | Record | The parts and services that fulfill one action, with their prices. The customer approves or denies it, and once approved it becomes one work order. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
+| Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
+| Linked record | Record | The id of an action's record in another system: the work order its estimate became, or its task. |
+| Resolution | Record | How an issue ended. |
+| History | Record | The domain events of one follow-up or one issue, in order, with who and when. The follow-up keeps what happened to the submission as a whole, and each issue keeps what happened to it. |
 
-## An offer's life
+## Model
+
+The code is `src/Domain`: `Catalogs`, `FollowUps`, `Events` and `ActionLookup`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Open: made
-    Open --> Closed: withdrawn, replaced, or 14 days
-    Open --> Waiting: approved
-    Waiting --> Made: ION gives the number
-    Waiting --> Office: refused, unclear, or 20 hours without an answer
+    [*] --> ToReview: submitted
+    [*] --> Resolved: needs no action
+    ToReview --> WaitingOnCustomer: sent
+    ToReview --> InProgress: office starts an action with no estimate, or customer approves by phone
+    ToReview --> Resolved: not an issue, or needs no action
+    WaitingOnCustomer --> InProgress: EstimateApproved
+    WaitingOnCustomer --> Resolved: EstimateDenied
+    InProgress --> Resolved: ActionFinished
+    InProgress --> ToReview: job cancelled
+    Resolved --> InProgress: customer accepts after declining
+    Resolved --> ToReview: a dismissed issue is reopened
 ```
 
-## From approval to work order
+These are the stages of one issue. A follow-up is at the earliest stage any of its issues is at.
 
-```mermaid
-flowchart LR
-    A[Customer approves] --> B[ACL translates the offer<br/>into an ionservice request]
-    B --> C[Approval and request<br/>saved together]
-    C --> D[Saved request sent]
-    D --> E[Outcome recorded on the request<br/>and on the offer]
-    E -- no answer --> D
-    E -- needs a person --> F[Office told]
-```
+### Events
 
-## Rules
+A workflow ends by raising an event, and never calls the next workflow itself. Events are saved with what they happened to,
+in one transaction, and are its history.
 
-1. Only active customers of the Brunswick and St. Marys offices.
-2. An offer has at least one item, no kind twice, every price above zero.
-3. Every item says what was found, only in the words of its kind's list.
-4. A customer has one open link per piece of work. The same offer again is the same link; a different one that shares
-   work with it replaces it.
-5. The token is random. The link itself never carries an account ID or work order number.
-6. Opening the link approves nothing. Only the button does, with at least one item ticked. An offer of one item has no
-   box to tick.
-7. The first approval stands. Items left out are closed with it; offering one again takes a new link.
-8. One approval makes one ION request, saved before it is sent, and at most one work order, with a line for each
-   approved item. A resend is the saved request to the character, under the same key.
-9. An order that was refused, or may have gone through without an answer, is never sent again. The office is told.
-10. The office is also told when an order is an hour late, or reads back differently in ION.
-11. A customer's name is never in an email subject. It is never on the page either, which shows the account
-    ID and the street (Carter, 2026-12-23).
+| Event | Kept on | Raised by | What starts from it |
+|---|---|---|---|
+| FollowUpSubmitted | Follow-up | SubmitFollowUp | ProposeActions |
+| FollowUpSplit | Follow-up, both of them | SplitFollowUp | Nothing |
+| FollowUpSent | Follow-up | SendToCustomer | Nothing, the customer answers |
+| FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
+| ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
+| EstimateEdited | Issue | EditEstimate | Nothing |
+| IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
+| EstimateApproved | Issue | RecordOutcome | Its action and issues move to in progress, and CarryOutActions starts |
+| ActionStarted | Issue | ReviewFollowUp, for an action with no estimate | The same |
+| EstimateDenied | Issue | RecordOutcome | Its issues are resolved |
+| RecordLinked | Issue | CarryOutActions | Nothing, ION does the work |
+| ActionFinished | Issue | FinishAction | Its issues are resolved, or go back to review if the job was cancelled |
+| IssueResolved | Issue | Whichever workflow ends the issue | Nothing |
+| IssueReopened | Issue | ReviewFollowUp | Nothing |
+| CatalogChanged | Neither | EditCatalog | RefreshProposedActions |
 
-## Edges
+## Workflows
 
-| Outside | Used for | Where |
-|---|---|---|
-| ionservice | the customer, and making the work order. Never ION directly | `src/ion.ts`, the only file with ION's ids |
-| commsservice | emails to the office. Never an email provider directly | `src/email.ts` |
-| Postgres | two tables, `offers` and `ion_requests`, in this app's own database | `schema.sql`, `src/store.ts` |
+Each workflow is one file in the application layer. All but EditCatalog are tracked on the follow-up: they move the status of its issues and raise events, which go in the history of the follow-up or the issue.
 
-It does not use jpsinternal, its database, or QuickBooks.
+### SubmitFollowUp
 
-## Still open
+Starts when a technician submits a visit's issues, or the office adds one. The form reads its choices (type, then subtype, then issue) straight from the issue catalog, leaves out retired rows, and submits catalog issue ids. It saves the follow-up and ends by raising FollowUpSubmitted.
 
-- Tax: a taxable flag per kind and the rate for each county (7% in Glynn; St. Marys to confirm). The salt cell clean is
-  not taxed, so the page has no tax row yet.
-- The kinds after the salt cell clean (pump basket, pressure gauge): their wording and their ION items.
-- The ticket's photo: the approved design shows it, but the offer does not hold one yet. Airtable's photo links expire, so
-  the app would have to keep a copy.
+### ProposeActions
+
+Starts on FollowUpSubmitted, and on IssueChanged for the one issue that was corrected. Each action that needs an estimate gets it here, from the action's default template or blank. The result is saved, so opening a follow-up never runs the lookup. If an issue has no match, the office adds one in the catalog, and it flows down to the issue.
+
+### RefreshProposedActions
+
+Starts on CatalogChanged, for every open follow-up that has not been sent. It replaces every action that is still proposed, with its estimate, so a new template price reaches them. An estimate the office edited is kept if its issue still gets the same action.
+
+### ReviewFollowUp
+
+Starts when the office opens a follow-up that is to review. It shows the actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, start an action that has no estimate, or reopen an issue it marked by mistake. Marking it as not an issue drops its proposed action and resolves it. EditEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
+
+### EditEstimate
+
+Starts when the office adds or changes the parts, services or prices on an estimate in review, such as a blank one for a pump basket. It changes that customer's estimate only, never the template or the action. An estimate needs a price before it can be sent.
+
+### SplitFollowUp
+
+Starts when the office moves one or more issues into their own follow-up, to track them separately. Only issues still to review can move. They keep their notes, photos, proposed actions and history, so the lookup doesn't run again.
+
+### SendToCustomer
+
+Starts when the office presses Send. The whole follow-up goes out as one link, and it can't be unsent. From then on catalog changes no longer reach it.
+
+### RecordOutcome
+
+Starts when the customer submits the page, or staff record a phone answer. Each outcome answers one estimate and raises one event, and the follow-up updates the issues that event covers. EstimateApproved moves the action and its issues to in progress. EstimateDenied resolves its issues as customer handling. The follow-up is resolved once all its issues are, so here only when nothing was approved. A customer who declined can still accept later: the new outcome moves the issues to in progress, and both stay in the history. One confirmation covers everything denied.
+
+### CarryOutActions
+
+Starts on EstimateApproved and ActionStarted. An approved estimate always becomes its own work order in ION, and an action with no estimate becomes a task. The record is linked to the action. Combining several estimates on one work order can be added later.
+
+### FinishAction
+
+Starts when a linked record is finished in its own system, such as a work order closed in ION. The action is completed, and every issue it covers is resolved. The follow-up is resolved once every issue is. What a diagnosis finds goes on a new follow-up. A cancelled job goes back to review with a fresh copy of its action and estimate. The old action stays in the issue's history.
+
+### EditCatalog
+
+Starts when the office adds, changes or retires a catalog row, estimate templates included. Issues are added to and removed from a subtype, and a removed one is retired. This is the only way to change which action a catalog issue gets, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.

@@ -1,0 +1,69 @@
+namespace Domain.Catalogs;
+
+/// <summary>Everything a technician can report. The follow-up form reads it directly.
+/// Rows are retired, never deleted, so old issues still read right.</summary>
+public sealed class IssueCatalog(IEnumerable<IssueType> types, IEnumerable<Subtype> subtypes, IEnumerable<CatalogIssue> issues)
+{
+    private readonly List<IssueType> _types = [.. types];
+    private readonly List<Subtype> _subtypes = [.. subtypes];
+    private readonly List<CatalogIssue> _issues = [.. issues];
+
+    public IReadOnlyList<IssueType> Types => _types;
+    public IReadOnlyList<Subtype> Subtypes => _subtypes;
+    public IReadOnlyList<CatalogIssue> Issues => _issues;
+
+    /// <summary>What a technician can still pick: the issue, its subtype and its type are all in use.</summary>
+    public IReadOnlyList<CatalogIssue> Choices => [.. _issues.Where(InUse)];
+
+    public CatalogIssue Issue(Guid id) => _issues.Find(i => i.Id == id) ?? throw new RuleBroken("That issue isn't in the catalog.");
+
+    internal void Save(IssueType type)
+    {
+        Named(type.Name, _types.Where(t => t.Id != type.Id && !t.Retired).Select(t => t.Name), type.Retired);
+        Put(_types, type, t => t.Id);
+    }
+
+    internal void Save(Subtype subtype)
+    {
+        RuleBroken.Unless(_types.Exists(t => t.Id == subtype.TypeId), "A subtype belongs to a type in the catalog.");
+        Named(subtype.Name, _subtypes.Where(s => s.Id != subtype.Id && s.TypeId == subtype.TypeId && !s.Retired).Select(s => s.Name), subtype.Retired);
+        Put(_subtypes, subtype, s => s.Id);
+    }
+
+    internal void Save(CatalogIssue issue)
+    {
+        RuleBroken.Unless(_subtypes.Exists(s => s.Id == issue.SubtypeId), "An issue belongs to a subtype in the catalog.");
+        RuleBroken.Unless(!_issues.Exists(i => i.Id == issue.Id && i.SubtypeId != issue.SubtypeId), "An issue stays in its subtype. Remove it there and add it to the other one.");
+        Named(issue.Name, _issues.Where(i => i.Id != issue.Id && i.SubtypeId == issue.SubtypeId && !i.Retired).Select(i => i.Name), issue.Retired);
+        Put(_issues, issue, i => i.Id);
+    }
+
+    private bool InUse(CatalogIssue issue)
+    {
+        var subtype = _subtypes.Single(s => s.Id == issue.SubtypeId);
+        return !issue.Retired && !subtype.Retired && !_types.Single(t => t.Id == subtype.TypeId).Retired;
+    }
+
+    internal static void Named(string name, IEnumerable<string> others, bool retired)
+    {
+        RuleBroken.Unless(!string.IsNullOrWhiteSpace(name), "It needs a name.");
+        RuleBroken.Unless(retired || !others.Contains(name, StringComparer.OrdinalIgnoreCase), $"There is already one called {name}.");
+    }
+
+    internal static void Put<T>(List<T> rows, T row, Func<T, Guid> id)
+    {
+        var at = rows.FindIndex(r => id(r) == id(row));
+        if (at < 0) rows.Add(row);
+        else rows[at] = row;
+    }
+}
+
+/// <summary>Equipment, water, chemical refill.</summary>
+public sealed record IssueType(Guid Id, string Name, bool Retired = false);
+
+/// <summary>Salt cell, green pool, bicarb. Belongs to one type, so a wrong pair can't be picked.</summary>
+public sealed record Subtype(Guid Id, Guid TypeId, string Name, bool Retired = false);
+
+/// <summary>The issue itself: calcium build-up, check cell light on. It is added to a subtype, and retired to remove it.</summary>
+/// <param name="NeedsAction">False: kept on record, resolved on arrival.</param>
+public sealed record CatalogIssue(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false);

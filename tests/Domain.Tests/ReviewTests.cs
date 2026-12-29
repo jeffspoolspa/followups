@@ -1,0 +1,172 @@
+using Domain.Catalogs;
+using Domain.Events;
+using Domain.FollowUps;
+using static Domain.Tests.Make;
+
+namespace Domain.Tests;
+
+/// <summary>From submitted to sent.</summary>
+public class ReviewTests
+{
+    private readonly Make _make = new();
+
+    private static string[] Raised(FollowUp followUp) => [.. followUp.TakeRaised().Select(e => e.GetType().Name)];
+
+    [Fact]
+    public void Submitting_proposes_nothing_and_resolves_what_needs_no_action()
+    {
+        var followUp = Submitted(Calcium, Noisy);
+        Assert.Equal(["FollowUpSubmitted", "IssueResolved"], Raised(followUp));
+        Assert.Empty(followUp.Actions);
+        Assert.Equal((IssueStatus.Resolved, Resolution.NoActionNeeded), (followUp.Issues[1].Status, followUp.Issues[1].Resolution));
+        Assert.Equal(IssueStatus.ToReview, followUp.Status);
+
+        Assert.Equal(["FollowUpSubmitted", "IssueResolved", "FollowUpResolved"], Raised(Submitted(Noisy)));
+        Assert.Throws<RuleBroken>(() => Submitted());
+        Assert.Throws<RuleBroken>(() => Submitted(Calcium with { Retired = true }));
+    }
+
+    [Fact]
+    public void Issues_with_the_same_best_action_share_one()
+    {
+        var followUp = Submitted(Calcium, Light, Dead);
+        followUp.TakeRaised();
+        followUp.ProposeActions(_make.Lookup, Office);
+        Assert.Same(followUp.Issues[0].Action, followUp.Issues[1].Action);
+        Assert.Equal([Clean, Diagnose], followUp.Actions.Select(p => p.Chosen));
+        Assert.Equal(["ActionProposed", "ActionProposed"], Raised(followUp));
+        followUp.ProposeActions(_make.Lookup, Office);
+        Assert.Empty(Raised(followUp));
+    }
+
+    [Fact]
+    public void Blank_estimates_stay_one_per_issue_and_an_unmatched_issue_gets_none()
+    {
+        var followUp = _make.FollowUp(Basket, Basket, Unmatched);
+        Assert.Equal(2, followUp.Actions.Count);
+        Assert.Null(followUp.Issues[2].Action);
+    }
+
+    [Fact]
+    public void A_catalog_change_flows_down_and_only_real_changes_are_kept_in_history()
+    {
+        var followUp = _make.FollowUp(Calcium, Dead);
+        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), Office);
+        followUp.RefreshProposedActions(_make.Lookup, Office);
+
+        Assert.Equal(60, followUp.Issues[0].Action!.Estimate!.Total);
+        Assert.Equal(["ActionProposed"], Raised(followUp));
+        Assert.Single(followUp.Issues[1].History);
+    }
+
+    [Fact]
+    public void A_match_added_later_reaches_the_issue_that_had_none()
+    {
+        var followUp = _make.FollowUp(Unmatched);
+        _make.Book.Edit(new SetMatches(Unmatched.Id, [NewBasket.Id]), Office);
+        followUp.RefreshProposedActions(_make.Lookup, Office);
+        Assert.Equal(NewBasket, followUp.Issues[0].Action!.Chosen);
+    }
+
+    [Fact]
+    public void An_estimate_starts_from_the_template_or_blank_and_a_return_visit_has_none()
+    {
+        _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
+        var issues = _make.FollowUp(Calcium, Basket, Unmatched).Issues;
+        Assert.Equal(CleanLines.Lines, issues[0].Action!.Estimate!.Lines);
+        Assert.True(issues[1].Action!.Estimate!.IsBlank);
+        Assert.Null(issues[2].Action!.Estimate);
+    }
+
+    [Fact]
+    public void An_edited_estimate_survives_a_refresh_only_while_its_issues_still_get_that_action()
+    {
+        var followUp = _make.FollowUp(Calcium, Light);
+        followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 45)], Office);
+        followUp.TakeRaised();
+        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), Office);
+        followUp.RefreshProposedActions(_make.Lookup, Office);
+        Assert.Equal(45, Assert.Single(followUp.Actions).Estimate!.Total);
+        Assert.Empty(Raised(followUp));
+
+        _make.Book.Edit(new SetMatches(Light.Id, [Diagnose.Id]), Office);
+        followUp.RefreshProposedActions(_make.Lookup, Office);
+        Assert.Equal([45, 95], followUp.Actions.Select(p => p.Estimate!.Total));
+        Assert.Equal(["ActionProposed"], Raised(followUp));
+    }
+
+    [Fact]
+    public void An_estimate_is_edited_in_review_and_needs_a_price_before_it_is_sent()
+    {
+        var followUp = _make.FollowUp(Basket);
+        var proposed = followUp.Actions[0];
+        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0)], Office);
+        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
+        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone)));
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m)], Office);
+        followUp.Send("pat@example.com", Office);
+        Assert.Throws<RuleBroken>(() => followUp.EditEstimate(proposed, [new("SPX1600M", 1, 30)], Office));
+    }
+
+    [Fact]
+    public void A_corrected_issue_gets_a_new_action_and_leaves_the_other_alone()
+    {
+        var followUp = _make.FollowUp(Calcium, Light);
+        var kept = followUp.Issues[0].Action;
+        followUp.CorrectIssue(followUp.Issues[1], Dead, Office);
+        followUp.ProposeActions(_make.Lookup, Office);
+        Assert.Same(kept, followUp.Issues[0].Action);
+        Assert.Equal(Diagnose, followUp.Issues[1].Action!.Chosen);
+        Assert.Equal(["IssueChanged", "ActionProposed"], Raised(followUp));
+        followUp.CorrectIssue(followUp.Issues[1], Noisy, Office);
+        Assert.Equal(Resolution.NoActionNeeded, followUp.Issues[1].Resolution);
+    }
+
+    [Fact]
+    public void A_dismissed_issue_can_be_reopened_with_its_action_back()
+    {
+        var followUp = _make.FollowUp(Calcium);
+        followUp.DismissIssue(followUp.Issues[0], Office);
+        Assert.Equal((Resolution.NotAnIssue, null), (followUp.Issues[0].Resolution, followUp.Issues[0].Action));
+        Assert.Equal(["IssueResolved", "FollowUpResolved"], Raised(followUp));
+
+        followUp.ReopenIssue(followUp.Issues[0], Office);
+        Assert.Equal((IssueStatus.ToReview, Clean), (followUp.Status, followUp.Issues[0].Action!.Chosen));
+        Assert.Throws<RuleBroken>(() => followUp.ReopenIssue(followUp.Issues[0], Office));
+    }
+
+    [Fact]
+    public void A_split_moves_issues_with_their_history_and_copies_a_shared_action()
+    {
+        var followUp = _make.FollowUp(Calcium, Light);
+        var moving = followUp.Issues[1];
+        var split = followUp.Split([moving], Office);
+
+        Assert.Equal((followUp.Id, followUp.Visit), (split.SplitFrom, split.Visit));
+        Assert.Equal([moving], split.Issues);
+        Assert.NotSame(followUp.Issues[0].Action, moving.Action);
+        Assert.Equal(Clean, moving.Action!.Chosen);
+        Assert.NotSame(followUp.Issues[0].Action!.Estimate, moving.Action.Estimate);
+        Assert.IsType<ActionProposed>(Assert.Single(moving.History));
+        Assert.IsType<FollowUpSplit>(Assert.Single(split.History));
+        Assert.Equal(["FollowUpSplit"], Raised(followUp));
+        Assert.Empty(split.TakeRaised());
+        Assert.Throws<RuleBroken>(() => split.Split([moving], Office));
+    }
+
+    [Fact]
+    public void Sending_needs_an_action_the_customer_can_answer_for_every_issue()
+    {
+        Assert.Throws<RuleBroken>(() => _make.FollowUp(Calcium, Unmatched).Send("pat@example.com", Office));
+        _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
+        var followUp = _make.FollowUp(Calcium, Unmatched);
+        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
+        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.Actions[1], Says(Answer.Approved, Channel.Phone)));
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[0], Office));
+        followUp.StartAction(followUp.Actions[1], Office);
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[1], Office));
+        followUp.Send("pat@example.com", Office);
+        Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.InProgress], followUp.Issues.Select(i => i.Status));
+    }
+}
