@@ -1,18 +1,23 @@
-import { find, issuesOf, type Book, type Edit } from './catalog';
+import { find, issuesOf, subtypesOf, type Book, type Edit } from './catalog';
 
 /** The row being edited, as it is typed: numbers stay text until they are saved. */
 export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean };
+/** A subtype in a type, or an issue in a subtype. Added ones aren't saved yet. */
+export type Item = { id: string; name: string; added?: boolean };
 export type Draft = { id: string; name: string } & (
-  | { kind: 'subtype'; type: string; items: { id: string; name: string; added?: boolean }[] }
+  | { kind: 'type'; items: Item[] }
+  | { kind: 'subtype'; typeId: string; items: Item[] }
   | { kind: 'issue'; subtypeId: string; needsAction: boolean; actionIds: string[] }
   | { kind: 'action'; needsEstimate: boolean; templateId: string | null }
   | { kind: 'template'; lines: DraftLine[] });
 export type Kind = Draft['kind'];
 export type Of<K extends Kind> = Extract<Draft, { kind: K }>;
 
+type Added = Exclude<Kind, 'subtype' | 'issue'>; // those two are added inside a type and a subtype
+
 export type Tab = 'issues' | 'actions' | 'templates';
-export const tabs: Record<Tab, { name: string; adds: Exclude<Kind, 'issue'> }> = {
-  issues: { name: 'Issues', adds: 'subtype' },
+export const tabs: Record<Tab, { name: string; adds: Added }> = {
+  issues: { name: 'Issues', adds: 'type' },
   actions: { name: 'Actions', adds: 'action' },
   templates: { name: 'Estimate templates', adds: 'template' },
 };
@@ -22,9 +27,9 @@ export const newLine = (): DraftLine => ({ key: newId(), item: '', quantity: '1'
 export const total = (lines: { quantity: number | string; price: number | string }[]) =>
   lines.reduce((sum, l) => sum + (Number(l.quantity) * Number(l.price) || 0), 0);
 
-export function blank(kind: Exclude<Kind, 'issue'>): Draft {
+export function blank(kind: Added): Draft {
   const row = { id: newId(), name: '' };
-  if (kind === 'subtype') return { ...row, kind, type: '', items: [{ id: newId(), name: '', added: true }] };
+  if (kind === 'type') return { ...row, kind, items: [] };
   if (kind === 'action') return { ...row, kind, needsEstimate: true, templateId: null };
   return { ...row, kind, lines: [newLine()] };
 }
@@ -32,13 +37,11 @@ export function blank(kind: Exclude<Kind, 'issue'>): Draft {
 /** The row to show on a tab: the one chosen, or the first. */
 export function open(book: Book, tab: Tab, id?: string): Draft | null {
   if (tab === 'issues') {
-    const subtype = find(book.subtypes, id), issue = find(book.issues, id) ?? book.issues[0];
-    const shown = subtype ?? (issue ? undefined : book.subtypes[0]);
-    if (shown) return {
-      kind: 'subtype', id: shown.id, name: shown.name, type: find(book.types, shown.typeId)?.name ?? '',
-      items: issuesOf(book, shown.id).map(({ id, name }) => ({ id, name })),
-    };
-    return issue ? { kind: 'issue', ...issue } : null;
+    const issue = find(book.issues, id), subtype = find(book.subtypes, id), type = find(book.types, id) ?? book.types[0];
+    const items = (rows: Item[]) => rows.map(({ id, name }) => ({ id, name }));
+    if (issue) return { kind: 'issue', ...issue };
+    if (subtype) return { kind: 'subtype', ...subtype, items: items(issuesOf(book, subtype.id)) };
+    return type ? { kind: 'type', ...type, items: items(subtypesOf(book, type.id)) } : null;
   }
   if (tab === 'actions') {
     const action = find(book.actions, id) ?? book.actions[0];
@@ -62,22 +65,28 @@ export function unreadable(draft: Draft): string | null {
   return null;
 }
 
-/** The changed rows, in an order the rules allow: a type before its subtype, and matches gone before an issue stops needing one. */
+const added = (items: Item[]) => items.filter(i => i.added && i.name.trim());
+const removed = <T extends Item>(were: T[], items: Item[]) => were.filter(w => !items.some(i => i.id === w.id));
+
+/** The changed rows, in an order the rules allow: matches are gone before an issue stops needing one. */
 export function edits(book: Book, draft: Draft, retired: boolean): Edit[] {
   const { id, name } = draft;
   switch (draft.kind) {
+    case 'type': {
+      const type: Edit = { kind: 'type', id, name, retired };
+      return retired ? [type] : [
+        type,
+        ...removed(subtypesOf(book, id), draft.items).map(s => ({ kind: 'subtype', ...s, retired: true }) as const),
+        ...added(draft.items).map(s => ({ kind: 'subtype', id: s.id, typeId: id, name: s.name, retired: false }) as const),
+      ];
+    }
     case 'subtype': {
-      const type = draft.type.trim(), known = book.types.find(t => t.name.toLowerCase() === type.toLowerCase());
-      const typeId = known?.id ?? newId(), kept = new Set(draft.items.map(i => i.id));
-      const subtype: Edit = { kind: 'subtype', id, typeId, name, retired };
-      if (retired) return [subtype];
-      return [
-        ...(known ? [] : [{ kind: 'type', id: typeId, name: type } as const]),
+      const subtype: Edit = { kind: 'subtype', id, typeId: draft.typeId, name, retired };
+      return retired ? [subtype] : [
         subtype,
-        ...issuesOf(book, id).filter(i => !kept.has(i.id))
+        ...removed(issuesOf(book, id), draft.items)
           .map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: i.needsAction, retired: true }) as const),
-        ...draft.items.filter(i => i.added && i.name.trim())
-          .map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: true }) as const),
+        ...added(draft.items).map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: true }) as const),
       ];
     }
     case 'issue': {
