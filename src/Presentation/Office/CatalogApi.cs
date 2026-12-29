@@ -9,14 +9,11 @@ using Presentation.SignIn;
 
 namespace Presentation.Office;
 
-/// <summary>Where the office edits the catalogs. It shows what is in use, and sends what one press of Save changed.</summary>
-internal static class CatalogPage
+/// <summary>What the catalog page in web/ reads and saves. It gives what is in use, and takes what one press of Save changed.</summary>
+internal static class CatalogApi
 {
-    public static void MapCatalogPage(this WebApplication app)
+    public static void MapCatalogApi(this WebApplication app)
     {
-        app.MapGet("/", () => Results.Redirect("/catalog"));
-        app.MapGet("/catalog", (IWebHostEnvironment host) => Results.File(host.WebRootFileProvider.GetFileInfo("catalog.html").PhysicalPath!, "text/html"));
-
         app.MapGet("/api/catalog", async (ICatalogs catalogs, CancellationToken cancel) => Shown.From(await catalogs.Get(cancel)));
 
         app.MapPost("/api/catalog", async (Saved saved, ICatalogs catalogs, EditCatalog edit, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>

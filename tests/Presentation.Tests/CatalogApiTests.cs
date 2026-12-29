@@ -12,15 +12,15 @@ using Presentation.SignIn;
 
 namespace Presentation.Tests;
 
-/// <summary>The whole app over its real routes, with the catalogs in memory and Supabase played by <see cref="Supabase"/>.</summary>
-public class CatalogPageTests : IAsyncDisposable
+/// <summary>The API over its real routes, with the catalogs in memory and Supabase played by <see cref="Supabase"/>.</summary>
+public class CatalogApiTests : IAsyncDisposable
 {
     private const string Office = "pat@example.com", Technician = "tech@example.com";
     private readonly Memory _catalogs = new();
     private readonly Supabase _supabase = new();
     private readonly WebApplicationFactory<Program> _app;
 
-    public CatalogPageTests() => _app = Start(Office);
+    public CatalogApiTests() => _app = Start(Office);
 
     private WebApplicationFactory<Program> Start(string emails) => new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
     {
@@ -35,61 +35,34 @@ public class CatalogPageTests : IAsyncDisposable
         });
     });
 
-    private HttpClient Browser() => _app.CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });
-
-    private async Task<HttpClient> SignedIn()
+    /// <summary>The stand-in's tokens are the emails they belong to.</summary>
+    private HttpClient As(string? token)
     {
-        var browser = Browser();
-        Assert.Equal(HttpStatusCode.NoContent, await SignIn(browser, Office, "right"));
-        return browser;
+        var web = _app.CreateClient();
+        if (token is not null) web.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        return web;
     }
 
-    private static async Task<HttpStatusCode> SignIn(HttpClient browser, string email, string password) =>
-        (await browser.PostAsJsonAsync("/sign-in", new { email, password })).StatusCode;
-
-    [Fact]
-    public async Task Without_signing_in_there_is_only_the_sign_in_page()
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("expired", HttpStatusCode.Unauthorized)]
+    [InlineData("unconfirmed", HttpStatusCode.Unauthorized)]
+    [InlineData(Technician, HttpStatusCode.Forbidden)]
+    [InlineData("PAT@example.com", HttpStatusCode.OK)]
+    public async Task Only_the_office_list_can_read_or_save(string? token, HttpStatusCode expected)
     {
-        var browser = Browser();
-        Assert.Equal("/sign-in", (await browser.GetAsync("/catalog")).Headers.Location?.ToString());
-        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/sign-in")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/catalog")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.PostAsJsonAsync("/api/catalog", new { version = 0, edits = Array.Empty<object>() })).StatusCode);
-    }
-
-    [Fact]
-    public async Task Only_the_office_list_with_the_right_password_gets_in()
-    {
-        Assert.Equal(HttpStatusCode.Unauthorized, await SignIn(Browser(), Office, "wrong"));
-        var asked = _supabase.Asked;
-        Assert.Equal(HttpStatusCode.Unauthorized, await SignIn(Browser(), Technician, "right"));
-        Assert.Equal(asked, _supabase.Asked);
-        Assert.Equal(HttpStatusCode.NoContent, await SignIn(Browser(), " PAT@example.com ", "right"));
-    }
-
-    [Fact]
-    public async Task Ten_tries_for_an_email_then_even_the_right_password_waits()
-    {
-        for (var n = 0; n < 10; n++) await SignIn(Browser(), Office, "wrong");
-        Assert.Equal(HttpStatusCode.Unauthorized, await SignIn(Browser(), Office, "right"));
-        Assert.Equal(10, _supabase.Asked);
-    }
-
-    [Fact]
-    public async Task Signing_out_ends_it()
-    {
-        var browser = await SignedIn();
-        await browser.PostAsync("/sign-out", null);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/catalog")).StatusCode);
+        Assert.Equal(expected, (await As(token).GetAsync("/api/catalog")).StatusCode);
+        Assert.Equal(expected, (await As(token).PostAsJsonAsync("/api/catalog", new { version = 0, edits = Array.Empty<object>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await As(token).GetAsync("/health")).StatusCode);
     }
 
     [Fact]
     public async Task One_press_of_save_is_saved_together_under_who_did_it_and_comes_back()
     {
-        var browser = await SignedIn();
+        var web = As(Office);
         var (type, subtype, issue, action, template) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        await Save(browser, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = " Clean ", quantity = 1, price = 50.25, taxed = true } } });
-        var book = await Save(browser, 1,
+        await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = " Clean ", quantity = 1, price = 50.25, taxed = true } } });
+        var book = await Save(web, 1,
             new { kind = "type", id = type, name = "Equipment" },
             new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
             new { kind = "issue", id = issue, subtypeId = subtype, name = "Calcium", needsAction = true },
@@ -107,10 +80,10 @@ public class CatalogPageTests : IAsyncDisposable
     [Fact]
     public async Task A_broken_rule_or_an_older_page_is_refused_with_why()
     {
-        var browser = await SignedIn();
-        var unnamed = await browser.PostAsJsonAsync("/api/catalog", new { version = 0, edits = new[] { new { kind = "type", id = Guid.NewGuid(), name = " " } } });
+        var web = As(Office);
+        var unnamed = await web.PostAsJsonAsync("/api/catalog", new { version = 0, edits = new[] { new { kind = "type", id = Guid.NewGuid(), name = " " } } });
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "It needs a name."), (unnamed.StatusCode, await Problem(unnamed)));
-        var older = await browser.PostAsJsonAsync("/api/catalog", new { version = 7, edits = new[] { new { kind = "type", id = Guid.NewGuid(), name = "Water" } } });
+        var older = await web.PostAsJsonAsync("/api/catalog", new { version = 7, edits = new[] { new { kind = "type", id = Guid.NewGuid(), name = "Water" } } });
         Assert.Equal(HttpStatusCode.Conflict, older.StatusCode);
         Assert.Empty(_catalogs.Happened);
     }
@@ -118,17 +91,17 @@ public class CatalogPageTests : IAsyncDisposable
     [Fact]
     public async Task Retired_rows_are_off_the_page()
     {
-        var browser = await SignedIn();
+        var web = As(Office);
         var id = Guid.NewGuid();
-        await Save(browser, 0, new { kind = "action", id, name = "Return visit", needsEstimate = false });
-        var book = await Save(browser, 1, new { kind = "action", id, name = "Return visit", needsEstimate = false, retired = true });
+        await Save(web, 0, new { kind = "action", id, name = "Return visit", needsEstimate = false });
+        var book = await Save(web, 1, new { kind = "action", id, name = "Return visit", needsEstimate = false, retired = true });
         Assert.Equal(0, book.GetProperty("actions").GetArrayLength());
         Assert.True(Assert.Single(_catalogs.Book.Actions.Actions).Retired);
     }
 
-    private static async Task<JsonElement> Save(HttpClient browser, int version, params object[] edits)
+    private static async Task<JsonElement> Save(HttpClient web, int version, params object[] edits)
     {
-        var answer = await browser.PostAsJsonAsync("/api/catalog", new { version, edits });
+        var answer = await web.PostAsJsonAsync("/api/catalog", new { version, edits });
         Assert.True(answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
         return await answer.Content.ReadFromJsonAsync<JsonElement>();
     }
@@ -144,17 +117,14 @@ public class CatalogPageTests : IAsyncDisposable
 
     private sealed class Supabase : HttpMessageHandler
     {
-        public int Asked { get; private set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
-            Asked++;
-            Assert.Equal("https://supabase.test/auth/v1/token?grant_type=password", request.RequestUri!.ToString());
+            Assert.Equal("https://supabase.test/auth/v1/user", request.RequestUri!.ToString());
             Assert.Equal("publishable", Assert.Single(request.Headers.GetValues("apikey")));
-            var sent = await request.Content!.ReadFromJsonAsync<JsonElement>(cancel);
-            return sent.GetProperty("password").GetString() == "right"
-                ? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { access_token = "t", user = new { email = sent.GetProperty("email").GetString() } }) }
-                : new(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error_code = "invalid_credentials" }) };
+            var email = request.Headers.Authorization!.Parameter!;
+            return Task.FromResult(email == "expired"
+                ? new HttpResponseMessage(HttpStatusCode.Forbidden)
+                : new(HttpStatusCode.OK) { Content = JsonContent.Create(new { email, email_confirmed_at = email == "unconfirmed" ? null : "2026-01-01T00:00:00Z" }) });
         }
 
         protected override void Dispose(bool disposing) { }
