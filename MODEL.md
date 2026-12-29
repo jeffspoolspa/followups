@@ -12,7 +12,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 
 | Term | Level | What it means |
 |---|---|---|
-| Type | Catalog | The broad group an issue belongs to, such as equipment or chemical refill. |
+| Type | Catalog | The broad group an issue belongs to, such as equipment or chemical refill. The office adds it first, then adds subtypes to it and removes them from it. |
 | Subtype | Catalog | A choice within one type, such as salt cell under equipment or bicarb under chemical refill. The office adds issues to it and removes them from it. |
 | Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It is added to one subtype and stays there, and says whether it needs an action. |
 | Catalog action | Catalog | Something we can do about an issue, such as a salt cell clean. It has no price. It says whether it needs an estimate, and can have a default template for it. A return visit needs none. |
@@ -120,4 +120,4 @@ Starts when a linked record is finished in its own system, such as a work order 
 
 ### EditCatalog
 
-Starts when the office adds, changes or retires a catalog row, estimate templates included. Issues are added to and removed from a subtype, and a removed one is retired. Everything changed by one press of Save is saved together, or not at all. This is the only way to change which action a catalog issue gets, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.
+Starts when the office adds, changes or retires a catalog row, estimate templates included. A type is added first, subtypes are added to and removed from a type, and issues are added to and removed from a subtype. A removed one is retired. Everything changed by one press of Save is saved together, or not at all. This is the only way to change which action a catalog issue gets, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.

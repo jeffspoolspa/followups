@@ -9,7 +9,7 @@ export type Book = { version: number; types: Named[]; subtypes: Subtype[]; issue
 
 /** One changed row. */
 export type Edit =
-  | { kind: 'type' } & Named
+  | { kind: 'type'; retired: boolean } & Named
   | { kind: 'subtype'; retired: boolean } & Subtype
   | { kind: 'issue'; subtypeId: string; needsAction: boolean; retired?: boolean } & Named
   | { kind: 'action'; retired: boolean } & Action
@@ -17,5 +17,6 @@ export type Edit =
   | { kind: 'matches'; issueId: string; actionIds: string[] };
 
 export const find = <T extends Named>(rows: T[], id: string | null | undefined) => rows.find(r => r.id === id);
+export const subtypesOf = (book: Book, typeId: string) => book.subtypes.filter(s => s.typeId === typeId);
 export const issuesOf = (book: Book, subtypeId: string) => book.issues.filter(i => i.subtypeId === subtypeId);
 export const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });

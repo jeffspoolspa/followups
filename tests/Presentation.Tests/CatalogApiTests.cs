@@ -148,4 +148,13 @@ public class CatalogApiTests : IAsyncDisposable
         private static CatalogBook Copy(CatalogBook b, int version) =>
             new(new(b.Issues.Types, b.Issues.Subtypes, b.Issues.Issues), new(b.Actions.Actions, b.Actions.Matches), b.Templates, version);
     }
+
+    [Fact]
+    public async Task A_retired_type_leaves_the_page_with_its_subtypes()
+    {
+        var (web, type) = (As("pat@example.com"), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Water" }, new { kind = "subtype", id = Guid.NewGuid(), typeId = type, name = "Green pool" });
+        var book = await Save(web, 1, new { kind = "type", id = type, name = "Water", retired = true });
+        Assert.Equal((0, 0), (book.GetProperty("types").GetArrayLength(), book.GetProperty("subtypes").GetArrayLength()));
+    }
 }

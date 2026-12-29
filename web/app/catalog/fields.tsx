@@ -1,12 +1,14 @@
 import { find, money, type Book } from '@/lib/catalog';
-import { newId, newLine, total, type Draft, type DraftLine, type Of, type Tab } from '@/lib/draft';
+import { newId, newLine, total, type Draft, type DraftLine, type Item, type Of, type Tab } from '@/lib/draft';
 import { IconButton } from './icon-button';
 
 type Props<D extends Draft> = { book: Book; draft: D; change: (to: D) => void; go: (tab: Tab, id: string) => void };
 
-export function Fields({ draft, ...rest }: Props<Draft>) {
+export function Fields({ draft, isNew, ...rest }: Props<Draft> & { isNew: boolean }) {
   switch (draft.kind) {
-    case 'subtype': return <SubtypeFields {...rest} draft={draft} />;
+    // Subtypes go inside a type that is already saved
+    case 'type': return isNew ? null : <Items title="Subtypes" one="subtype" items={draft.items} change={items => rest.change({ ...draft, items })} go={rest.go} />;
+    case 'subtype': return <Items title="Issues" one="issue" items={draft.items} change={items => rest.change({ ...draft, items })} go={rest.go} />;
     case 'issue': return <IssueFields {...rest} draft={draft} />;
     case 'action': return <ActionFields {...rest} draft={draft} />;
     case 'template': return <TemplateFields {...rest} draft={draft} />;
@@ -19,23 +21,20 @@ const YesNo = ({ label, value, no = 'No', onChange }: { label: string; value: bo
 
 const without = <T,>(rows: T[], at: number) => rows.filter((_, n) => n !== at);
 
-function SubtypeFields({ book, draft, change }: Props<Of<'subtype'>>) {
-  const items = (to: typeof draft.items) => change({ ...draft, items: to });
-  return <>
-    <label><span>Type</span><input className="f" list="types" value={draft.type} onChange={e => change({ ...draft, type: e.target.value })} /></label>
-    <datalist id="types">{book.types.map(t => <option key={t.id}>{t.name}</option>)}</datalist>
+/** The subtypes in a type, or the issues in a subtype. */
+function Items({ title, one, items, change, go }: { title: string; one: string; items: Item[]; change: (to: Item[]) => void; go: (tab: Tab, id: string) => void }) {
+  return (
     <div>
-      <h3>Issues</h3>
-      <ul className="acts">{draft.items.map((item, n) => (
+      <h3>{title}</h3>
+      <ul className="acts">{items.map((item, n) => (
         <li key={item.id} className={item.added ? 'typing' : ''}>
           {item.added
-            ? <input className="f" aria-label="New issue" placeholder="New issue" autoFocus={n > 0} value={item.name} onChange={e => items(draft.items.map(i => i === item ? { ...i, name: e.target.value } : i))} />
-            : <div>{item.name}</div>}
-          <IconButton icon="remove" label={`Remove ${item.name || 'new issue'}`} onClick={() => items(without(draft.items, n))} />
+            ? <input className="f" aria-label={`New ${one}`} placeholder={`New ${one}`} autoFocus value={item.name} onChange={e => change(items.map(i => i === item ? { ...i, name: e.target.value } : i))} />
+            : <button className="open" type="button" onClick={() => go('issues', item.id)}>{item.name}</button>}
+          <IconButton icon="remove" label={`Remove ${item.name || `new ${one}`}`} onClick={() => change(without(items, n))} />
         </li>))}</ul>
-      <button className="pill gray more" type="button" onClick={() => items([...draft.items, { id: newId(), name: '', added: true }])}>Add issue</button>
-    </div>
-  </>;
+      <button className="pill gray more" type="button" onClick={() => change([...items, { id: newId(), name: '', added: true }])}>Add {one}</button>
+    </div>);
 }
 
 function IssueFields({ book, draft, change }: Props<Of<'issue'>>) {

@@ -96,7 +96,7 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
       {draft ? <section className="panel" id="edit">
         <button className="back" onClick={() => setEditing(false)}>Back</button>
         <input key={draft.id} className="name" aria-label="Name" placeholder="Name" autoFocus={state === 'new'} value={draft.name} onChange={e => change({ ...draft, name: e.target.value })} />
-        <Fields key={`fields ${draft.id}`} book={book} draft={draft} change={change} go={(to, id) => { if (mayLeave()) show(to, id); }} />
+        <Fields key={`fields ${draft.id}`} isNew={state === 'new'} book={book} draft={draft} change={change} go={(to, id) => { if (mayLeave()) show(to, id); }} />
         <div className="foot">
           <button className="pill dark" disabled={saving || state === 'saved'} onClick={() => send(draft, false)}>Save {draft.kind}</button>
           <span id="said" role="status" className={said?.bad ? 'bad' : ''}>{said?.text}</span>

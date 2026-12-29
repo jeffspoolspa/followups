@@ -21,7 +21,7 @@ main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;ali
 #list{padding:2px 10px 12px;max-height:calc(100vh - 120px);overflow-y:auto}
 #list h2{padding:18px 14px 4px;font-size:14px;font-weight:600;color:var(--soft);letter-spacing:0}
 .row{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:44px;padding:9px 14px;border-radius:14px;text-align:left}
-.group{margin-top:8px}.group b{font-size:14px;color:var(--soft)}
+.type b{font-size:17px}.row+.type{margin-top:20px}.type~.row:not(.type){padding-left:28px}.type~.row:not(.type,.group){padding-left:42px}.group{margin-top:4px}.group b{font-size:14px;color:var(--soft)}
 .row:hover,.row[aria-pressed=true]{background:var(--bg)}
 .row b{font-weight:600}.row span{font-size:14px;color:var(--soft);text-align:right}.row .bad{color:var(--bad);font-weight:600}
 #edit{padding:26px 28px 24px;display:flex;flex-direction:column;gap:26px;position:sticky;top:24px}
@@ -33,7 +33,7 @@ input.f,select.f{width:100%;height:44px;padding:0 14px;border:0;border-radius:12
 .hint{margin:10px 0 0;color:var(--soft)}.sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .acts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .acts li{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--field)}
-.acts div{flex:1}
+.acts div,.acts .open{flex:1}.acts .open{text-align:left;min-height:36px}.acts .open:hover{text-decoration:underline}
 .icon{width:36px;height:36px;border-radius:18px;display:grid;place-items:center}.icon:hover{background:#fff}.icon:disabled{visibility:hidden}
 .icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 table{width:100%;border-collapse:collapse}

@@ -51,9 +51,9 @@ internal static class CatalogApi
         public abstract CatalogEdit In(CatalogBook book);
     }
 
-    public sealed record TypeRow(Guid Id, string Name) : Change
+    public sealed record TypeRow(Guid Id, string Name, bool Retired = false) : Change
     {
-        public override CatalogEdit In(CatalogBook book) => new SaveType(new(Id, Name.Trim()));
+        public override CatalogEdit In(CatalogBook book) => new SaveType(new(Id, Name.Trim(), Retired));
     }
 
     public sealed record SubtypeRow(Guid Id, Guid TypeId, string Name, bool Retired = false) : Change
