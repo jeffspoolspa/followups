@@ -154,10 +154,9 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<string>("ApprovedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("approved_by");
+                    b.Property<bool>("IsEstimate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_estimate");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -167,11 +166,6 @@ namespace Infrastructure.Postgres.Migrations
                     b.Property<bool>("OwnWorkOrder")
                         .HasColumnType("boolean")
                         .HasColumnName("own_work_order");
-
-                    b.Property<string>("Pricing")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("pricing");
 
                     b.Property<string>("Procedure")
                         .IsRequired()

@@ -16,7 +16,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Procedure | Fixed in code | What the app does once an action is approved: create a work order, or book a return visit. |
 | Subtype | Catalog | A choice within one type, such as salt cell under equipment or bicarb under chemical refill. |
 | Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It belongs to a subtype and says whether it needs an action. |
-| Catalog action | Catalog | Something we can do, with its price, who approves it and its procedure. An estimate action has no set price: the office fills in the part and price for each customer. |
+| Catalog action | Catalog | Something we can do, with its price and its procedure. The customer approves an action with a price, and the office approves one without. An estimate action has no set price: the office fills in the part and price for each customer. |
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
 | Estimate template | Catalog | Saved parts and prices the office can pick to start an estimate, then adjust for the customer. |
 | Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
@@ -25,7 +25,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
 | Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one proposed action, and a status: to review, waiting on customer, in progress or resolved. |
 | Proposed action | Record | A catalog action put forward for one or more issues. The office can't change it on the issue, except to fill in an estimate. To change it, they edit the catalog. |
-| Outcome | Record | What came of one proposed action: approved or denied, by whom and when. Denied means the customer will handle it. |
+| Outcome | Record | What came of one proposed action: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
 | Action | Record | Work we have agreed to do. A proposed action becomes one when it is approved, and its lines no longer change. |
 | Linked record | Record | The id of a record in another system, tied to an issue. Several issues can share one, such as when they are combined on one work order. Examples are a work order, a return visit or a payment. |
 | Resolution | Record | How an issue ended. |
@@ -40,14 +40,14 @@ stateDiagram-v2
     [*] --> ToReview: submitted
     [*] --> Resolved: needs no action
     ToReview --> WaitingOnCustomer: sent
-    ToReview --> InProgress: office approves a free action, or customer approves by phone
+    ToReview --> InProgress: office approves an action with no price, or customer approves by phone
     ToReview --> Resolved: not an issue, or needs no action
     WaitingOnCustomer --> InProgress: ActionApproved
     WaitingOnCustomer --> Resolved: ActionDenied
-    WaitingOnCustomer --> ToReview: action changed
     InProgress --> Resolved: ActionFinished
     InProgress --> ToReview: diagnosis done, or job cancelled
-    Resolved --> ToReview: reopened
+    Resolved --> InProgress: customer accepts after declining
+    Resolved --> ToReview: a dismissed issue is reopened
 ```
 
 These are the stages of one issue. A follow-up is at the earliest stage any of its issues is at.
@@ -65,9 +65,8 @@ in one transaction, and are its history.
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
 | EstimateFilledIn | Issue | FillInEstimate | Nothing |
-| ActionChanged | Issue | ChangeProposedAction | Nothing |
 | IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
-| ActionApproved | Issue | RecordOutcome, or ReviewFollowUp for free actions | Its issues move to in progress, and CarryOutActions starts |
+| ActionApproved | Issue | RecordOutcome, or ReviewFollowUp for actions with no price | Its issues move to in progress, and CarryOutActions starts |
 | ActionDenied | Issue | RecordOutcome | Its issues are resolved |
 | RecordLinked | Issue | CarryOutActions, or RecordOutcome for a payment | Nothing, ION does the work |
 | ActionFinished | Issue | FinishAction | Its issues are resolved, or go back to review |
@@ -94,15 +93,11 @@ Starts on CatalogChanged, for every open follow-up that has not been sent. It re
 
 ### ReviewFollowUp
 
-Starts when the office opens a follow-up that is to review. It shows the proposed actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, approve a free action or reopen a resolved issue. Marking it as not an issue drops its proposed action and resolves it. FillInEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
+Starts when the office opens a follow-up that is to review. It shows the proposed actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, approve an action that has no price, or reopen an issue it marked by mistake. Marking it as not an issue drops its proposed action and resolves it. FillInEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
 
 ### FillInEstimate
 
 Starts when an issue in review has an estimate action. The office starts from a template or a blank estimate, then sets the part number and price for that customer, such as for a pump basket. This is the only thing the office can edit on a proposed action.
-
-### ChangeProposedAction
-
-Starts when a follow-up that was already sent needs a catalog change. The office edits the catalog first, and never picks an action on the issue itself. This then runs the lookup again for the sent issues, puts them back to review, and the follow-up is sent again. An action that already has an outcome can't be changed.
 
 ### SplitFollowUp
 
@@ -110,11 +105,11 @@ Starts when the office moves one or more issues into their own follow-up, to tra
 
 ### SendToCustomer
 
-Starts when the office presses Send. The whole follow-up goes out as one link, and from then on catalog changes no longer reach it.
+Starts when the office presses Send. The whole follow-up goes out as one link, and it can't be unsent. From then on catalog changes no longer reach it.
 
 ### RecordOutcome
 
-Starts when the customer submits the page, or staff record a phone answer. Each outcome raises one event, and the follow-up updates the issues that event covers. ActionApproved carries the new action and moves its issues to in progress. ActionDenied resolves its issues as customer handling. The follow-up is resolved once all its issues are, so here only when nothing was approved. One confirmation covers everything denied, and a payment is linked to each approved issue it covers.
+Starts when the customer submits the page, or staff record a phone answer. Each outcome raises one event, and the follow-up updates the issues that event covers. ActionApproved carries the new action and moves its issues to in progress. ActionDenied resolves its issues as customer handling. The follow-up is resolved once all its issues are, so here only when nothing was approved. A customer who declined can still accept later: the new outcome moves the issues to in progress, and both stay in the history. One confirmation covers everything denied, and a payment is linked to each approved issue it covers.
 
 ### CarryOutActions
 

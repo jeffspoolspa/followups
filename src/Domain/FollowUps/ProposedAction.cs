@@ -13,11 +13,11 @@ public sealed class ProposedAction
     /// <summary>Copied from the action, or filled in by the office for an estimate.</summary>
     public IReadOnlyList<Line> Lines { get; internal set; }
 
-    /// <summary>Exactly one, empty until someone answers.</summary>
+    /// <summary>The answer that stands, empty until someone gives one.</summary>
     public Outcome? Outcome { get; internal set; }
 
     public decimal Total => Lines.Sum(l => l.Quantity * l.Price);
-    public bool IsEstimate => Chosen.Pricing == Pricing.Estimate;
+    public bool IsEstimate => Chosen.IsEstimate;
     public bool NeedsFillingIn => IsEstimate && Lines.Count == 0;
 
     internal ProposedAction Copy() => new(Chosen, Lines);

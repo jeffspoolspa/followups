@@ -84,29 +84,32 @@ public class OutcomeTests
     }
 
     [Fact]
-    public void Once_sent_a_catalog_change_reaches_it_only_through_ChangeProposedAction()
+    public void Once_sent_a_catalog_change_never_reaches_it()
     {
-        var followUp = _make.Sent(Calcium, Light, Dead);
+        var followUp = _make.Sent(Calcium);
+        var sent = followUp.Issues[0].Proposed;
         _make.Book.Edit(new SetMatches(Calcium.Id, [Replace.Id]), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
-        Assert.Equal(Clean, followUp.Issues[0].Proposed!.Chosen);
-
-        followUp.ChangeProposedAction([followUp.Issues[0]], _make.Lookup, Office);
-        // The issue that shared it comes back too, so nobody answers half of it
-        Assert.Equal([Replace, Clean, Diagnose], followUp.Issues.Select(i => i.Proposed!.Chosen));
-        Assert.Equal([IssueStatus.ToReview, IssueStatus.ToReview, IssueStatus.WaitingOnCustomer], followUp.Issues.Select(i => i.Status));
-        Assert.Equal(["ActionChanged", "ActionChanged"], Raised(followUp));
+        Assert.Same(sent, followUp.Issues[0].Proposed);
+        Assert.Equal(IssueStatus.WaitingOnCustomer, followUp.Status);
+        Assert.Empty(Raised(followUp));
     }
 
     [Fact]
-    public void An_answered_or_unmatched_action_cant_be_changed()
+    public void A_declined_action_can_be_accepted_later_without_sending_again()
     {
-        var followUp = _make.Sent(Calcium, Dead);
-        followUp.RecordOutcome(followUp.ProposedActions[0], Says(Answer.Approved));
-        Assert.Throws<RuleBroken>(() => followUp.ChangeProposedAction([followUp.Issues[0]], _make.Lookup, Office));
-        _make.Book.Edit(new SetMatches(Dead.Id, []), Office);
-        Assert.Throws<RuleBroken>(() => followUp.ChangeProposedAction([followUp.Issues[1]], _make.Lookup, Office));
-        Assert.Equal(IssueStatus.WaitingOnCustomer, followUp.Issues[1].Status);
+        var followUp = _make.Sent(Calcium, Light);
+        var proposed = followUp.ProposedActions[0];
+        followUp.RecordOutcome(proposed, Says(Answer.Denied));
+        followUp.TakeRaised();
+        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Denied)));
+        Assert.Throws<RuleBroken>(() => followUp.ReopenIssue(followUp.Issues[0], Office));
+
+        followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone));
+        Assert.Equal(["ActionApproved"], Raised(followUp));
+        Assert.All(followUp.Issues, i => Assert.Equal((IssueStatus.InProgress, null), (i.Status, i.Resolution)));
+        Assert.Contains(followUp.Issues[0].History, e => e is ActionDenied);
+        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Denied)));
     }
 
     [Fact]

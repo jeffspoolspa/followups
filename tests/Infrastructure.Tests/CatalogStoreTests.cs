@@ -18,8 +18,8 @@ public class CatalogStoreTests : IAsyncLifetime
     private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
     private static readonly CatalogAction
-        Clean = new(Guid.NewGuid(), "Clean", Pricing.Fixed, [new("Clean", 1, 50), new("Acid", 2, 4.25m)], Approver.Customer, new CreateWorkOrder(true)),
-        Return = new(Guid.NewGuid(), "Return visit", Pricing.Free, [], Approver.Office, new BookReturnVisit(), WhenDone.BackToReview);
+        Clean = new(Guid.NewGuid(), "Clean", false, [new("Clean", 1, 50), new("Acid", 2, 4.25m)], new CreateWorkOrder(true)),
+        Return = new(Guid.NewGuid(), "Return visit", false, [], new BookReturnVisit(), WhenDone.BackToReview);
 
     private readonly CatalogStore _store = new(FollowUpsDb.Options(Connection));
 

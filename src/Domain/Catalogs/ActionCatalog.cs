@@ -31,15 +31,18 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 public sealed record Match(Guid IssueId, Guid ActionId, int Rank);
 
 /// <summary>Something we can do. Two are equal when everything about them is, lines included.</summary>
-/// <param name="Lines">Empty for an estimate: the office fills them in for each customer.</param>
+/// <param name="IsEstimate">The office fills in the lines for each customer, so it has none here.</param>
+/// <param name="Lines">What it costs. An action without a price is approved by the office, any other by the customer.</param>
 /// <param name="WhenDone">A diagnosis goes back to review, for its repair quote.</param>
 public sealed record CatalogAction(
-    Guid Id, string Name, Pricing Pricing, IReadOnlyList<Line> Lines, Approver ApprovedBy, Procedure Procedure,
+    Guid Id, string Name, bool IsEstimate, IReadOnlyList<Line> Lines, Procedure Procedure,
     WhenDone WhenDone = WhenDone.Resolve, bool Retired = false)
 {
+    public bool HasPrice => IsEstimate || Lines.Any(l => l.Price > 0);
+
     public bool Equals(CatalogAction? other) => other is not null
-        && (Id, Name, Pricing, ApprovedBy, Procedure, WhenDone, Retired)
-            .Equals((other.Id, other.Name, other.Pricing, other.ApprovedBy, other.Procedure, other.WhenDone, other.Retired))
+        && (Id, Name, IsEstimate, Procedure, WhenDone, Retired)
+            .Equals((other.Id, other.Name, other.IsEstimate, other.Procedure, other.WhenDone, other.Retired))
         && Lines.SequenceEqual(other.Lines);
 
     public override int GetHashCode() => Id.GetHashCode();
@@ -47,23 +50,9 @@ public sealed record CatalogAction(
     internal void Check()
     {
         Line.Check(Lines);
-        switch (Pricing)
-        {
-            case Pricing.Fixed:
-                RuleBroken.Unless(Lines.Sum(l => l.Quantity * l.Price) > 0, "An action with a set price needs lines that add up to more than zero.");
-                break;
-            case Pricing.Estimate:
-                RuleBroken.Unless(Lines.Count == 0, "An estimate has no set lines. The office fills them in for each customer.");
-                break;
-            case Pricing.Free:
-                RuleBroken.Unless(Lines.All(l => l.Price == 0), "A free action can't have a price.");
-                break;
-        }
-        RuleBroken.Unless(Pricing == Pricing.Free || ApprovedBy == Approver.Customer, "The customer approves anything with a price.");
-        RuleBroken.Unless(Pricing == Pricing.Free || Procedure is CreateWorkOrder, "Anything with a price goes on a work order.");
+        RuleBroken.Unless(!IsEstimate || Lines.Count == 0, "An estimate has no set lines. The office fills them in for each customer.");
+        RuleBroken.Unless(!HasPrice || Procedure is CreateWorkOrder, "Anything with a price goes on a work order.");
     }
 }
 
-public enum Pricing { Fixed, Estimate, Free }
-public enum Approver { Customer, Office }
 public enum WhenDone { Resolve, BackToReview }

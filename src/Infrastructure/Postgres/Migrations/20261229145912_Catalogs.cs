@@ -21,8 +21,7 @@ namespace Infrastructure.Postgres.Migrations
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     name = table.Column<string>(type: "text", nullable: false),
-                    pricing = table.Column<string>(type: "text", nullable: false),
-                    approved_by = table.Column<string>(type: "text", nullable: false),
+                    is_estimate = table.Column<bool>(type: "boolean", nullable: false),
                     procedure = table.Column<string>(type: "text", nullable: false),
                     own_work_order = table.Column<bool>(type: "boolean", nullable: false),
                     when_done = table.Column<string>(type: "text", nullable: false),

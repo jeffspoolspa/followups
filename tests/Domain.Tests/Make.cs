@@ -19,11 +19,11 @@ internal sealed class Make
         Noisy = new(Guid.NewGuid(), Pump.Id, "Noisy", NeedsAction: false),
         Unmatched = new(Guid.NewGuid(), Pump.Id, "Leaking");
     public static readonly CatalogAction
-        Clean = new(Guid.NewGuid(), "Salt cell clean", Pricing.Fixed, [new("Clean", 1, 50)], Approver.Customer, new CreateWorkOrder(false)),
-        Replace = new(Guid.NewGuid(), "Replace the cell", Pricing.Fixed, [new("Cell", 1, 900)], Approver.Customer, new CreateWorkOrder(false)),
-        Estimate = new(Guid.NewGuid(), "Estimate", Pricing.Estimate, [], Approver.Customer, new CreateWorkOrder(false)),
-        Diagnose = new(Guid.NewGuid(), "Diagnose", Pricing.Fixed, [new("Diagnosis", 1, 95)], Approver.Customer, new CreateWorkOrder(true), WhenDone.BackToReview),
-        Return = new(Guid.NewGuid(), "Return visit", Pricing.Free, [], Approver.Office, new BookReturnVisit());
+        Clean = new(Guid.NewGuid(), "Salt cell clean", false, [new("Clean", 1, 50)], new CreateWorkOrder(false)),
+        Replace = new(Guid.NewGuid(), "Replace the cell", false, [new("Cell", 1, 900)], new CreateWorkOrder(false)),
+        Estimate = new(Guid.NewGuid(), "Estimate", true, [], new CreateWorkOrder(false)),
+        Diagnose = new(Guid.NewGuid(), "Diagnose", false, [new("Diagnosis", 1, 95)], new CreateWorkOrder(true), WhenDone.BackToReview),
+        Return = new(Guid.NewGuid(), "Return visit", false, [], new BookReturnVisit());
 
     public CatalogBook Book { get; } = new(
         new IssueCatalog([Equipment], [SaltCell, Pump], [Calcium, Light, Dead, Basket, Noisy, Unmatched]),

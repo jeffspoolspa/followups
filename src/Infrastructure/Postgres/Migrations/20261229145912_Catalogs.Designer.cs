@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Infrastructure.Postgres.Migrations
 {
     [DbContext(typeof(FollowUpsDb))]
-    [Migration("20261229144022_Catalogs")]
+    [Migration("20261229145912_Catalogs")]
     partial class Catalogs
     {
         /// <inheritdoc />
@@ -157,10 +157,9 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<string>("ApprovedBy")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("approved_by");
+                    b.Property<bool>("IsEstimate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_estimate");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -170,11 +169,6 @@ namespace Infrastructure.Postgres.Migrations
                     b.Property<bool>("OwnWorkOrder")
                         .HasColumnType("boolean")
                         .HasColumnName("own_work_order");
-
-                    b.Property<string>("Pricing")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("pricing");
 
                     b.Property<string>("Procedure")
                         .IsRequired()

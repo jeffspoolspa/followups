@@ -63,7 +63,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
             new IssueCatalog(types, subtypes, issues),
             new ActionCatalog(
                 actions.Select(a => new CatalogAction(
-                    a.Id, a.Name, a.Pricing, [.. actionLines[a.Id].Select(l => new Line(l.Item, l.Quantity, l.Price))], a.ApprovedBy,
+                    a.Id, a.Name, a.IsEstimate, [.. actionLines[a.Id].Select(l => new Line(l.Item, l.Quantity, l.Price))],
                     a.Procedure switch
                     {
                         WorkOrder => new CreateWorkOrder(a.OwnWorkOrder),
@@ -77,7 +77,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
     }
 
     private static CatalogActionRow Row(CatalogAction a) => new(
-        a.Id, a.Name, a.Pricing, a.ApprovedBy, a.Procedure is CreateWorkOrder ? WorkOrder : ReturnVisit,
+        a.Id, a.Name, a.IsEstimate, a.Procedure is CreateWorkOrder ? WorkOrder : ReturnVisit,
         a.Procedure is CreateWorkOrder { OwnWorkOrder: true }, a.WhenDone, a.Retired);
 
     private static EstimateTemplateRow Row(EstimateTemplate t) => new(t.Id, t.Name, t.Retired);

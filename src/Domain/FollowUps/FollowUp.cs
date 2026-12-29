@@ -103,22 +103,6 @@ public sealed class FollowUp
         Raise(new EstimateFilledIn(issues, proposed, stamp));
     }
 
-    /// <summary>For issues already sent and not answered. Takes no action from the office: it runs the lookup on the current
-    /// catalog, and puts the issues, and any sharing their action, back to review to be sent again.</summary>
-    public void ChangeProposedAction(IReadOnlyList<Issue> issues, ActionLookup lookup, Stamp stamp)
-    {
-        Mine(issues);
-        Unless(issues.All(i => i.Status == IssueStatus.WaitingOnCustomer), "Only an action the customer has not answered yet can be changed.");
-        var changing = _issues.Where(i => issues.Any(asked => asked.Proposed == i.Proposed)).ToList();
-        var unmatched = changing.Find(i => lookup.ActionsFor(i.Entry).Count == 0);
-        Unless(unmatched is null, $"The catalog has no action for {unmatched?.Entry.Name}. Add one there first.");
-
-        changing.ForEach(i => i.Status = IssueStatus.ToReview);
-        var before = Repropose(changing, lookup);
-        foreach (var pair in changing.GroupBy(i => (Was: before[i], Now: i.Proposed!)))
-            Raise(new ActionChanged([.. pair], pair.Key.Was, pair.Key.Now, stamp));
-    }
-
     /// <summary>What the customer can swap to: only actions that fix every issue sharing this one.</summary>
     public IReadOnlyList<CatalogAction> OptionsFor(ProposedAction proposed) =>
         [.. Covered(proposed).Select(i => i.Matched).Aggregate((x, y) => [.. x.IntersectBy(y.Select(a => a.Id), a => a.Id)])];
@@ -145,14 +129,14 @@ public sealed class FollowUp
         Resolve([issue], Resolution.NotAnIssue, stamp);
     }
 
-    /// <summary>Back to review with a fresh copy of the action it had, or the best of its saved matches if that was dropped.</summary>
+    /// <summary>Undoes a dismissal, or an issue kept only on record: back to review with the best of its saved matches.
+    /// An answered issue is not reopened. A declined one changes by recording the new answer.</summary>
     public void ReopenIssue(Issue issue, Stamp stamp)
     {
         Mine([issue]);
-        Unless(issue.Status == IssueStatus.Resolved, "Only a resolved issue can be reopened.");
-        (issue.Status, issue.Resolution, issue.Action) = (IssueStatus.ToReview, null, null);
-        issue.Proposed = issue.Proposed?.Copy() ?? (issue.Matched is [var best, ..] ? new ProposedAction(best) : null);
-        foreach (var link in issue.Links.ToList()) issue.Unlink(link);   // finished work, kept in its history
+        Unless(issue is { Status: IssueStatus.Resolved, Proposed: null }, "Only an issue resolved without an answer can be reopened.");
+        (issue.Status, issue.Resolution) = (IssueStatus.ToReview, null);
+        issue.Proposed = issue.Matched is [var best, ..] ? new ProposedAction(best) : null;
         Raise(new IssueReopened([issue], stamp));
     }
 
@@ -188,22 +172,24 @@ public sealed class FollowUp
         {
             Unless(issue.Proposed is not null, $"{issue.Entry.Name} has no proposed action yet.");
             Unless(!issue.Proposed!.NeedsFillingIn, $"Fill in the estimate for {issue.Entry.Name} first.");
-            Unless(issue.Proposed.Chosen.ApprovedBy == Approver.Customer, $"Approve {issue.Proposed.Chosen.Name} first. The customer isn't asked about it.");
+            Unless(issue.Proposed.Chosen.HasPrice, $"Approve {issue.Proposed.Chosen.Name} first. It has no price, so the customer isn't asked.");
         }
         sending.ForEach(i => i.Status = IssueStatus.WaitingOnCustomer);
         Raise(new FollowUpSent(this, to, stamp));
     }
 
-    /// <summary>Approved: makes the action and raises ActionApproved. Denied: raises ActionDenied. The first answer stands.</summary>
+    /// <summary>Approved: makes the action and raises ActionApproved. Denied: raises ActionDenied. A denied action can still be
+    /// approved later, and its history keeps both answers. An approval stands.</summary>
     public void RecordOutcome(ProposedAction proposed, Outcome outcome)
     {
         var issues = Covered(proposed);
-        Unless(proposed.Outcome is null, $"{proposed.Chosen.Name} already has an answer.");
+        var changed = proposed.Outcome?.Answer == Answer.Denied && outcome.Answer == Answer.Approved;
+        Unless(proposed.Outcome is null || changed, $"{proposed.Chosen.Name} already has an answer.");
         Unless(!proposed.NeedsFillingIn, $"Fill in the estimate for {proposed.Chosen.Name} first.");
-        if (proposed.Chosen.ApprovedBy == Approver.Office)
-            Unless(outcome is { How: Channel.Office, Answer: Answer.Approved }, $"The office approves {proposed.Chosen.Name}.");
+        if (!proposed.Chosen.HasPrice)
+            Unless(outcome is { How: Channel.Office, Answer: Answer.Approved }, $"{proposed.Chosen.Name} has no price, so the office approves it.");
         else
-            Unless(outcome.How == Channel.Phone || (outcome.How == Channel.Link && issues.All(i => i.Status == IssueStatus.WaitingOnCustomer)),
+            Unless(outcome.How == Channel.Phone || (outcome.How == Channel.Link && (changed || issues.All(i => i.Status == IssueStatus.WaitingOnCustomer))),
                 $"The customer answers {proposed.Chosen.Name}, by link once it is sent or by phone.");
 
         proposed.Outcome = outcome;
@@ -240,7 +226,7 @@ public sealed class FollowUp
 
     private void Apply(ActionApproved e)
     {
-        foreach (var issue in e.Issues) (issue.Status, issue.Action) = (IssueStatus.InProgress, e.Action);
+        foreach (var issue in e.Issues) (issue.Status, issue.Action, issue.Resolution) = (IssueStatus.InProgress, e.Action, null);
     }
 
     private void Apply(ActionDenied e) => Resolve(e.Issues, Resolution.CustomerHandling, e.Stamp);
@@ -267,7 +253,7 @@ public sealed class FollowUp
             issue.Matched = lookup.ActionsFor(issue.Entry);
             if (issue.Matched is not [var best, ..]) continue;   // no match: the office adds one to the catalog
 
-            issue.Proposed = best.Pricing == Pricing.Estimate ? null : _issues
+            issue.Proposed = best.IsEstimate ? null : _issues
                 .Where(i => i.Status == IssueStatus.ToReview && i.Proposed is { Outcome: null } p && p.Chosen == best)
                 .Select(i => i.Proposed).FirstOrDefault();
             issue.Proposed ??= new ProposedAction(best);

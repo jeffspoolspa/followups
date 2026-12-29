@@ -47,8 +47,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.ToTable("catalog_action");
             e.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
             e.Property(a => a.Name).HasColumnName("name");
-            e.Property(a => a.Pricing).HasColumnName("pricing").HasConversion<string>();
-            e.Property(a => a.ApprovedBy).HasColumnName("approved_by").HasConversion<string>();
+            e.Property(a => a.IsEstimate).HasColumnName("is_estimate");
             e.Property(a => a.Procedure).HasColumnName("procedure");
             e.Property(a => a.OwnWorkOrder).HasColumnName("own_work_order");
             e.Property(a => a.WhenDone).HasColumnName("when_done").HasConversion<string>();
@@ -115,7 +114,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
 }
 
 internal sealed record CatalogActionRow(
-    Guid Id, string Name, Pricing Pricing, Approver ApprovedBy, string Procedure, bool OwnWorkOrder, WhenDone WhenDone, bool Retired);
+    Guid Id, string Name, bool IsEstimate, string Procedure, bool OwnWorkOrder, WhenDone WhenDone, bool Retired);
 internal sealed record CatalogActionLineRow(Guid ActionId, int Position, string Item, int Quantity, decimal Price);
 internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);
 internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price);

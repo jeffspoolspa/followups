@@ -11,8 +11,6 @@ public sealed record ActionProposed(IReadOnlyList<Issue> Issues, ProposedAction 
 
 public sealed record EstimateFilledIn(IReadOnlyList<Issue> Issues, ProposedAction Action, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
-public sealed record ActionChanged(IReadOnlyList<Issue> Issues, ProposedAction? Was, ProposedAction Now, Stamp Stamp) : IssueEvent(Issues, Stamp);
-
 public sealed record IssueChanged(IReadOnlyList<Issue> Issues, CatalogIssue Was, CatalogIssue Now, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
 /// <summary>Starts CarryOutActions.</summary>

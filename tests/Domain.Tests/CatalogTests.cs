@@ -60,20 +60,17 @@ public class CatalogTests
 
     public static TheoryData<CatalogAction> Wrong => new()
     {
-        Clean with { Lines = [] },
-        Clean with { Lines = [new("Clean", 1, 0)] },
         Clean with { Lines = [new("Clean", 0, 50)] },
         Clean with { Lines = [new("Clean", 1, -5), new("Cell", 1, 50)] },
         Clean with { Lines = [new("Clean", 1, 50.005m)] },
-        Clean with { ApprovedBy = Approver.Office },
         Clean with { Procedure = new BookReturnVisit() },
         Estimate with { Lines = [new("Basket", 1, 35)] },
-        Estimate with { ApprovedBy = Approver.Office },
+        Estimate with { Procedure = new BookReturnVisit() },
         Return with { Lines = [new("Visit", 1, 10)] },
     };
 
     [Theory, MemberData(nameof(Wrong), DisableDiscoveryEnumeration = true)]
-    public void An_action_whose_price_and_approver_dont_fit_is_refused(CatalogAction action) => Refused(new SaveAction(action));
+    public void An_action_whose_price_doesnt_fit_is_refused(CatalogAction action) => Refused(new SaveAction(action));
 
     [Fact]
     public void A_template_needs_lines_and_its_own_name()
