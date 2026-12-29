@@ -17,9 +17,10 @@ public class CatalogStoreTests : IAsyncLifetime
     private static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
+    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50), new("Acid", 2, 4.25m)]);
     private static readonly CatalogAction
-        Clean = new(Guid.NewGuid(), "Clean", false, [new("Clean", 1, 50), new("Acid", 2, 4.25m)], new CreateWorkOrder(true)),
-        Return = new(Guid.NewGuid(), "Return visit", false, [], new BookReturnVisit(), WhenDone.BackToReview);
+        Clean = new(Guid.NewGuid(), "Clean", Procedure.CreateWorkOrder, CleanLines),
+        Return = new(Guid.NewGuid(), "Return visit", Procedure.CreateTask, WhenDone: WhenDone.BackToReview);
 
     private readonly CatalogStore _store = new(FollowUpsDb.Options(Connection));
 
@@ -42,14 +43,15 @@ public class CatalogStoreTests : IAsyncLifetime
     }
 
     private Task Fill() => Edit(new SaveType(Equipment), new SaveSubtype(SaltCell), new SaveIssue(Calcium),
-        new SaveAction(Clean), new SaveAction(Return), new SetMatches(Calcium.Id, [Clean.Id, Return.Id]));
+        new SaveTemplate(CleanLines), new SaveAction(Clean), new SaveAction(Return), new SetMatches(Calcium.Id, [Clean.Id, Return.Id]));
 
     [Fact]
     public async Task The_catalogs_come_back_as_they_were_saved()
     {
         await Fill();
         var book = await _store.Get(default);
-        Assert.Equal(6, book.Version);
+        Assert.Equal(7, book.Version);
+        Assert.Equal([CleanLines], book.Templates);
         Assert.Equal(([Equipment], [SaltCell], [Calcium]), (book.Issues.Types, book.Issues.Subtypes, book.Issues.Issues), Same);
         Assert.Equal([Clean, Return], book.Actions.Actions);
         Assert.Equal([Clean, Return], new Domain.ActionLookup(book.Actions).ActionsFor(Calcium));
@@ -63,25 +65,22 @@ public class CatalogStoreTests : IAsyncLifetime
     public async Task Lines_and_matches_can_change_shrink_and_swap_places()
     {
         await Fill();
-        await Edit(new SaveAction(Clean with { Lines = [new("Clean", 1, 60)] }), new SetMatches(Calcium.Id, [Return.Id, Clean.Id]));
+        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), new SetMatches(Calcium.Id, [Return.Id, Clean.Id]));
         var book = await _store.Get(default);
-        Assert.Equal([new("Clean", 1, 60)], book.Actions.Actions[0].Lines);
+        Assert.Equal([new("Clean", 1, 60)], book.Actions.Actions[0].Template!.Lines);
         Assert.Equal([Return.Id, Clean.Id], book.Actions.Matches.Select(m => m.ActionId));
         await Edit(new SetMatches(Calcium.Id, []));
         Assert.Empty((await _store.Get(default)).Actions.Matches);
     }
 
     [Fact]
-    public async Task A_template_is_saved_and_changed()
+    public async Task An_action_can_lose_its_template_and_the_template_be_retired()
     {
-        var basket = new EstimateTemplate(Guid.NewGuid(), "Pump basket", [new("SPX1600M", 1, 34.99m)]);
-        foreach (var template in new[] { basket, basket with { Retired = true } })
-        {
-            var book = await _store.Get(default);
-            await _store.Save(book, book.Save(template, Office), default);
-        }
-        var saved = Assert.Single((await _store.Get(default)).Templates);
-        Assert.Equal((true, new Line("SPX1600M", 1, 34.99m)), (saved.Retired, Assert.Single(saved.Lines)));
+        await Fill();
+        await Edit(new SaveAction(Clean with { Template = null }), new SaveTemplate(CleanLines with { Retired = true }));
+        var book = await _store.Get(default);
+        Assert.Null(book.Actions.Actions[0].Template);
+        Assert.True(Assert.Single(book.Templates).Retired);
     }
 
     [Fact]

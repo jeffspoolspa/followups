@@ -21,6 +21,7 @@ public class OutcomeTests
         Assert.Equal(["ActionApproved"], Raised(followUp));
         Assert.Equal(IssueStatus.InProgress, followUp.Status);
         Assert.Same(followUp.Issues[0].Action, followUp.Issues[1].Action);
+        Assert.Same(followUp.ProposedActions[0].Estimate, followUp.Issues[0].Action!.Estimate);
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.ProposedActions[0], Says(Answer.Denied)));
     }
 
@@ -46,21 +47,25 @@ public class OutcomeTests
     }
 
     [Fact]
-    public void Finishing_a_shared_work_order_resolves_every_issue_on_it()
+    public void Finishing_a_work_order_resolves_the_issues_of_its_action_and_no_others()
     {
         var followUp = _make.Sent(Calcium, Light, Dead);
         foreach (var proposed in followUp.ProposedActions) followUp.RecordOutcome(proposed, Says(Answer.Approved));
-        foreach (var action in followUp.Issues.Select(i => i.Action!).Distinct()) followUp.LinkRecord(action, Order, Office);
+        var diagnosis = Order with { Id = "5264356" };
         followUp.LinkRecord(followUp.Issues[0].Action!, Order, Office);
+        followUp.LinkRecord(followUp.Issues[0].Action!, Order, Office);
+        followUp.LinkRecord(followUp.Issues[2].Action!, diagnosis, Office);
         Assert.Equal(2, Raised(followUp).Count(e => e == nameof(RecordLinked)));
 
         followUp.FinishRecord(Order, cancelled: false, Office);
         Assert.Equal([Resolution.Fixed, Resolution.Fixed, null], followUp.Issues.Select(i => i.Resolution));
-        // The diagnosis is done, so its issue waits for the office to say what was found
-        Assert.Equal((IssueStatus.ToReview, null, 0), (followUp.Issues[2].Status, followUp.Issues[2].Proposed, followUp.Issues[2].Links.Count));
-        Assert.Equal(["ActionFinished", "IssueResolved", "ActionFinished"], Raised(followUp));
+        Assert.Equal(["ActionFinished", "IssueResolved"], Raised(followUp));
         followUp.FinishRecord(Order, cancelled: false, Office);
         Assert.Empty(Raised(followUp));
+
+        // Once the diagnosis is done, its issue waits for the office to say what was found
+        followUp.FinishRecord(diagnosis, cancelled: false, Office);
+        Assert.Equal((IssueStatus.ToReview, null, 0), (followUp.Issues[2].Status, followUp.Issues[2].Proposed, followUp.Issues[2].Links.Count));
 
         followUp.CorrectIssue(followUp.Issues[2], Calcium, Office);
         followUp.ProposeActions(_make.Lookup, Office);

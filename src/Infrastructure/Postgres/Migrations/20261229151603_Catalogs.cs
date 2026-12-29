@@ -15,24 +15,6 @@ namespace Infrastructure.Postgres.Migrations
                 name: "followups");
 
             migrationBuilder.CreateTable(
-                name: "catalog_action",
-                schema: "followups",
-                columns: table => new
-                {
-                    id = table.Column<Guid>(type: "uuid", nullable: false),
-                    name = table.Column<string>(type: "text", nullable: false),
-                    is_estimate = table.Column<bool>(type: "boolean", nullable: false),
-                    procedure = table.Column<string>(type: "text", nullable: false),
-                    own_work_order = table.Column<bool>(type: "boolean", nullable: false),
-                    when_done = table.Column<string>(type: "text", nullable: false),
-                    retired = table.Column<bool>(type: "boolean", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_catalog_action", x => x.id);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "catalog_version",
                 schema: "followups",
                 columns: table => new
@@ -92,26 +74,27 @@ namespace Infrastructure.Postgres.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "catalog_action_line",
+                name: "catalog_action",
                 schema: "followups",
                 columns: table => new
                 {
-                    catalog_action_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    position = table.Column<int>(type: "integer", nullable: false),
-                    item = table.Column<string>(type: "text", nullable: false),
-                    quantity = table.Column<int>(type: "integer", nullable: false),
-                    price = table.Column<decimal>(type: "numeric(10,2)", nullable: false)
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "text", nullable: false),
+                    procedure = table.Column<string>(type: "text", nullable: false),
+                    template_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    when_done = table.Column<string>(type: "text", nullable: false),
+                    retired = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_catalog_action_line", x => new { x.catalog_action_id, x.position });
+                    table.PrimaryKey("PK_catalog_action", x => x.id);
                     table.ForeignKey(
-                        name: "FK_catalog_action_line_catalog_action_catalog_action_id",
-                        column: x => x.catalog_action_id,
+                        name: "FK_catalog_action_estimate_template_template_id",
+                        column: x => x.template_id,
                         principalSchema: "followups",
-                        principalTable: "catalog_action",
+                        principalTable: "estimate_template",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -217,6 +200,12 @@ namespace Infrastructure.Postgres.Migrations
                 values: new object[] { 1, 0 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_catalog_action_template_id",
+                schema: "followups",
+                table: "catalog_action",
+                column: "template_id");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_catalog_issue_subtype_id",
                 schema: "followups",
                 table: "catalog_issue",
@@ -246,10 +235,6 @@ namespace Infrastructure.Postgres.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "catalog_action_line",
-                schema: "followups");
-
-            migrationBuilder.DropTable(
                 name: "catalog_version",
                 schema: "followups");
 
@@ -266,15 +251,15 @@ namespace Infrastructure.Postgres.Migrations
                 schema: "followups");
 
             migrationBuilder.DropTable(
-                name: "estimate_template",
-                schema: "followups");
-
-            migrationBuilder.DropTable(
                 name: "catalog_action",
                 schema: "followups");
 
             migrationBuilder.DropTable(
                 name: "catalog_issue",
+                schema: "followups");
+
+            migrationBuilder.DropTable(
+                name: "estimate_template",
                 schema: "followups");
 
             migrationBuilder.DropTable(

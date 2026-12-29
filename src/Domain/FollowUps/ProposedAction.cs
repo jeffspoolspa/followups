@@ -5,22 +5,24 @@ namespace Domain.FollowUps;
 /// <summary>A catalog action put forward for one or more issues, as the catalog had it.</summary>
 public sealed class ProposedAction
 {
-    internal ProposedAction(CatalogAction chosen, IReadOnlyList<Line>? lines = null) => (Chosen, Lines) = (chosen, lines ?? chosen.Lines);
+    internal ProposedAction(CatalogAction chosen) : this(chosen, Estimate.For(chosen)) { }
+    internal ProposedAction(CatalogAction chosen, Estimate? estimate) => (Chosen, Estimate) = (chosen, estimate);
 
     public Guid Id { get; } = Guid.CreateVersion7();
     public CatalogAction Chosen { get; }
 
-    /// <summary>Copied from the action, or filled in by the office for an estimate.</summary>
-    public IReadOnlyList<Line> Lines { get; internal set; }
+    /// <summary>Its own, never shared with another action. Empty when the action has none, such as a return visit.</summary>
+    public Estimate? Estimate { get; }
 
     /// <summary>The answer that stands, empty until someone gives one.</summary>
     public Outcome? Outcome { get; internal set; }
 
-    public decimal Total => Lines.Sum(l => l.Quantity * l.Price);
-    public bool IsEstimate => Chosen.IsEstimate;
-    public bool NeedsFillingIn => IsEstimate && Lines.Count == 0;
+    internal ProposedAction Copy() => new(Chosen, Estimate?.Copy());
 
-    internal ProposedAction Copy() => new(Chosen, Lines);
+    /// <summary>The same action with the same lines, so nobody would see a difference.</summary>
+    internal bool Matches(ProposedAction other) =>
+        Chosen with { Template = null } == other.Chosen with { Template = null }
+        && (Estimate?.Lines ?? []).SequenceEqual(other.Estimate?.Lines ?? []);
 }
 
 /// <param name="Shown">Exactly what they saw, with the responsibility wording.</param>

@@ -18,20 +18,23 @@ internal sealed class Make
         Basket = new(Guid.NewGuid(), Pump.Id, "Broken basket"),
         Noisy = new(Guid.NewGuid(), Pump.Id, "Noisy", NeedsAction: false),
         Unmatched = new(Guid.NewGuid(), Pump.Id, "Leaking");
+    public static readonly EstimateTemplate
+        CleanLines = new(Guid.NewGuid(), "Salt cell clean", [new("Clean", 1, 50)]),
+        Diagnosis = new(Guid.NewGuid(), "Diagnosis", [new("Diagnosis", 1, 95)]);
     public static readonly CatalogAction
-        Clean = new(Guid.NewGuid(), "Salt cell clean", false, [new("Clean", 1, 50)], new CreateWorkOrder(false)),
-        Replace = new(Guid.NewGuid(), "Replace the cell", false, [new("Cell", 1, 900)], new CreateWorkOrder(false)),
-        Estimate = new(Guid.NewGuid(), "Estimate", true, [], new CreateWorkOrder(false)),
-        Diagnose = new(Guid.NewGuid(), "Diagnose", false, [new("Diagnosis", 1, 95)], new CreateWorkOrder(true), WhenDone.BackToReview),
-        Return = new(Guid.NewGuid(), "Return visit", false, [], new BookReturnVisit());
+        Clean = new(Guid.NewGuid(), "Salt cell clean", Procedure.CreateWorkOrder, CleanLines),
+        Replace = new(Guid.NewGuid(), "Replace the cell", Procedure.CreateWorkOrder),
+        NewBasket = new(Guid.NewGuid(), "Replace the pump basket", Procedure.CreateWorkOrder),
+        Diagnose = new(Guid.NewGuid(), "Diagnose", Procedure.CreateWorkOrder, Diagnosis, WhenDone.BackToReview),
+        Return = new(Guid.NewGuid(), "Return visit", Procedure.CreateTask);
 
     public CatalogBook Book { get; } = new(
         new IssueCatalog([Equipment], [SaltCell, Pump], [Calcium, Light, Dead, Basket, Noisy, Unmatched]),
-        new ActionCatalog([Clean, Replace, Estimate, Diagnose, Return],
+        new ActionCatalog([Clean, Replace, NewBasket, Diagnose, Return],
         [
             new(Calcium.Id, Clean.Id, 1), new(Calcium.Id, Replace.Id, 2), new(Light.Id, Replace.Id, 2), new(Light.Id, Clean.Id, 1),
-            new(Dead.Id, Diagnose.Id, 1), new(Basket.Id, Estimate.Id, 1),
-        ]), [], 1);
+            new(Dead.Id, Diagnose.Id, 1), new(Basket.Id, NewBasket.Id, 1),
+        ]), [CleanLines, Diagnosis], 1);
 
     public ActionLookup Lookup => new(Book.Actions);
 

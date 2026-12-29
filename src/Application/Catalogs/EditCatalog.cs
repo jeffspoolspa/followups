@@ -4,7 +4,7 @@ using Domain.Events;
 
 namespace Application.Catalogs;
 
-/// <summary>The office adds, changes or retires a catalog row. The only way to change which action an issue gets, or a set price.</summary>
+/// <summary>The office adds, changes or retires a catalog row. The only way to change which action an issue gets, or what its estimate starts with.</summary>
 public sealed class EditCatalog(ICatalogs catalogs)
 {
     /// <param name="basedOn">The version the office was looking at.</param>

@@ -85,22 +85,19 @@ public sealed class FollowUp
 
         foreach (var given in Sharing(open))
         {
-            var changed = given.Where(i => before[i]?.Chosen != given.Key.Chosen).ToList();
+            var changed = given.Where(i => before[i]?.Matches(given.Key) != true).ToList();
             if (changed.Count > 0) Raise(new ActionProposed(changed, given.Key, stamp));
         }
     }
 
-    /// <summary>The only thing the office can edit on a proposed action.</summary>
-    public void FillInEstimate(ProposedAction proposed, IReadOnlyList<Line> lines, Stamp stamp)
+    /// <summary>Sets the parts, services and prices for this customer. The action itself changes only through the catalog.</summary>
+    public void EditEstimate(ProposedAction proposed, IReadOnlyList<Line> lines, Stamp stamp)
     {
         var issues = Covered(proposed);
-        Unless(proposed.IsEstimate, "Only an estimate can be filled in. A set price is changed in the catalog.");
-        Unless(issues.All(i => i.Status == IssueStatus.ToReview), "An estimate can be filled in only while it is to review.");
-        Unless(lines.Count > 0, "An estimate needs at least one line.");
-        Line.Check(lines);
-        Unless(lines.Sum(l => l.Quantity * l.Price) > 0, "An estimate has to add up to more than zero.");
-        proposed.Lines = [.. lines];
-        Raise(new EstimateFilledIn(issues, proposed, stamp));
+        var estimate = proposed.Estimate ?? throw new RuleBroken($"{proposed.Chosen.Name} doesn't have an estimate.");
+        Unless(issues.All(i => i.Status == IssueStatus.ToReview), "An estimate can be edited only while it is to review.");
+        estimate.Edit(lines);
+        Raise(new EstimateEdited(issues, proposed, stamp));
     }
 
     /// <summary>What the customer can swap to: only actions that fix every issue sharing this one.</summary>
@@ -171,8 +168,8 @@ public sealed class FollowUp
         foreach (var issue in sending)
         {
             Unless(issue.Proposed is not null, $"{issue.Entry.Name} has no proposed action yet.");
-            Unless(!issue.Proposed!.NeedsFillingIn, $"Fill in the estimate for {issue.Entry.Name} first.");
-            Unless(issue.Proposed.Chosen.HasPrice, $"Approve {issue.Proposed.Chosen.Name} first. It has no price, so the customer isn't asked.");
+            Unless(issue.Proposed!.Estimate is not null, $"Approve {issue.Proposed.Chosen.Name} first. It has no estimate, so the customer isn't asked.");
+            Priced(issue.Proposed);
         }
         sending.ForEach(i => i.Status = IssueStatus.WaitingOnCustomer);
         Raise(new FollowUpSent(this, to, stamp));
@@ -185,9 +182,9 @@ public sealed class FollowUp
         var issues = Covered(proposed);
         var changed = proposed.Outcome?.Answer == Answer.Denied && outcome.Answer == Answer.Approved;
         Unless(proposed.Outcome is null || changed, $"{proposed.Chosen.Name} already has an answer.");
-        Unless(!proposed.NeedsFillingIn, $"Fill in the estimate for {proposed.Chosen.Name} first.");
-        if (!proposed.Chosen.HasPrice)
-            Unless(outcome is { How: Channel.Office, Answer: Answer.Approved }, $"{proposed.Chosen.Name} has no price, so the office approves it.");
+        Priced(proposed);
+        if (proposed.Estimate is null)
+            Unless(outcome is { How: Channel.Office, Answer: Answer.Approved }, $"{proposed.Chosen.Name} has no estimate, so the office approves it.");
         else
             Unless(outcome.How == Channel.Phone || (outcome.How == Channel.Link && (changed || issues.All(i => i.Status == IssueStatus.WaitingOnCustomer))),
                 $"The customer answers {proposed.Chosen.Name}, by link once it is sent or by phone.");
@@ -245,7 +242,8 @@ public sealed class FollowUp
 
     // ---- Shared steps ----------------------------------------------------------------------------------------------
 
-    /// <summary>Looks each issue up on its own, then has issues with the same best action share one. Estimates stay one per issue.</summary>
+    /// <summary>Looks each issue up on its own, then has issues with the same best action share one, with its estimate.
+    /// An estimate that starts blank stays one per issue, because each may need a different part.</summary>
     private void Propose(IEnumerable<Issue> issues, ActionLookup lookup)
     {
         foreach (var issue in issues)
@@ -253,23 +251,27 @@ public sealed class FollowUp
             issue.Matched = lookup.ActionsFor(issue.Entry);
             if (issue.Matched is not [var best, ..]) continue;   // no match: the office adds one to the catalog
 
-            issue.Proposed = best.IsEstimate ? null : _issues
+            issue.Proposed = best is { HasEstimate: true, Template: null } ? null : _issues
                 .Where(i => i.Status == IssueStatus.ToReview && i.Proposed is { Outcome: null } p && p.Chosen == best)
                 .Select(i => i.Proposed).FirstOrDefault();
             issue.Proposed ??= new ProposedAction(best);
         }
     }
 
-    /// <summary>Proposes again from nothing, and returns what each issue had. An estimate already filled in is kept if its
-    /// issue still gets that estimate action.</summary>
+    /// <summary>Proposes again from nothing, and returns what each issue had. An estimate the office edited is kept if its
+    /// issues still get that action.</summary>
     private Dictionary<Issue, ProposedAction?> Repropose(List<Issue> issues, ActionLookup lookup)
     {
         var before = issues.ToDictionary(i => i, i => i.Proposed);
         issues.ForEach(i => i.Proposed = null);
-        Propose(issues, lookup);
-        foreach (var issue in issues)
-            if (issue.Proposed is { IsEstimate: true } now && before[issue] is { IsEstimate: true } was && was.Chosen.Id == now.Chosen.Id)
-                now.Lines = was.Lines;
+        foreach (var edited in issues.Where(i => before[i]?.Estimate is { Edited: true }).GroupBy(i => before[i]!).ToList())
+        {
+            ProposedAction? kept = null;
+            foreach (var issue in edited)
+                if (lookup.ActionsFor(issue.Entry) is [var best, ..] matched && best.Id == edited.Key.Chosen.Id)
+                    (issue.Matched, issue.Proposed) = (matched, kept ??= new ProposedAction(best, edited.Key.Estimate));
+        }
+        Propose(issues.Where(i => i.Proposed is null), lookup);
         return before;
     }
 
@@ -303,6 +305,10 @@ public sealed class FollowUp
             case ActionFinished e: Apply(e); break;
         }
     }
+
+    /// <summary>A customer is never asked about an estimate that is blank or free by mistake.</summary>
+    private static void Priced(ProposedAction proposed) =>
+        Unless(proposed.Estimate is null or { Total: > 0 }, $"Add a price to the estimate for {proposed.Chosen.Name} first.");
 
     private List<Issue> Covered(ProposedAction proposed)
     {

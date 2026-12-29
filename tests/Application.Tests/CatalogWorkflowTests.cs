@@ -33,13 +33,6 @@ public class CatalogWorkflowTests
     }
 
     [Fact]
-    public async Task A_template_is_saved_with_an_event_that_starts_nothing()
-    {
-        await new SaveEstimateTemplate(_catalogs).Run(new(Guid.NewGuid(), "Pump basket", [new("SPX1600M", 1, 34.99m)]), 3, Office);
-        Assert.IsType<EstimateTemplateSaved>(Assert.Single(_catalogs.Saved));
-    }
-
-    [Fact]
     public async Task An_older_page_or_a_broken_rule_saves_nothing()
     {
         await Assert.ThrowsAsync<CatalogMoved>(() => new EditCatalog(_catalogs).Run(new SaveType(new(Guid.NewGuid(), "Water")), 2, Office));

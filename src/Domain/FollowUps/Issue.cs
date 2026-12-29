@@ -28,7 +28,7 @@ public sealed class Issue
     /// <summary>Set once that is approved, shared by the same issues.</summary>
     public Action? Action { get; internal set; }
 
-    /// <summary>Its work order, return visit or payment.</summary>
+    /// <summary>Its work order, task or payment.</summary>
     public IReadOnlyList<LinkedRecord> Links => _links;
 
     /// <summary>How it ended. Empty while it is open.</summary>
@@ -48,7 +48,7 @@ public sealed record ReportedIssue(CatalogIssue Entry, string Note, IReadOnlyLis
 /// <param name="Key">Where the photo store keeps it.</param>
 public sealed record Photo(string Key);
 
-/// <summary>A pointer only: the record itself lives in the other system. Issues combined on one work order hold the same one.</summary>
+/// <summary>A pointer only: the record itself lives in the other system. Issues sharing an action hold the same one.</summary>
 public sealed record LinkedRecord(string System, string Kind, string Id);
 
 /// <summary>In order, earliest first: a follow-up is at the earliest stage any of its issues is at.</summary>

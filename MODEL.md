@@ -13,21 +13,22 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Term | Level | What it means |
 |---|---|---|
 | Type | Catalog | The broad group an issue belongs to, such as equipment or chemical refill. |
-| Procedure | Fixed in code | What the app does once an action is approved: create a work order, or book a return visit. |
+| Procedure | Fixed in code | What the app does once an action is approved: turn its estimate into a work order, or create a task. |
 | Subtype | Catalog | A choice within one type, such as salt cell under equipment or bicarb under chemical refill. |
 | Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It belongs to a subtype and says whether it needs an action. |
-| Catalog action | Catalog | Something we can do, with its price and its procedure. The customer approves an action with a price, and the office approves one without. An estimate action has no set price: the office fills in the part and price for each customer. |
+| Catalog action | Catalog | Something we can do, such as a salt cell clean, and its procedure. It has no price of its own. One that becomes a work order always gets an estimate, and can have a default template for it. One that becomes a task, such as a return visit, never has an estimate. |
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
-| Estimate template | Catalog | Saved parts and prices the office can pick to start an estimate, then adjust for the customer. |
+| Estimate template | Catalog | Saved parts, services and prices. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
 | Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
 | Visit | Record | One stop at a customer's pool, as ION has it. |
-| Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one proposed action. Its status is worked out from its issues: the earliest stage any of them is at. |
+| Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one proposed action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
 | Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one proposed action, and a status: to review, waiting on customer, in progress or resolved. |
-| Proposed action | Record | A catalog action put forward for one or more issues. The office can't change it on the issue, except to fill in an estimate. To change it, they edit the catalog. |
-| Outcome | Record | What came of one proposed action: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
-| Action | Record | Work we have agreed to do. A proposed action becomes one when it is approved, and its lines no longer change. |
-| Linked record | Record | The id of a record in another system, tied to an issue. Several issues can share one, such as when they are combined on one work order. Examples are a work order, a return visit or a payment. |
+| Proposed action | Record | A catalog action put forward for one or more issues. It has its own estimate, unless it becomes a task. The office can't change the action on the issue. To change it, they edit the catalog. |
+| Estimate | Record | The parts and services that fulfill one proposed action, with their prices. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
+| Outcome | Record | What came of one proposed action: approved or denied, by whom and when. The customer answers an action with an estimate, and the office approves one without. Denied means the customer will handle it, and it can still change to approved. |
+| Action | Record | Work we have agreed to do. A proposed action becomes one when it is approved, and its estimate no longer changes. Each estimate becomes one work order. |
+| Linked record | Record | The id of a record in another system, tied to an issue. Issues that share an action share its record. Examples are a work order, a task or a payment. |
 | Resolution | Record | How an issue ended. |
 | History | Record | The domain events of one follow-up or one issue, in order, with who and when. The follow-up keeps what happened to the submission as a whole, and each issue keeps what happened to it. |
 
@@ -40,7 +41,7 @@ stateDiagram-v2
     [*] --> ToReview: submitted
     [*] --> Resolved: needs no action
     ToReview --> WaitingOnCustomer: sent
-    ToReview --> InProgress: office approves an action with no price, or customer approves by phone
+    ToReview --> InProgress: office approves an action with no estimate, or customer approves by phone
     ToReview --> Resolved: not an issue, or needs no action
     WaitingOnCustomer --> InProgress: ActionApproved
     WaitingOnCustomer --> Resolved: ActionDenied
@@ -64,20 +65,19 @@ in one transaction, and are its history.
 | FollowUpSent | Follow-up | SendToCustomer | Nothing, the customer answers |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
-| EstimateFilledIn | Issue | FillInEstimate | Nothing |
+| EstimateEdited | Issue | EditEstimate | Nothing |
 | IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
-| ActionApproved | Issue | RecordOutcome, or ReviewFollowUp for actions with no price | Its issues move to in progress, and CarryOutActions starts |
+| ActionApproved | Issue | RecordOutcome, or ReviewFollowUp for actions with no estimate | Its issues move to in progress, and CarryOutActions starts |
 | ActionDenied | Issue | RecordOutcome | Its issues are resolved |
 | RecordLinked | Issue | CarryOutActions, or RecordOutcome for a payment | Nothing, ION does the work |
 | ActionFinished | Issue | FinishAction | Its issues are resolved, or go back to review |
 | IssueResolved | Issue | Whichever workflow ends the issue | Nothing |
 | IssueReopened | Issue | ReviewFollowUp | Nothing |
 | CatalogChanged | Neither | EditCatalog | RefreshProposedActions |
-| EstimateTemplateSaved | Neither | SaveEstimateTemplate | Nothing, existing estimates keep their lines |
 
 ## Workflows
 
-Each workflow is one file in the application layer. All but EditCatalog and SaveEstimateTemplate are tracked on the follow-up: they move the status of its issues and raise events, which go in the history of the follow-up or the issue.
+Each workflow is one file in the application layer. All but EditCatalog are tracked on the follow-up: they move the status of its issues and raise events, which go in the history of the follow-up or the issue.
 
 ### SubmitFollowUp
 
@@ -85,19 +85,19 @@ Starts when a technician submits a visit's issues, or the office adds one. The f
 
 ### ProposeActions
 
-Starts on FollowUpSubmitted, and on IssueChanged for the one issue that was corrected. The result is saved, so opening a follow-up never runs the lookup. If an issue has no match, the office adds one in the catalog, and it flows down to the issue.
+Starts on FollowUpSubmitted, and on IssueChanged for the one issue that was corrected. Each proposed action that becomes a work order gets its estimate here, from the action's default template or blank. The result is saved, so opening a follow-up never runs the lookup. If an issue has no match, the office adds one in the catalog, and it flows down to the issue.
 
 ### RefreshProposedActions
 
-Starts on CatalogChanged, for every open follow-up that has not been sent. It replaces every proposed action that has no outcome yet. A filled-in estimate is kept if its issue still gets the same estimate action.
+Starts on CatalogChanged, for every open follow-up that has not been sent. It replaces every proposed action that has no outcome yet, with its estimate, so a new template price reaches them. An estimate the office edited is kept if its issue still gets the same action.
 
 ### ReviewFollowUp
 
-Starts when the office opens a follow-up that is to review. It shows the proposed actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, approve an action that has no price, or reopen an issue it marked by mistake. Marking it as not an issue drops its proposed action and resolves it. FillInEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
+Starts when the office opens a follow-up that is to review. It shows the proposed actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, approve an action that has no estimate, or reopen an issue it marked by mistake. Marking it as not an issue drops its proposed action and resolves it. EditEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
 
-### FillInEstimate
+### EditEstimate
 
-Starts when an issue in review has an estimate action. The office starts from a template or a blank estimate, then sets the part number and price for that customer, such as for a pump basket. This is the only thing the office can edit on a proposed action.
+Starts when the office adds or changes the parts, services or prices on an estimate in review, such as a blank one for a pump basket. It changes that customer's estimate only, never the template or the action. An estimate needs a price before it can be sent.
 
 ### SplitFollowUp
 
@@ -113,16 +113,12 @@ Starts when the customer submits the page, or staff record a phone answer. Each 
 
 ### CarryOutActions
 
-Starts on ActionApproved, once any payment is settled. ION does the work, and the record it creates is linked to each issue the action covers. Issues combined on one work order all keep the same id. How jobs are grouped into work orders is decided outside this model.
+Starts on ActionApproved, once any payment is settled. Each action's estimate becomes its own work order in ION, and an action with no estimate becomes a task. The record is linked to each issue the action covers. Combining several estimates on one work order can be added later.
 
 ### FinishAction
 
-Starts when a linked record is finished in its own system, such as a work order closed in ION. It applies to every issue linked to that record. The follow-up is resolved once every issue is. After a diagnosis, the issue goes back to review, and the office corrects it to what was found, which gets it a new proposed action. A cancelled job goes back to review with a fresh copy of its action. The old action stays in the issue's history.
+Starts when a linked record is finished in its own system, such as a work order closed in ION. It applies to every issue linked to that record. The follow-up is resolved once every issue is. After a diagnosis, the issue goes back to review, and the office corrects it to what was found, which gets it a new proposed action. A cancelled job goes back to review with a fresh copy of its action and estimate. The old action stays in the issue's history.
 
 ### EditCatalog
 
-Starts when the office adds, changes or retires a catalog row. This is the only way to change which action a catalog issue gets, or a set price, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.
-
-### SaveEstimateTemplate
-
-Starts when the office creates, changes or retires a template, or saves an estimate it just filled in as a new one. Picking a template copies its lines, so later template changes don't touch existing estimates and don't start a refresh.
+Starts when the office adds, changes or retires a catalog row, estimate templates included. This is the only way to change which action a catalog issue gets, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.

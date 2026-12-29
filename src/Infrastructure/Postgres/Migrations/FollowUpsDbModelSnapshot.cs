@@ -120,52 +120,16 @@ namespace Infrastructure.Postgres.Migrations
                     b.ToTable("subtype", "followups");
                 });
 
-            modelBuilder.Entity("Infrastructure.Postgres.CatalogActionLineRow", b =>
-                {
-                    b.Property<Guid>("ActionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("catalog_action_id");
-
-                    b.Property<int>("Position")
-                        .HasColumnType("integer")
-                        .HasColumnName("position");
-
-                    b.Property<string>("Item")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("item");
-
-                    b.Property<decimal>("Price")
-                        .HasColumnType("numeric(10,2)")
-                        .HasColumnName("price");
-
-                    b.Property<int>("Quantity")
-                        .HasColumnType("integer")
-                        .HasColumnName("quantity");
-
-                    b.HasKey("ActionId", "Position");
-
-                    b.ToTable("catalog_action_line", "followups");
-                });
-
             modelBuilder.Entity("Infrastructure.Postgres.CatalogActionRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<bool>("IsEstimate")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_estimate");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("name");
-
-                    b.Property<bool>("OwnWorkOrder")
-                        .HasColumnType("boolean")
-                        .HasColumnName("own_work_order");
 
                     b.Property<string>("Procedure")
                         .IsRequired()
@@ -176,12 +140,18 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("retired");
 
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
                     b.Property<string>("WhenDone")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("when_done");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TemplateId");
 
                     b.ToTable("catalog_action", "followups");
                 });
@@ -330,13 +300,12 @@ namespace Infrastructure.Postgres.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Infrastructure.Postgres.CatalogActionLineRow", b =>
+            modelBuilder.Entity("Infrastructure.Postgres.CatalogActionRow", b =>
                 {
-                    b.HasOne("Infrastructure.Postgres.CatalogActionRow", null)
+                    b.HasOne("Infrastructure.Postgres.EstimateTemplateRow", null)
                         .WithMany()
-                        .HasForeignKey("ActionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Infrastructure.Postgres.EstimateTemplateLineRow", b =>

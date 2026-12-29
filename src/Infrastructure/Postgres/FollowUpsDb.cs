@@ -47,22 +47,11 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.ToTable("catalog_action");
             e.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
             e.Property(a => a.Name).HasColumnName("name");
-            e.Property(a => a.IsEstimate).HasColumnName("is_estimate");
-            e.Property(a => a.Procedure).HasColumnName("procedure");
-            e.Property(a => a.OwnWorkOrder).HasColumnName("own_work_order");
+            e.Property(a => a.Procedure).HasColumnName("procedure").HasConversion<string>();
+            e.Property(a => a.TemplateId).HasColumnName("template_id");
             e.Property(a => a.WhenDone).HasColumnName("when_done").HasConversion<string>();
             e.Property(a => a.Retired).HasColumnName("retired");
-        });
-        model.Entity<CatalogActionLineRow>(e =>
-        {
-            e.ToTable("catalog_action_line");
-            e.HasKey(l => new { l.ActionId, l.Position });
-            e.Property(l => l.ActionId).HasColumnName("catalog_action_id");
-            e.Property(l => l.Position).HasColumnName("position");
-            e.Property(l => l.Item).HasColumnName("item");
-            e.Property(l => l.Quantity).HasColumnName("quantity");
-            e.Property(l => l.Price).HasColumnName("price").HasColumnType("numeric(10,2)");
-            e.HasOne<CatalogActionRow>().WithMany().HasForeignKey(l => l.ActionId);
+            e.HasOne<EstimateTemplateRow>().WithMany().HasForeignKey(a => a.TemplateId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<Match>(e =>
         {
@@ -114,8 +103,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
 }
 
 internal sealed record CatalogActionRow(
-    Guid Id, string Name, bool IsEstimate, string Procedure, bool OwnWorkOrder, WhenDone WhenDone, bool Retired);
-internal sealed record CatalogActionLineRow(Guid ActionId, int Position, string Item, int Quantity, decimal Price);
+    Guid Id, string Name, Procedure Procedure, Guid? TemplateId, WhenDone WhenDone, bool Retired);
 internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);
 internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price);
 internal sealed record CatalogVersionRow(int Id, int Version);

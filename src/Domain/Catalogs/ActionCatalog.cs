@@ -11,9 +11,19 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 
     internal void Save(CatalogAction action)
     {
-        action.Check();
+        RuleBroken.Unless(action.Template is null || action.HasEstimate, $"{action.Name} doesn't have an estimate, so it can't have a template.");
+        RuleBroken.Unless(action.Retired || action.Template is not { Retired: true }, "That template is retired.");
         IssueCatalog.Named(action.Name, _actions.Where(a => a.Id != action.Id && !a.Retired).Select(a => a.Name), action.Retired);
         IssueCatalog.Put(_actions, action, a => a.Id);
+    }
+
+    /// <summary>Gives every action that starts from this template the new version of it.</summary>
+    internal void Use(EstimateTemplate template)
+    {
+        var used = _actions.Find(a => !a.Retired && a.Template?.Id == template.Id);
+        RuleBroken.Unless(!template.Retired || used is null, $"{used?.Name} starts from this template. Change that action first.");
+        for (var at = 0; at < _actions.Count; at++)
+            if (_actions[at].Template?.Id == template.Id) _actions[at] = _actions[at] with { Template = template };
     }
 
     /// <summary>Replaces an issue's matches. The first is the one proposed, the rest are options.</summary>
@@ -30,29 +40,15 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 /// <summary>Says an action fixes an issue. Rank 1 is proposed, the rest are options.</summary>
 public sealed record Match(Guid IssueId, Guid ActionId, int Rank);
 
-/// <summary>Something we can do. Two are equal when everything about them is, lines included.</summary>
-/// <param name="IsEstimate">The office fills in the lines for each customer, so it has none here.</param>
-/// <param name="Lines">What it costs. An action without a price is approved by the office, any other by the customer.</param>
-/// <param name="WhenDone">A diagnosis goes back to review, for its repair quote.</param>
+/// <summary>Something we can do. An action has no price of its own: that is on its estimate.</summary>
+/// <param name="Template">What its estimate starts with. Without one the estimate starts blank.</param>
+/// <param name="WhenDone">A diagnosis goes back to review, for its repair estimate.</param>
 public sealed record CatalogAction(
-    Guid Id, string Name, bool IsEstimate, IReadOnlyList<Line> Lines, Procedure Procedure,
+    Guid Id, string Name, Procedure Procedure, EstimateTemplate? Template = null,
     WhenDone WhenDone = WhenDone.Resolve, bool Retired = false)
 {
-    public bool HasPrice => IsEstimate || Lines.Any(l => l.Price > 0);
-
-    public bool Equals(CatalogAction? other) => other is not null
-        && (Id, Name, IsEstimate, Procedure, WhenDone, Retired)
-            .Equals((other.Id, other.Name, other.IsEstimate, other.Procedure, other.WhenDone, other.Retired))
-        && Lines.SequenceEqual(other.Lines);
-
-    public override int GetHashCode() => Id.GetHashCode();
-
-    internal void Check()
-    {
-        Line.Check(Lines);
-        RuleBroken.Unless(!IsEstimate || Lines.Count == 0, "An estimate has no set lines. The office fills them in for each customer.");
-        RuleBroken.Unless(!HasPrice || Procedure is CreateWorkOrder, "Anything with a price goes on a work order.");
-    }
+    /// <summary>The customer approves an action with an estimate, and the office approves one without.</summary>
+    public bool HasEstimate => Procedure == Procedure.CreateWorkOrder;
 }
 
 public enum WhenDone { Resolve, BackToReview }

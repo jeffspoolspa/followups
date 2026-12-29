@@ -58,26 +58,34 @@ public class CatalogTests
         Refused(new SaveSubtype(new(Guid.NewGuid(), Guid.NewGuid(), "Heater")));
     }
 
-    public static TheoryData<CatalogAction> Wrong => new()
+    public static TheoryData<IReadOnlyList<Line>> Wrong => new()
     {
-        Clean with { Lines = [new("Clean", 0, 50)] },
-        Clean with { Lines = [new("Clean", 1, -5), new("Cell", 1, 50)] },
-        Clean with { Lines = [new("Clean", 1, 50.005m)] },
-        Clean with { Procedure = new BookReturnVisit() },
-        Estimate with { Lines = [new("Basket", 1, 35)] },
-        Estimate with { Procedure = new BookReturnVisit() },
-        Return with { Lines = [new("Visit", 1, 10)] },
+        new Line[] { new(" ", 1, 50) },
+        new Line[] { new("Clean", 0, 50) },
+        new Line[] { new("Clean", 1, -5) },
+        new Line[] { new("Clean", 1, 50.005m) },
     };
 
     [Theory, MemberData(nameof(Wrong), DisableDiscoveryEnumeration = true)]
-    public void An_action_whose_price_doesnt_fit_is_refused(CatalogAction action) => Refused(new SaveAction(action));
+    public void A_line_that_cant_be_charged_is_refused(IReadOnlyList<Line> lines) => Refused(new SaveTemplate(CleanLines with { Lines = lines }));
 
     [Fact]
-    public void A_template_needs_lines_and_its_own_name()
+    public void An_action_starts_from_a_template_in_the_catalog_or_from_none()
     {
-        var basket = new EstimateTemplate(Guid.NewGuid(), "Pump basket", [new("SPX1600M", 1, 34.99m)]);
-        Assert.Equal(basket, Book.Save(basket, Office).Template);
-        Assert.Throws<RuleBroken>(() => Book.Save(basket with { Id = Guid.NewGuid() }, Office));
-        Assert.Throws<RuleBroken>(() => Book.Save(basket with { Lines = [] }, Office));
+        Refused(new SaveAction(Return with { Template = CleanLines }));
+        Refused(new SaveAction(Clean with { Template = CleanLines with { Id = Guid.NewGuid() } }));
+        Book.Edit(new SaveAction(Clean with { Template = null }), Office);
+        Book.Edit(new SaveTemplate(CleanLines with { Retired = true }), Office);
+        Refused(new SaveAction(Clean with { Template = Book.Templates[0] }));
+        Refused(new SaveTemplate(CleanLines with { Id = Guid.NewGuid(), Name = "diagnosis" }));
+    }
+
+    [Fact]
+    public void Changing_a_template_changes_every_action_that_starts_from_it()
+    {
+        var dearer = CleanLines with { Lines = [new("Clean", 1, 60)] };
+        Book.Edit(new SaveTemplate(dearer), Office);
+        Assert.Equal(dearer, _make.Lookup.ActionsFor(Calcium)[0].Template);
+        Refused(new SaveTemplate(dearer with { Retired = true }));
     }
 }
