@@ -199,7 +199,8 @@ public class CatalogApiTests : IAsyncDisposable
                     new { type = "Equipment", subtype = "Salt cell", name = "Old", actions = Array.Empty<string>() } },
             },
             followUps = new[] { new { id = Guid.Parse("019b0000-0000-7000-8000-000000000001"), customer = new { id = "7", name = "Pat" }, technician = "Alex", reportedAt = "2026-10-16T14:00:00Z",
-                equipmentOff = false, issues = new[] { new { type = "Equipment", subtype = "Salt cell", name = issue, note = "White flakes" } } } },
+                equipmentOff = false, issues = new[] { new { type = "Equipment", subtype = "Salt cell", name = issue, note = "White flakes" } },
+                notes = new[] { new { by = "Sam", at = "2026-10-16T16:00:00Z", text = "Called" }, new { by = "Lee", at = "2026-10-17T16:00:00Z", text = "Approved" } } } },
         };
         async Task<string> Import(string issue, HttpStatusCode expected)
         {
@@ -216,6 +217,8 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal((1, 1, 2, 1), (book.GetProperty("types").GetArrayLength(), book.GetProperty("subtypes").GetArrayLength(), book.GetProperty("issues").GetArrayLength(), book.GetProperty("actions").GetArrayLength()));
         var shown = await Only(web);
         Assert.Equal((new DateTimeOffset(2026, 10, 16, 14, 0, 0, TimeSpan.Zero), "Alex", 50), (shown.GetProperty("submittedAt").GetDateTimeOffset(), shown.GetProperty("technician").GetString(), shown.GetProperty("actions")[0].GetProperty("total").GetDecimal()));
+        Assert.Equal(["Lee: Approved", "Sam: Called"], shown.GetProperty("notes").EnumerateArray().Select(n => $"{n.GetProperty("by").GetString()}: {n.GetProperty("text").GetString()}"));
+        Assert.DoesNotContain("Called", shown.GetProperty("timeline").ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).PostAsJsonAsync("/api/import", File("Calcium"))).StatusCode);
     }
 

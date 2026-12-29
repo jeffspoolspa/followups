@@ -91,6 +91,8 @@ export function Detail({ followUp: f, book, busy, said, send, typing, close, clo
       {splitting.length === f.issues.length && <span className="hint-inline">At least one issue has to stay here.</span>}
     </div>}
     {doing?.kind !== 'estimate' && said && <p role="alert" className="bad">{said}</p>}
+    {f.notes.length > 0 && <section><h3>Office notes</h3>
+      <ol className="history notes">{f.notes.map(n => <li key={n.id}><time dateTime={n.at}>{day(n.at)}</time><span>{n.text}</span><span className="by">{n.by}</span></li>)}</ol></section>}
     <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}</span><span className="by">{e.by}</span></li>)}</ol></details>
   </>;
 }

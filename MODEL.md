@@ -28,6 +28,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
 | Linked record | Record | The id of an action's record in another system: the work order its estimate became, or its task. |
 | Resolution | Record | How an issue ended. |
+| Office note | Event | What the office wrote on a follow-up, such as a call with the customer, with who and when. The technician's own words stay on the issue. |
 | History | Record | The domain events of one follow-up or one issue, in order, with who and when. The follow-up keeps what happened to the submission as a whole, and each issue keeps what happened to it. |
 
 ## Model
@@ -62,6 +63,7 @@ in one transaction, and are its history.
 | FollowUpSplit | Follow-up, both of them | SplitFollowUp | Nothing |
 | FollowUpSent | Follow-up | SendToCustomer | Nothing, the customer answers |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
+| NoteAdded | Follow-up | ImportFollowUps | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
 | EstimateEdited | Issue | EditEstimate | Nothing |
 | IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
@@ -84,7 +86,7 @@ Starts when a technician submits a visit's issues, or the office adds one. The f
 
 ### ImportCatalog and ImportFollowUps
 
-Used only for the move from Airtable, and removed after the switch. ImportCatalog adds the catalog rows in a file that aren't there yet, by name, and never changes a row the office already has. ImportFollowUps submits each follow-up in the file with the technician and time it was reported. Each has its own id, so running a file twice adds nothing. From there they go through ProposeActions like any other.
+Used only for the move from Airtable, and removed after the switch. ImportCatalog adds the catalog rows in a file that aren't there yet, by name, and never changes a row the office already has. ImportFollowUps submits each follow-up in the file with the technician and time it was reported, and adds each dated line of its Airtable notes as an office note. Each has its own id, so running a file twice adds nothing. From there they go through ProposeActions like any other.
 
 ### ProposeActions
 

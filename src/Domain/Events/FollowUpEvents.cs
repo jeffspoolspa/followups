@@ -10,5 +10,8 @@ public sealed record FollowUpSplit(Guid FollowUpId, Guid NewFollowUpId, Stamp St
 
 public sealed record FollowUpSent(Guid FollowUpId, string To, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
 
+/// <summary>What the office wrote down, such as a call with the customer. Changes nothing else.</summary>
+public sealed record NoteAdded(Guid FollowUpId, string Text, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
+
 /// <summary>Its last open issue was resolved.</summary>
 public sealed record FollowUpResolved(Guid FollowUpId, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);

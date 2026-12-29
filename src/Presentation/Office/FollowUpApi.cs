@@ -110,7 +110,8 @@ internal static class FollowUpApi
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true }),
-        Timeline = f.Timeline.Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f) }),
+        Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
+        Timeline = f.Timeline.Where(e => e is not NoteAdded).Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f) }),
     };
 
     /// <summary>An event in the office's words.</summary>
