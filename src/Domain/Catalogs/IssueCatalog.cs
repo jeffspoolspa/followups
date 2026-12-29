@@ -33,6 +33,7 @@ public sealed class IssueCatalog(IEnumerable<IssueType> types, IEnumerable<Subty
     internal void Save(CatalogIssue issue)
     {
         RuleBroken.Unless(_subtypes.Exists(s => s.Id == issue.SubtypeId), "An issue belongs to a subtype in the catalog.");
+        RuleBroken.Unless(!_issues.Exists(i => i.Id == issue.Id && i.SubtypeId != issue.SubtypeId), "An issue stays in its subtype. Remove it there and add it to the other one.");
         Named(issue.Name, _issues.Where(i => i.Id != issue.Id && i.SubtypeId == issue.SubtypeId && !i.Retired).Select(i => i.Name), issue.Retired);
         Put(_issues, issue, i => i.Id);
     }
@@ -63,6 +64,6 @@ public sealed record IssueType(Guid Id, string Name, bool Retired = false);
 /// <summary>Salt cell, green pool, bicarb. Belongs to one type, so a wrong pair can't be picked.</summary>
 public sealed record Subtype(Guid Id, Guid TypeId, string Name, bool Retired = false);
 
-/// <summary>The issue itself: calcium build-up, check cell light on.</summary>
+/// <summary>The issue itself: calcium build-up, check cell light on. It is added to a subtype, and retired to remove it.</summary>
 /// <param name="NeedsAction">False: kept on record, resolved on arrival.</param>
 public sealed record CatalogIssue(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false);

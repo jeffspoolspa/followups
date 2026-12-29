@@ -49,6 +49,14 @@ public class CatalogTests
     }
 
     [Fact]
+    public void An_issue_stays_in_the_subtype_it_was_added_to()
+    {
+        Refused(new SaveIssue(Light with { SubtypeId = Pump.Id }));
+        Book.Edit(new SaveIssue(Light with { Name = "Cell light on" }), Office);
+        Assert.Equal(SaltCell.Id, Book.Issues.Issue(Light.Id).SubtypeId);
+    }
+
+    [Fact]
     public void Names_are_needed_and_not_used_twice_side_by_side()
     {
         Refused(new SaveType(new(Guid.NewGuid(), " ")));
