@@ -8,6 +8,7 @@ using Npgsql;
 namespace Infrastructure.Tests;
 
 /// <summary>On a real Postgres. Needs FOLLOWUPS_TEST_DATABASE to name a scratch database: its followups schema is erased.</summary>
+[Collection("database")]
 public class CatalogStoreTests : IAsyncLifetime
 {
     private static readonly string Connection = Environment.GetEnvironmentVariable("FOLLOWUPS_TEST_DATABASE")

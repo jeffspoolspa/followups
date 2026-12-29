@@ -99,6 +99,63 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(x => x.HandledAt).HasColumnName("handled_at");
             e.HasIndex(x => x.Id).HasDatabaseName("event_to_handle").HasFilter("handled_at is null");
         });
+        model.Entity<FollowUpRow>(e =>
+        {
+            e.ToTable("follow_up");
+            e.Property(f => f.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(f => f.Version).HasColumnName("version");
+            e.Property(f => f.CustomerId).HasColumnName("customer_id");
+            e.Property(f => f.CustomerName).HasColumnName("customer_name");
+            e.Property(f => f.VisitId).HasColumnName("visit_id");
+            e.Property(f => f.VisitDate).HasColumnName("visit_date");
+            e.Property(f => f.Technician).HasColumnName("technician");
+            e.Property(f => f.EquipmentOff).HasColumnName("equipment_off");
+            e.Property(f => f.SplitFrom).HasColumnName("split_from");
+            e.HasOne<FollowUpRow>().WithMany().HasForeignKey(f => f.SplitFrom).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<EstimateRow>(e =>
+        {
+            e.ToTable("estimate");
+            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(x => x.Lines).HasColumnName("lines").HasColumnType("jsonb");
+            e.Property(x => x.Edited).HasColumnName("edited");
+            e.Property(x => x.Outcome).HasColumnName("outcome").HasColumnType("jsonb");
+        });
+        model.Entity<ActionRow>(e =>
+        {
+            e.ToTable("action");
+            e.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(a => a.Chosen).HasColumnName("chosen").HasColumnType("jsonb");
+            e.Property(a => a.Status).HasColumnName("status");
+            e.Property(a => a.EstimateId).HasColumnName("estimate_id");
+            e.Property(a => a.Link).HasColumnName("link").HasColumnType("jsonb");
+            e.HasOne<EstimateRow>().WithMany().HasForeignKey(a => a.EstimateId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<IssueRow>(e =>
+        {
+            e.ToTable("issue");
+            e.Property(i => i.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(i => i.FollowUpId).HasColumnName("follow_up_id");
+            e.Property(i => i.Position).HasColumnName("position");
+            e.Property(i => i.CatalogIssueId).HasColumnName("catalog_issue_id");
+            e.Property(i => i.Note).HasColumnName("note");
+            e.Property(i => i.Photos).HasColumnName("photos").HasColumnType("jsonb");
+            e.Property(i => i.Status).HasColumnName("status");
+            e.Property(i => i.Resolution).HasColumnName("resolution");
+            e.Property(i => i.ActionId).HasColumnName("action_id");
+            e.Property(i => i.Matched).HasColumnName("matched").HasColumnType("jsonb");
+            e.HasOne<FollowUpRow>().WithMany().HasForeignKey(i => i.FollowUpId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<CatalogIssue>().WithMany().HasForeignKey(i => i.CatalogIssueId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ActionRow>().WithMany().HasForeignKey(i => i.ActionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<HistoryRow>(e =>
+        {
+            e.ToTable("history");
+            e.HasKey(h => new { h.SubjectId, h.EventId });
+            e.Property(h => h.SubjectId).HasColumnName("subject_id");
+            e.Property(h => h.EventId).HasColumnName("event_id");
+            e.HasOne<EventRow>().WithMany().HasForeignKey(h => h.EventId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -108,8 +165,19 @@ internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);
 internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price, bool Taxed);
 internal sealed record CatalogVersionRow(int Id, int Version);
 
-/// <summary>A domain event, saved with what it happened to. The worker starts what follows from it, then marks it handled.</summary>
-internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string By, string Data, DateTimeOffset? HandledAt = null);
+internal sealed record FollowUpRow(Guid Id, int Version, string CustomerId, string CustomerName, string? VisitId, DateOnly? VisitDate,
+    string? Technician, bool EquipmentOff, Guid? SplitFrom);
+
+/// <param name="Matched">The catalog actions as they were when the lookup ran, so a sent follow-up keeps them.</param>
+internal sealed record IssueRow(Guid Id, Guid FollowUpId, int Position, Guid CatalogIssueId, string Note, string Photos, string Status, string? Resolution,
+    Guid? ActionId, string Matched);
+
+/// <param name="Chosen">The catalog action as it was, for the same reason.</param>
+internal sealed record ActionRow(Guid Id, string Chosen, string Status, Guid? EstimateId, string? Link);
+internal sealed record EstimateRow(Guid Id, string Lines, bool Edited, string? Outcome);
+
+/// <summary>Puts an event in the history of a follow-up or an issue.</summary>
+internal sealed record HistoryRow(Guid SubjectId, Guid EventId);
 
 /// <summary>Only for <c>dotnet ef</c>, which never connects to write a migration.</summary>
 internal sealed class DesignTime : IDesignTimeDbContextFactory<FollowUpsDb>

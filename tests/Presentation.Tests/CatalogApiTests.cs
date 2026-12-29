@@ -17,6 +17,7 @@ public class CatalogApiTests : IAsyncDisposable
 {
     private const string Office = "pat@example.com", Technician = "tech@example.com";
     private readonly Memory _catalogs = new();
+    private readonly FollowUpsInMemory _followUps = new();
     private readonly Supabase _supabase = new();
     private readonly WebApplicationFactory<Program> _app;
 
@@ -31,6 +32,8 @@ public class CatalogApiTests : IAsyncDisposable
         host.ConfigureTestServices(services =>
         {
             services.AddSingleton<ICatalogs>(_catalogs);
+            services.AddSingleton<IFollowUps>(_followUps);
+            services.AddSingleton<IEvents>(_followUps);
             services.AddHttpClient<SupabaseAccounts>().ConfigurePrimaryHttpMessageHandler(() => _supabase);
         });
     });
@@ -147,6 +150,46 @@ public class CatalogApiTests : IAsyncDisposable
 
         private static CatalogBook Copy(CatalogBook b, int version) =>
             new(new(b.Issues.Types, b.Issues.Subtypes, b.Issues.Issues), new(b.Actions.Actions, b.Actions.Matches), b.Templates, version);
+    }
+
+    [Fact]
+    public async Task The_office_adds_a_follow_up_and_reviews_it()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium, light, action) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "issue", id = light, subtypeId = subtype, name = "Light on" },
+            new { kind = "action", id = action, name = "Clean", needsEstimate = true, templateId = (Guid?)null },
+            new { kind = "matches", issueId = calcium, actionIds = new[] { action } });
+
+        var nobody = await web.PostAsJsonAsync("/api/follow-ups", new { customerId = " ", customerName = "", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "A follow-up needs a customer."), (nobody.StatusCode, await Problem(nobody)));
+
+        var added = await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = " Pat ", equipmentOff = true,
+            issues = new[] { new { catalogIssueId = calcium, note = "White flakes" }, new { catalogIssueId = light, note = "" } } });
+        Assert.True(added.IsSuccessStatusCode, await added.Content.ReadAsStringAsync());
+        var shown = await Only(web);
+        Assert.Equal(("Pat", "ToReview", 0), (shown.GetProperty("customer").GetProperty("name").GetString(), shown.GetProperty("status").GetString(), shown.GetProperty("actions")[0].GetProperty("total").GetDecimal()));
+        Assert.Equal(["Submitted", "Proposed Clean for Calcium"], shown.GetProperty("timeline").EnumerateArray().Select(e => e.GetProperty("said").GetString()));
+
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "estimate", actionId = shown.GetProperty("actions")[0].GetProperty("id").GetGuid(), lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false } } });
+        await Change(web, shown, HttpStatusCode.Conflict, new { kind = "dismiss", issueId = shown.GetProperty("issues")[1].GetProperty("id").GetGuid() });
+        shown = await Only(web);
+        Assert.Equal(50, shown.GetProperty("actions")[0].GetProperty("total").GetDecimal());
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "correct", issueId = shown.GetProperty("issues")[1].GetProperty("id").GetGuid(), catalogIssueId = calcium });
+        shown = await Only(web);
+        Assert.Equal(2, shown.GetProperty("actions").GetArrayLength());
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "split", issueIds = new[] { shown.GetProperty("issues")[1].GetProperty("id").GetGuid() } });
+        Assert.Equal(2, (await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).GetArrayLength());
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/follow-ups")).StatusCode);
+    }
+
+    private static async Task<JsonElement> Only(HttpClient web) => Assert.Single((await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).EnumerateArray());
+
+    private static async Task Change(HttpClient web, JsonElement shown, HttpStatusCode expected, object change)
+    {
+        var answer = await web.PostAsJsonAsync($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}", new { version = shown.GetProperty("version").GetInt32(), change });
+        Assert.True(answer.StatusCode == expected, $"{answer.StatusCode} {await answer.Content.ReadAsStringAsync()}");
     }
 
     [Fact]

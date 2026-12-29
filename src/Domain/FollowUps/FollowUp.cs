@@ -19,7 +19,10 @@ public sealed class FollowUp
     private FollowUp(Customer customer, Visit? visit, string? technician, bool equipmentOff, IEnumerable<Issue> issues) =>
         (Customer, Visit, Technician, EquipmentOff, _issues) = (customer, visit, technician, equipmentOff, [.. issues]);
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
+
+    /// <summary>Goes up by one with every save, so a change made from an older page is refused. 0 until it is first saved.</summary>
+    public int Version { get; private init; }
     public Customer Customer { get; }
 
     /// <summary>Empty, like the technician, when the office starts one itself.</summary>
@@ -57,11 +60,23 @@ public sealed class FollowUp
     public static FollowUp Submit(
         Customer customer, Visit? visit, string? technician, bool equipmentOff, IReadOnlyList<ReportedIssue> reported, Stamp stamp)
     {
+        Unless(customer.Id.Length > 0 && customer.Name.Length > 0, "A follow-up needs a customer.");
         Unless(reported.Count > 0, "A follow-up needs at least one issue.");
         Unless(reported.All(r => !r.Entry.Retired), "One of those issues is no longer in the catalog.");
         var followUp = new FollowUp(customer, visit, technician, equipmentOff, reported.Select(r => new Issue(r)));
-        followUp.Raise(new FollowUpSubmitted(followUp, stamp));
+        followUp.Raise(new FollowUpSubmitted(followUp.Id, stamp));
         followUp.Resolve([.. followUp._issues.Where(i => !i.Entry.NeedsAction)], Resolution.NoActionNeeded, stamp);
+        return followUp;
+    }
+
+    /// <summary>As the store saved it, with its history and its issues' in the order they happened.</summary>
+    public static FollowUp Restore(Guid id, int version, Customer customer, Visit? visit, string? technician, bool equipmentOff, Guid? splitFrom,
+        IReadOnlyList<Issue> issues, IEnumerable<DomainEvent> history)
+    {
+        var followUp = new FollowUp(customer, visit, technician, equipmentOff, issues) { Id = id, Version = version, SplitFrom = splitFrom };
+        foreach (var happened in history)
+            if (happened is FollowUpEvent mine) followUp._history.Add(mine);
+            else if (happened is IssueEvent theirs) foreach (var issue in theirs.Issues) issue.Add(theirs);
         return followUp;
     }
 
@@ -77,17 +92,25 @@ public sealed class FollowUp
 
     /// <summary>After a catalog change. Replaces every unanswered action, unless the follow-up was sent or is resolved.
     /// Raises ActionProposed only where the action really changed, so histories stay readable.</summary>
-    public void RefreshProposedActions(ActionLookup lookup, Stamp stamp)
+    /// <returns>False when nothing here is different, so there is nothing to save.</returns>
+    public bool RefreshProposedActions(ActionLookup lookup, Stamp stamp)
     {
-        if (Sent || Status == IssueStatus.Resolved) return;
+        if (Sent || Status == IssueStatus.Resolved) return false;
         var open = _issues.Where(i => i.Status == IssueStatus.ToReview).ToList();
+        var matched = open.ToDictionary(i => i, i => i.Matched);
         var before = Repropose(open, lookup);
 
-        foreach (var given in Sharing(open))
+        foreach (var given in Sharing(open).ToList())
         {
+            if (before[given.First()] is { } was && was.Same(given.Key) && open.Where(i => before[i] == was).SequenceEqual(given))
+            {
+                foreach (var issue in given) issue.Action = was;
+                continue;
+            }
             var changed = given.Where(i => before[i]?.Matches(given.Key) != true).ToList();
             if (changed.Count > 0) Raise(new ActionProposed(changed, given.Key, stamp));
         }
+        return open.Any(i => i.Action != before[i] || !i.Matched.SequenceEqual(matched[i]));
     }
 
     /// <summary>Sets the parts, services and prices for this customer. The action itself changes only through the catalog.</summary>
@@ -131,7 +154,7 @@ public sealed class FollowUp
     public void ReopenIssue(Issue issue, Stamp stamp)
     {
         Mine([issue]);
-        Unless(issue is { Status: IssueStatus.Resolved, Action: null }, "Only an issue resolved without an answer can be reopened.");
+        Unless(issue.CanReopen, "Only an issue resolved without an answer can be reopened.");
         (issue.Status, issue.Resolution) = (IssueStatus.ToReview, null);
         issue.Action = issue.Matched is [var best, ..] ? new Action(best) : null;
         Raise(new IssueReopened([issue], stamp));
@@ -151,7 +174,7 @@ public sealed class FollowUp
         }
 
         var split = new FollowUp(Customer, Visit, Technician, EquipmentOff, issues) { SplitFrom = Id };
-        var happened = new FollowUpSplit(this, split, stamp);
+        var happened = new FollowUpSplit(Id, split.Id, stamp);
         Raise(happened);
         split._history.Add(happened);   // kept on both, raised once
         ResolvedIfDone(stamp);
@@ -172,7 +195,7 @@ public sealed class FollowUp
             Priced(issue.Action);
         }
         sending.ForEach(i => i.Status = IssueStatus.WaitingOnCustomer);
-        Raise(new FollowUpSent(this, to, stamp));
+        Raise(new FollowUpSent(Id, to, stamp));
     }
 
     /// <summary>The customer's answer to an estimate. Approved, its action goes ahead. A denied estimate can still be approved
@@ -291,7 +314,7 @@ public sealed class FollowUp
 
     private void ResolvedIfDone(Stamp stamp)
     {
-        if (Status == IssueStatus.Resolved) Raise(new FollowUpResolved(this, stamp));
+        if (Status == IssueStatus.Resolved) Raise(new FollowUpResolved(Id, stamp));
     }
 
     private void Raise(DomainEvent happened)
@@ -310,9 +333,8 @@ public sealed class FollowUp
         }
     }
 
-    /// <summary>A customer is never asked about an estimate that is blank or free by mistake.</summary>
     private static void Priced(Action action) =>
-        Unless(action.Estimate is null or { Total: > 0 }, $"Add a price to the estimate for {action.Chosen.Name} first.");
+        Unless(action.Estimate is not { NeedsPrice: true }, $"Add a price to the estimate for {action.Chosen.Name} first.");
 
     private List<Issue> Covered(Action action)
     {

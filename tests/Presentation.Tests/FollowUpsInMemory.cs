@@ -1,0 +1,32 @@
+using Application.Ports;
+using Domain;
+using Domain.Events;
+using Domain.FollowUps;
+
+namespace Presentation.Tests;
+
+/// <summary>Follow-ups and their events in memory. The real store is tested on Postgres.</summary>
+internal sealed class FollowUpsInMemory : IFollowUps, IEvents
+{
+    private readonly Dictionary<Guid, FollowUp> _saved = [];
+    private readonly List<Waiting> _waiting = [];
+
+    public Task<FollowUp> Get(Guid id, CancellationToken cancel) => Task.FromResult(_saved.GetValueOrDefault(id) ?? throw new RuleBroken("There is no such follow-up."));
+    public Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel) => Those(f => f.Status != IssueStatus.Resolved);
+    public Task<IReadOnlyList<FollowUp>> Resolved(int most, CancellationToken cancel) => Those(f => f.Status == IssueStatus.Resolved);
+
+    private Task<IReadOnlyList<FollowUp>> Those(Func<FollowUp, bool> which) => Task.FromResult<IReadOnlyList<FollowUp>>([.. _saved.Values.Where(which)]);
+
+    public Task Save(IReadOnlyList<FollowUp> followUps, CancellationToken cancel)
+    {
+        foreach (var f in followUps)
+        {
+            _waiting.AddRange(f.TakeRaised().Where(e => e is FollowUpSubmitted or IssueChanged).Select(e => new Waiting(e.Id, e.GetType().Name, f.Id)));
+            _saved[f.Id] = FollowUp.Restore(f.Id, f.Version + 1, f.Customer, f.Visit, f.Technician, f.EquipmentOff, f.SplitFrom, f.Issues, f.History);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<Waiting>> Waiting(IReadOnlyCollection<string> kinds, CancellationToken cancel) => Task.FromResult<IReadOnlyList<Waiting>>([.. _waiting]);
+    public Task Handled(IReadOnlyCollection<Guid> events, CancellationToken cancel) { _waiting.RemoveAll(w => events.Contains(w.Id)); return Task.CompletedTask; }
+}

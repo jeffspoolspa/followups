@@ -10,7 +10,7 @@ public sealed class Issue
 
     internal Issue(ReportedIssue reported) => (Entry, Note, Photos) = (reported.Entry, reported.Note, reported.Photos);
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
     public CatalogIssue Entry { get; internal set; }
 
     /// <summary>The technician's own words about this issue.</summary>
@@ -29,6 +29,16 @@ public sealed class Issue
 
     /// <summary>Only ever added to, and moves with the issue on a split.</summary>
     public IReadOnlyList<IssueEvent> History => _history;
+
+    /// <summary>As the store saved it. Its follow-up gives it its history.</summary>
+    public static Issue Restore(Guid id, ReportedIssue reported, IssueStatus status, IReadOnlyList<CatalogAction> matched, Action? action, Resolution? resolution) =>
+        new(reported) { Id = id, Status = status, Matched = matched, Action = action, Resolution = resolution };
+
+    /// <summary>To review with nothing matched, until the office adds an action for it in the catalog.</summary>
+    public bool NeedsMatch => Status == IssueStatus.ToReview && Action is null;
+
+    /// <summary>It was resolved without an answer: dismissed, or only kept on record.</summary>
+    public bool CanReopen => Status == IssueStatus.Resolved && Action is null;
 
     internal void Add(IssueEvent happened) => _history.Add(happened);
 }

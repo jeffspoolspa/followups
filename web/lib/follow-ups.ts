@@ -1,0 +1,35 @@
+import type { Line, Named } from './catalog';
+
+/** Follow-ups as the API gives them (src/Presentation/Office/FollowUpApi.cs). */
+export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
+export type Issue = Named & {
+  catalogIssueId: string; subtype: string; note: string; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
+  needsMatch: boolean; canReopen: boolean;
+};
+export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean };
+export type FollowUp = {
+  id: string; version: number; customer: Named; visitDate: string | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
+  issues: Issue[]; actions: Action[]; timeline: { id: string; at: string; by: string; said: string }[];
+};
+
+export type New = { customerId: string; customerName: string; equipmentOff: boolean; issues: { catalogIssueId: string; note: string }[] };
+
+/** One thing the office does to a follow-up. */
+export type Change =
+  | { kind: 'correct'; issueId: string; catalogIssueId: string }
+  | { kind: 'dismiss' | 'reopen'; issueId: string }
+  | { kind: 'estimate'; actionId: string; lines: Line[] }
+  | { kind: 'split'; issueIds: string[] };
+
+export const stages: Record<Status, string> = { ToReview: 'To review', WaitingOnCustomer: 'Waiting on customer', InProgress: 'In progress', Resolved: 'Resolved' };
+export const resolutions = {
+  Fixed: 'Fixed', CustomerHandling: 'Customer is handling it', NoActionNeeded: 'No action needed', NotAnIssue: 'Not an issue', ClosedByOffice: 'Closed by the office',
+};
+
+/** What the office has to do before it can go to the customer. */
+export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : f.status === 'ToReview' && f.actions.some(a => a.needsPrice) ? 'Needs a price' : null;
+
+// The office's own time, so the server and the browser write the same day
+const zone = { timeZone: 'America/New_York' };
+export const day = (at: string) => new Date(at).toLocaleDateString('en-US', { ...zone, month: 'short', day: 'numeric' });
+export const moment = (at: string) => new Date(at).toLocaleString('en-US', { ...zone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

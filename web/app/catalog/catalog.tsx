@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
 import { signOut } from '@/app/sign-in/actions';
+import { Pages } from '@/app/pages';
 import type { Book } from '@/lib/catalog';
 import { blank, edits, open, tabs, unreadable, type Draft, type Tab } from '@/lib/draft';
 import { save } from './actions';
@@ -62,9 +63,9 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
     startSaving(async () => {
       const answer = await save(book.version, edits(book, row, retired))
         .catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
-      if (!('book' in answer)) return setSaid({ text: 'problem' in answer ? answer.problem : 'This account isn’t on the office list.', bad: true });
-      setBook(answer.book);
-      show(tab, retired ? undefined : row.id, answer.book);
+      if ('problem' in answer) return setSaid({ text: answer.problem, bad: true });
+      setBook(answer.got);
+      show(tab, retired ? undefined : row.id, answer.got);
       setSaid({ text: retired ? 'Retired' : 'Saved' });
       if (retired) setEditing(false);
     });
@@ -82,7 +83,7 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
   const inUse = draft?.kind === 'template' && book.actions.some(a => a.templateId === draft.id);
   return <>
     <header>
-      <h1>Catalog</h1>
+      <Pages on="catalog" mayLeave={mayLeave} />
       <nav aria-label="Catalog">{(Object.keys(tabs) as Tab[]).map(t =>
         <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { if (mayLeave()) { show(t); setEditing(false); } }}>{tabs[t].name}</button>)}</nav>
       <div className="end">

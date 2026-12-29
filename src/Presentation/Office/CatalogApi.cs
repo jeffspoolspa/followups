@@ -5,6 +5,7 @@ using Application.Ports;
 using Domain;
 using Domain.Catalogs;
 using Domain.Events;
+using Infrastructure.Workers;
 using Presentation.SignIn;
 
 namespace Presentation.Office;
@@ -16,24 +17,14 @@ internal static class CatalogApi
     {
         app.MapGet("/api/catalog", async (ICatalogs catalogs, CancellationToken cancel) => Shown.From(await catalogs.Get(cancel)));
 
-        app.MapPost("/api/catalog", async (Saved saved, ICatalogs catalogs, EditCatalog edit, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
+        app.MapPost("/api/catalog", async (Saved saved, ICatalogs catalogs, EditCatalog edit, EventWorker worker, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
         {
-            try
-            {
-                var book = await catalogs.Get(cancel);
-                CatalogMoved.Check(book, saved.Version);
-                await edit.Run([.. saved.Edits.Select(e => e.In(book))], saved.Version, new Stamp(person.Email(), clock.GetUtcNow()), cancel);
-                return Results.Ok(Shown.From(await catalogs.Get(cancel)));
-            }
-            catch (RuleBroken broken)
-            {
-                return Results.Json(new { problem = broken.Message }, statusCode: StatusCodes.Status422UnprocessableEntity);
-            }
-            catch (CatalogMoved moved)
-            {
-                return Results.Json(new { problem = moved.Message }, statusCode: StatusCodes.Status409Conflict);
-            }
-        });
+            var book = await catalogs.Get(cancel);
+            CatalogMoved.Check(book, saved.Version);
+            await edit.Run([.. saved.Edits.Select(e => e.In(book))], saved.Version, new Stamp(person.Email(), clock.GetUtcNow()), cancel);
+            await worker.RunNow(cancel);
+            return Shown.From(await catalogs.Get(cancel));
+        }).AddEndpointFilter(Refusals.Say);
     }
 
     public sealed record Saved(int Version, IReadOnlyList<Change> Edits);
