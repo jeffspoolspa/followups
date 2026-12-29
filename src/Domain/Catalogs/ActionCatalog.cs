@@ -11,7 +11,7 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 
     internal void Save(CatalogAction action)
     {
-        RuleBroken.Unless(action.Template is null || action.HasEstimate, $"{action.Name} doesn't have an estimate, so it can't have a template.");
+        RuleBroken.Unless(action.Template is null || action.NeedsEstimate, $"{action.Name} doesn't need an estimate, so it can't have a template.");
         RuleBroken.Unless(action.Retired || action.Template is not { Retired: true }, "That template is retired.");
         IssueCatalog.Named(action.Name, _actions.Where(a => a.Id != action.Id && !a.Retired).Select(a => a.Name), action.Retired);
         IssueCatalog.Put(_actions, action, a => a.Id);
@@ -40,15 +40,7 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 /// <summary>Says an action fixes an issue. Rank 1 is proposed, the rest are options.</summary>
 public sealed record Match(Guid IssueId, Guid ActionId, int Rank);
 
-/// <summary>Something we can do. An action has no price of its own: that is on its estimate.</summary>
+/// <summary>Something we can do about an issue. It has no price: that is on the estimate it gets.</summary>
+/// <param name="NeedsEstimate">False for one with nothing to charge for, such as a return visit.</param>
 /// <param name="Template">What its estimate starts with. Without one the estimate starts blank.</param>
-/// <param name="WhenDone">A diagnosis goes back to review, for its repair estimate.</param>
-public sealed record CatalogAction(
-    Guid Id, string Name, Procedure Procedure, EstimateTemplate? Template = null,
-    WhenDone WhenDone = WhenDone.Resolve, bool Retired = false)
-{
-    /// <summary>The customer approves an action with an estimate, and the office approves one without.</summary>
-    public bool HasEstimate => Procedure == Procedure.CreateWorkOrder;
-}
-
-public enum WhenDone { Resolve, BackToReview }
+public sealed record CatalogAction(Guid Id, string Name, bool NeedsEstimate = true, EstimateTemplate? Template = null, bool Retired = false);

@@ -2,7 +2,7 @@ using Domain.Catalogs;
 
 namespace Domain.FollowUps;
 
-/// <summary>The parts and services that fulfill one proposed action, and their prices. Becomes one work order once approved.</summary>
+/// <summary>The parts and services that fulfill one action, with their prices. Once approved it becomes one work order.</summary>
 public sealed class Estimate
 {
     private Estimate(IReadOnlyList<Line> lines, bool edited) => (Lines, Edited) = (lines, edited);
@@ -13,11 +13,14 @@ public sealed class Estimate
     /// <summary>The office changed it for this customer, so a change to its template no longer reaches it.</summary>
     public bool Edited { get; private set; }
 
+    /// <summary>The customer's answer that stands, empty until they give one.</summary>
+    public Outcome? Outcome { get; internal set; }
+
     public bool IsBlank => Lines.Count == 0;
     public decimal Total => Lines.Sum(l => l.Quantity * l.Price);
 
-    /// <summary>A copy of the action's template, blank if it has none. Null for an action that never has an estimate.</summary>
-    internal static Estimate? For(CatalogAction action) => action.HasEstimate ? new(action.Template?.Lines ?? [], edited: false) : null;
+    /// <summary>A copy of the action's template, blank if it has none. Null for an action that needs none.</summary>
+    internal static Estimate? For(CatalogAction action) => action.NeedsEstimate ? new(action.Template?.Lines ?? [], edited: false) : null;
 
     internal void Edit(IReadOnlyList<Line> lines)
     {
@@ -27,3 +30,9 @@ public sealed class Estimate
 
     internal Estimate Copy() => new(Lines, Edited);
 }
+
+/// <param name="Shown">Exactly what they saw, with the responsibility wording.</param>
+public sealed record Outcome(Answer Answer, string By, DateTimeOffset At, Channel How, string Shown);
+
+public enum Answer { Approved, Denied }
+public enum Channel { Link, Phone }

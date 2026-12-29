@@ -17,7 +17,7 @@ public class ReviewTests
     {
         var followUp = Submitted(Calcium, Noisy);
         Assert.Equal(["FollowUpSubmitted", "IssueResolved"], Raised(followUp));
-        Assert.Empty(followUp.ProposedActions);
+        Assert.Empty(followUp.Actions);
         Assert.Equal((IssueStatus.Resolved, Resolution.NoActionNeeded), (followUp.Issues[1].Status, followUp.Issues[1].Resolution));
         Assert.Equal(IssueStatus.ToReview, followUp.Status);
 
@@ -32,8 +32,8 @@ public class ReviewTests
         var followUp = Submitted(Calcium, Light, Dead);
         followUp.TakeRaised();
         followUp.ProposeActions(_make.Lookup, Office);
-        Assert.Same(followUp.Issues[0].Proposed, followUp.Issues[1].Proposed);
-        Assert.Equal([Clean, Diagnose], followUp.ProposedActions.Select(p => p.Chosen));
+        Assert.Same(followUp.Issues[0].Action, followUp.Issues[1].Action);
+        Assert.Equal([Clean, Diagnose], followUp.Actions.Select(p => p.Chosen));
         Assert.Equal(["ActionProposed", "ActionProposed"], Raised(followUp));
         followUp.ProposeActions(_make.Lookup, Office);
         Assert.Empty(Raised(followUp));
@@ -43,8 +43,8 @@ public class ReviewTests
     public void Blank_estimates_stay_one_per_issue_and_an_unmatched_issue_gets_none()
     {
         var followUp = _make.FollowUp(Basket, Basket, Unmatched);
-        Assert.Equal(2, followUp.ProposedActions.Count);
-        Assert.Null(followUp.Issues[2].Proposed);
+        Assert.Equal(2, followUp.Actions.Count);
+        Assert.Null(followUp.Issues[2].Action);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class ReviewTests
         _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
 
-        Assert.Equal(60, followUp.Issues[0].Proposed!.Estimate!.Total);
+        Assert.Equal(60, followUp.Issues[0].Action!.Estimate!.Total);
         Assert.Equal(["ActionProposed"], Raised(followUp));
         Assert.Single(followUp.Issues[1].History);
     }
@@ -65,7 +65,7 @@ public class ReviewTests
         var followUp = _make.FollowUp(Unmatched);
         _make.Book.Edit(new SetMatches(Unmatched.Id, [NewBasket.Id]), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
-        Assert.Equal(NewBasket, followUp.Issues[0].Proposed!.Chosen);
+        Assert.Equal(NewBasket, followUp.Issues[0].Action!.Chosen);
     }
 
     [Fact]
@@ -73,25 +73,25 @@ public class ReviewTests
     {
         _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
         var issues = _make.FollowUp(Calcium, Basket, Unmatched).Issues;
-        Assert.Equal(CleanLines.Lines, issues[0].Proposed!.Estimate!.Lines);
-        Assert.True(issues[1].Proposed!.Estimate!.IsBlank);
-        Assert.Null(issues[2].Proposed!.Estimate);
+        Assert.Equal(CleanLines.Lines, issues[0].Action!.Estimate!.Lines);
+        Assert.True(issues[1].Action!.Estimate!.IsBlank);
+        Assert.Null(issues[2].Action!.Estimate);
     }
 
     [Fact]
     public void An_edited_estimate_survives_a_refresh_only_while_its_issues_still_get_that_action()
     {
         var followUp = _make.FollowUp(Calcium, Light);
-        followUp.EditEstimate(followUp.ProposedActions[0], [new("Clean", 1, 45)], Office);
+        followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 45)], Office);
         followUp.TakeRaised();
         _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
-        Assert.Equal(45, Assert.Single(followUp.ProposedActions).Estimate!.Total);
+        Assert.Equal(45, Assert.Single(followUp.Actions).Estimate!.Total);
         Assert.Empty(Raised(followUp));
 
         _make.Book.Edit(new SetMatches(Light.Id, [Diagnose.Id]), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
-        Assert.Equal([45, 95], followUp.ProposedActions.Select(p => p.Estimate!.Total));
+        Assert.Equal([45, 95], followUp.Actions.Select(p => p.Estimate!.Total));
         Assert.Equal(["ActionProposed"], Raised(followUp));
     }
 
@@ -99,7 +99,7 @@ public class ReviewTests
     public void An_estimate_is_edited_in_review_and_needs_a_price_before_it_is_sent()
     {
         var followUp = _make.FollowUp(Basket);
-        var proposed = followUp.ProposedActions[0];
+        var proposed = followUp.Actions[0];
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
         followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0)], Office);
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
@@ -113,11 +113,11 @@ public class ReviewTests
     public void A_corrected_issue_gets_a_new_action_and_leaves_the_other_alone()
     {
         var followUp = _make.FollowUp(Calcium, Light);
-        var kept = followUp.Issues[0].Proposed;
+        var kept = followUp.Issues[0].Action;
         followUp.CorrectIssue(followUp.Issues[1], Dead, Office);
         followUp.ProposeActions(_make.Lookup, Office);
-        Assert.Same(kept, followUp.Issues[0].Proposed);
-        Assert.Equal(Diagnose, followUp.Issues[1].Proposed!.Chosen);
+        Assert.Same(kept, followUp.Issues[0].Action);
+        Assert.Equal(Diagnose, followUp.Issues[1].Action!.Chosen);
         Assert.Equal(["IssueChanged", "ActionProposed"], Raised(followUp));
         followUp.CorrectIssue(followUp.Issues[1], Noisy, Office);
         Assert.Equal(Resolution.NoActionNeeded, followUp.Issues[1].Resolution);
@@ -128,11 +128,11 @@ public class ReviewTests
     {
         var followUp = _make.FollowUp(Calcium);
         followUp.DismissIssue(followUp.Issues[0], Office);
-        Assert.Equal((Resolution.NotAnIssue, null), (followUp.Issues[0].Resolution, followUp.Issues[0].Proposed));
+        Assert.Equal((Resolution.NotAnIssue, null), (followUp.Issues[0].Resolution, followUp.Issues[0].Action));
         Assert.Equal(["IssueResolved", "FollowUpResolved"], Raised(followUp));
 
         followUp.ReopenIssue(followUp.Issues[0], Office);
-        Assert.Equal((IssueStatus.ToReview, Clean), (followUp.Status, followUp.Issues[0].Proposed!.Chosen));
+        Assert.Equal((IssueStatus.ToReview, Clean), (followUp.Status, followUp.Issues[0].Action!.Chosen));
         Assert.Throws<RuleBroken>(() => followUp.ReopenIssue(followUp.Issues[0], Office));
     }
 
@@ -145,9 +145,9 @@ public class ReviewTests
 
         Assert.Equal((followUp.Id, followUp.Visit), (split.SplitFrom, split.Visit));
         Assert.Equal([moving], split.Issues);
-        Assert.NotSame(followUp.Issues[0].Proposed, moving.Proposed);
-        Assert.Equal(Clean, moving.Proposed!.Chosen);
-        Assert.NotSame(followUp.Issues[0].Proposed!.Estimate, moving.Proposed.Estimate);
+        Assert.NotSame(followUp.Issues[0].Action, moving.Action);
+        Assert.Equal(Clean, moving.Action!.Chosen);
+        Assert.NotSame(followUp.Issues[0].Action!.Estimate, moving.Action.Estimate);
         Assert.IsType<ActionProposed>(Assert.Single(moving.History));
         Assert.IsType<FollowUpSplit>(Assert.Single(split.History));
         Assert.Equal(["FollowUpSplit"], Raised(followUp));
@@ -162,7 +162,10 @@ public class ReviewTests
         _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
         var followUp = _make.FollowUp(Calcium, Unmatched);
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
-        followUp.RecordOutcome(followUp.Issues[1].Proposed!, Says(Answer.Approved, Channel.Office));
+        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.Actions[1], Says(Answer.Approved, Channel.Phone)));
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[0], Office));
+        followUp.StartAction(followUp.Actions[1], Office);
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[1], Office));
         followUp.Send("pat@example.com", Office);
         Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.InProgress], followUp.Issues.Select(i => i.Status));
     }

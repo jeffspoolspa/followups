@@ -22,11 +22,11 @@ internal sealed class Make
         CleanLines = new(Guid.NewGuid(), "Salt cell clean", [new("Clean", 1, 50)]),
         Diagnosis = new(Guid.NewGuid(), "Diagnosis", [new("Diagnosis", 1, 95)]);
     public static readonly CatalogAction
-        Clean = new(Guid.NewGuid(), "Salt cell clean", Procedure.CreateWorkOrder, CleanLines),
-        Replace = new(Guid.NewGuid(), "Replace the cell", Procedure.CreateWorkOrder),
-        NewBasket = new(Guid.NewGuid(), "Replace the pump basket", Procedure.CreateWorkOrder),
-        Diagnose = new(Guid.NewGuid(), "Diagnose", Procedure.CreateWorkOrder, Diagnosis, WhenDone.BackToReview),
-        Return = new(Guid.NewGuid(), "Return visit", Procedure.CreateTask);
+        Clean = new(Guid.NewGuid(), "Salt cell clean", Template: CleanLines),
+        Replace = new(Guid.NewGuid(), "Replace the cell"),
+        NewBasket = new(Guid.NewGuid(), "Replace the pump basket"),
+        Diagnose = new(Guid.NewGuid(), "Diagnose", Template: Diagnosis),
+        Return = new(Guid.NewGuid(), "Return visit", NeedsEstimate: false);
 
     public CatalogBook Book { get; } = new(
         new IssueCatalog([Equipment], [SaltCell, Pump], [Calcium, Light, Dead, Basket, Noisy, Unmatched]),

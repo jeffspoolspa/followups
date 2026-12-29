@@ -19,8 +19,8 @@ public class CatalogStoreTests : IAsyncLifetime
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
     private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50), new("Acid", 2, 4.25m)]);
     private static readonly CatalogAction
-        Clean = new(Guid.NewGuid(), "Clean", Procedure.CreateWorkOrder, CleanLines),
-        Return = new(Guid.NewGuid(), "Return visit", Procedure.CreateTask, WhenDone: WhenDone.BackToReview);
+        Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines),
+        Return = new(Guid.NewGuid(), "Return visit", NeedsEstimate: false);
 
     private readonly CatalogStore _store = new(FollowUpsDb.Options(Connection));
 

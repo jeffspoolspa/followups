@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Infrastructure.Postgres.Migrations
 {
     [DbContext(typeof(FollowUpsDb))]
-    [Migration("20261229151603_Catalogs")]
+    [Migration("20261229152657_Catalogs")]
     partial class Catalogs
     {
         /// <inheritdoc />
@@ -134,10 +134,9 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
-                    b.Property<string>("Procedure")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("procedure");
+                    b.Property<bool>("NeedsEstimate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_estimate");
 
                     b.Property<bool>("Retired")
                         .HasColumnType("boolean")
@@ -146,11 +145,6 @@ namespace Infrastructure.Postgres.Migrations
                     b.Property<Guid?>("TemplateId")
                         .HasColumnType("uuid")
                         .HasColumnName("template_id");
-
-                    b.Property<string>("WhenDone")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("when_done");
 
                     b.HasKey("Id");
 

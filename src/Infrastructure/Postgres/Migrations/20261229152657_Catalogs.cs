@@ -80,9 +80,8 @@ namespace Infrastructure.Postgres.Migrations
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     name = table.Column<string>(type: "text", nullable: false),
-                    procedure = table.Column<string>(type: "text", nullable: false),
+                    needs_estimate = table.Column<bool>(type: "boolean", nullable: false),
                     template_id = table.Column<Guid>(type: "uuid", nullable: true),
-                    when_done = table.Column<string>(type: "text", nullable: false),
                     retired = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>

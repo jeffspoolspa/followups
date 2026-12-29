@@ -47,9 +47,8 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.ToTable("catalog_action");
             e.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
             e.Property(a => a.Name).HasColumnName("name");
-            e.Property(a => a.Procedure).HasColumnName("procedure").HasConversion<string>();
+            e.Property(a => a.NeedsEstimate).HasColumnName("needs_estimate");
             e.Property(a => a.TemplateId).HasColumnName("template_id");
-            e.Property(a => a.WhenDone).HasColumnName("when_done").HasConversion<string>();
             e.Property(a => a.Retired).HasColumnName("retired");
             e.HasOne<EstimateTemplateRow>().WithMany().HasForeignKey(a => a.TemplateId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -103,7 +102,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
 }
 
 internal sealed record CatalogActionRow(
-    Guid Id, string Name, Procedure Procedure, Guid? TemplateId, WhenDone WhenDone, bool Retired);
+    Guid Id, string Name, bool NeedsEstimate, Guid? TemplateId, bool Retired);
 internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);
 internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price);
 internal sealed record CatalogVersionRow(int Id, int Version);

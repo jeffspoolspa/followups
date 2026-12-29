@@ -2,19 +2,35 @@ using Domain.Catalogs;
 
 namespace Domain.FollowUps;
 
-/// <summary>Work we have agreed to do. Made only from an approved proposed action, and its estimate no longer changes.</summary>
+/// <summary>What we do about one or more issues: a catalog action, as the catalog had it. Proposed first, then carried out.</summary>
 public sealed class Action
 {
-    internal Action(ProposedAction from) => From = from;
+    internal Action(CatalogAction chosen) : this(chosen, Estimate.For(chosen)) { }
+    private Action(CatalogAction chosen, Estimate? estimate) => (Chosen, Estimate) = (chosen, estimate);
 
     public Guid Id { get; } = Guid.CreateVersion7();
+    public CatalogAction Chosen { get; }
+    public ActionStatus Status { get; internal set; } = ActionStatus.Proposed;
 
-    /// <summary>What was approved, with its outcome.</summary>
-    public ProposedAction From { get; }
+    /// <summary>Its own, never shared with another action. Empty when it needs none, such as a return visit.</summary>
+    public Estimate? Estimate { get; }
 
-    /// <summary>What becomes the work order. Empty for a task.</summary>
-    public Estimate? Estimate => From.Estimate;
+    /// <summary>The work order its estimate became, or its task. Empty until it is carried out.</summary>
+    public LinkedRecord? Link { get; internal set; }
 
-    /// <summary>What CarryOutActions runs.</summary>
-    public Procedure Procedure => From.Chosen.Procedure;
+    /// <summary>Proposed again with a fresh, unanswered copy of its estimate.</summary>
+    internal Action Copy() => new(Chosen, Estimate?.Copy());
+
+    /// <summary>Proposed again as the catalog has it now, keeping the estimate the office edited.</summary>
+    internal Action With(CatalogAction chosen) => new(chosen, Estimate);
+
+    /// <summary>The same action with the same lines, so nobody would see a difference.</summary>
+    internal bool Matches(Action other) =>
+        Chosen with { Template = null } == other.Chosen with { Template = null }
+        && (Estimate?.Lines ?? []).SequenceEqual(other.Estimate?.Lines ?? []);
 }
+
+public enum ActionStatus { Proposed, InProgress, Completed }
+
+/// <summary>A pointer only: the record itself lives in the other system.</summary>
+public sealed record LinkedRecord(string System, string Kind, string Id);
