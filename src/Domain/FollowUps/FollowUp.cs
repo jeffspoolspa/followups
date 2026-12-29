@@ -182,6 +182,13 @@ public sealed class FollowUp
         return split;
     }
 
+    /// <summary>An office note, kept in the history with who wrote it and when.</summary>
+    public void AddNote(string text, Stamp stamp)
+    {
+        Unless(text.Trim().Length > 0, "Write something in the note.");
+        Raise(new NoteAdded(Id, text.Trim(), stamp));
+    }
+
     // ---- Sending and answering -------------------------------------------------------------------------------------
 
     /// <summary>Everything to review goes to the customer as one link. From then on catalog changes no longer reach it.</summary>

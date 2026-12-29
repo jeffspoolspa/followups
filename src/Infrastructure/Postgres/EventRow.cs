@@ -22,6 +22,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             CatalogChanged e => new { edit = e.Edit.GetType().Name, change = (object)e.Edit },
             FollowUpSplit e => new Facts { FollowUpId = e.FollowUpId, NewFollowUpId = e.NewFollowUpId },
             FollowUpSent e => new Facts { FollowUpId = e.FollowUpId, To = e.To },
+            NoteAdded e => new Facts { FollowUpId = e.FollowUpId, Text = e.Text },
             FollowUpEvent e => new Facts { FollowUpId = e.FollowUpId },
             IssueChanged e => Of(e) with { Was = e.Was.Id, Now = e.Now.Id },
             IssueResolved e => Of(e) with { Resolution = e.Resolution },
@@ -68,6 +69,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             nameof(FollowUpSubmitted) => new FollowUpSubmitted(facts.FollowUpId!.Value, stamp),
             nameof(FollowUpSplit) => new FollowUpSplit(facts.FollowUpId!.Value, facts.NewFollowUpId!.Value, stamp),
             nameof(FollowUpSent) => new FollowUpSent(facts.FollowUpId!.Value, facts.To!, stamp),
+            nameof(NoteAdded) => new NoteAdded(facts.FollowUpId!.Value, facts.Text!, stamp),
             nameof(FollowUpResolved) => new FollowUpResolved(facts.FollowUpId!.Value, stamp),
             nameof(ActionProposed) => new ActionProposed(on, Action(), stamp),
             nameof(EstimateEdited) => new EstimateEdited(on, Action(), stamp),
@@ -90,6 +92,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         public Guid? FollowUpId { get; init; }
         public Guid? NewFollowUpId { get; init; }
         public string? To { get; init; }
+        public string? Text { get; init; }
         public IReadOnlyList<Guid>? IssueIds { get; init; }
         public Guid? ActionId { get; init; }
         public Guid? Was { get; init; }

@@ -115,6 +115,17 @@ public class FollowUpStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_office_note_is_read_back_as_written()
+    {
+        var followUp = await Submit(Calcium);
+        followUp.AddNote(" Left a message\nCalling again Friday ", Office);
+        await _followUps.Save([followUp], default);
+
+        var note = Assert.Single((await _followUps.Get(followUp.Id, default)).History.OfType<NoteAdded>());
+        Assert.Equal(("Left a message\nCalling again Friday", Office.By), (note.Text, note.Stamp.By));
+    }
+
+    [Fact]
     public async Task A_split_moves_issues_with_their_history_and_a_later_event_finds_them()
     {
         var followUp = await Submit(Calcium, Light);

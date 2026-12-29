@@ -9,7 +9,8 @@ export type Issue = Named & {
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean };
 export type FollowUp = {
   id: string; version: number; customer: Named; visitDate: string | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
-  issues: Issue[]; actions: Action[]; timeline: { id: string; at: string; by: string; said: string }[];
+  issues: Issue[]; actions: Action[]; notes: { id: string; at: string; by: string; text: string }[];
+  timeline: { id: string; at: string; by: string; said: string }[];
 };
 
 export type New = { customerId: string; customerName: string; equipmentOff: boolean; issues: { catalogIssueId: string; note: string }[] };
