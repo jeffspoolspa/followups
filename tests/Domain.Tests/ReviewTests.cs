@@ -51,7 +51,7 @@ public class ReviewTests
     public void A_catalog_change_flows_down_and_only_real_changes_are_kept_in_history()
     {
         var followUp = _make.FollowUp(Calcium, Dead);
-        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), Office);
+        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false)] }), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
 
         Assert.Equal(60, followUp.Issues[0].Action!.Estimate!.Total);
@@ -82,9 +82,9 @@ public class ReviewTests
     public void An_edited_estimate_survives_a_refresh_only_while_its_issues_still_get_that_action()
     {
         var followUp = _make.FollowUp(Calcium, Light);
-        followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 45)], Office);
+        followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 45, false)], Office);
         followUp.TakeRaised();
-        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), Office);
+        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false)] }), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
         Assert.Equal(45, Assert.Single(followUp.Actions).Estimate!.Total);
         Assert.Empty(Raised(followUp));
@@ -101,12 +101,12 @@ public class ReviewTests
         var followUp = _make.FollowUp(Basket);
         var proposed = followUp.Actions[0];
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
-        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0)], Office);
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0, true)], Office);
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone)));
-        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m)], Office);
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m, true)], Office);
         followUp.Send("pat@example.com", Office);
-        Assert.Throws<RuleBroken>(() => followUp.EditEstimate(proposed, [new("SPX1600M", 1, 30)], Office));
+        Assert.Throws<RuleBroken>(() => followUp.EditEstimate(proposed, [new("SPX1600M", 1, 30, true)], Office));
     }
 
     [Fact]

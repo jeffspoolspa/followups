@@ -17,7 +17,7 @@ public class CatalogStoreTests : IAsyncLifetime
     private static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
-    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50), new("Acid", 2, 4.25m)]);
+    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false), new("Acid", 2, 4.25m, true)]);
     private static readonly CatalogAction
         Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines),
         Return = new(Guid.NewGuid(), "Return visit", NeedsEstimate: false);
@@ -38,7 +38,7 @@ public class CatalogStoreTests : IAsyncLifetime
         foreach (var edit in edits)
         {
             var book = await _store.Get(default);
-            await _store.Save(book, book.Edit(edit, Office), default);
+            await _store.Save(book, [book.Edit(edit, Office)], default);
         }
     }
 
@@ -65,9 +65,9 @@ public class CatalogStoreTests : IAsyncLifetime
     public async Task Lines_and_matches_can_change_shrink_and_swap_places()
     {
         await Fill();
-        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60)] }), new SetMatches(Calcium.Id, [Return.Id, Clean.Id]));
+        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false)] }), new SetMatches(Calcium.Id, [Return.Id, Clean.Id]));
         var book = await _store.Get(default);
-        Assert.Equal([new("Clean", 1, 60)], book.Actions.Actions[0].Template!.Lines);
+        Assert.Equal([new("Clean", 1, 60, false)], book.Actions.Actions[0].Template!.Lines);
         Assert.Equal([Return.Id, Clean.Id], book.Actions.Matches.Select(m => m.ActionId));
         await Edit(new SetMatches(Calcium.Id, []));
         Assert.Empty((await _store.Get(default)).Actions.Matches);
@@ -88,7 +88,7 @@ public class CatalogStoreTests : IAsyncLifetime
     {
         var (one, two) = (await _store.Get(default), await _store.Get(default));
         var saves = new[] { (one, "Water"), (two, "Refill") }
-            .Select(s => _store.Save(s.Item1, s.Item1.Edit(new SaveType(new(Guid.NewGuid(), s.Item2)), Office), default)).ToArray();
+            .Select(s => _store.Save(s.Item1, [s.Item1.Edit(new SaveType(new(Guid.NewGuid(), s.Item2)), Office)], default)).ToArray();
         await Assert.ThrowsAsync<CatalogMoved>(() => Task.WhenAll(saves));
         Assert.Single((await _store.Get(default)).Issues.Types);
         Assert.Equal(1L, await Scalar("select count(*) from followups.event"));

@@ -1,7 +1,8 @@
 # followups
 
 - MODEL.md is the model. Change it first and have Carter review it, then change the code.
-- This repo holds two apps until the switch: the new one in C# (`src/Domain`, `src/Application`, `src/Infrastructure`), and
+- This repo holds two apps until the switch: the new one in C# (`src/Domain`, `src/Application`, `src/Infrastructure`,
+  `src/Presentation`), and
   the live approval page in TypeScript (`src/*.ts`, described in OFFERS.md). Only the live one is deployed.
 - Every reference points toward the domain, and `tests/Architecture.Tests` checks it. Rules live in `src/Domain`, which uses
   nothing outside itself. A workflow is one file in `src/Application`: it loads, calls the domain and saves.

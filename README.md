@@ -4,13 +4,23 @@ Follow-ups from a pool visit, from the issues a technician finds to how each one
 
 ## The new app
 
-C# on .NET 10, not deployed yet. So far: the domain, and the catalogs with their storage.
+C# on .NET 10, not deployed yet. So far: the domain, and the catalogs with their storage and the office page that edits them.
 
 ```
 FOLLOWUPS_TEST_DATABASE="Host=localhost;Database=scratch;…" dotnet test Followups.slnx   # its followups schema is erased
 dotnet tool restore
 dotnet ef migrations add <Name> --project src/Infrastructure --output-dir Postgres/Migrations
+dotnet run --project src/Presentation
 ```
+
+The app needs these, and makes its tables in the `followups` schema when it starts:
+
+| Setting | What it is |
+|---|---|
+| `ConnectionStrings__Followups` | This app's own Postgres (secret) |
+| `Supabase__Url` | The project that has the staff accounts, `https://….supabase.co` |
+| `Supabase__PublishableKey` | Its publishable key |
+| `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
 
 # The live approval page
 

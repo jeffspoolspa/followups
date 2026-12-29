@@ -19,7 +19,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         return await Read(db, cancel);
     }
 
-    public async Task Save(CatalogBook book, DomainEvent happened, CancellationToken cancel)
+    public async Task Save(CatalogBook book, IReadOnlyList<DomainEvent> happened, CancellationToken cancel)
     {
         await using var db = new FollowUpsDb(options);
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
@@ -40,7 +40,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         Put(db, [.. stored.Templates.Select(Row)], [.. book.Templates.Select(Row)], t => t.Id);
         Replace(db, stored.Templates.SelectMany(LineRows), book.Templates.SelectMany(LineRows), l => (l.TemplateId, l.Position));
 
-        db.Add(Row(happened));
+        db.AddRange(happened.Select(Row));
         await db.SaveChangesAsync(cancel);
         await transaction.CommitAsync(cancel);
     }
@@ -55,7 +55,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         var matches = await db.Set<Match>().AsNoTracking().OrderBy(m => m.Rank).ToListAsync(cancel);
         var templateLines = (await db.Set<EstimateTemplateLineRow>().AsNoTracking().OrderBy(l => l.Position).ToListAsync(cancel)).ToLookup(l => l.TemplateId);
         var templates = (await db.Set<EstimateTemplateRow>().AsNoTracking().OrderBy(t => t.Name).ToListAsync(cancel))
-            .ConvertAll(t => new EstimateTemplate(t.Id, t.Name, [.. templateLines[t.Id].Select(l => new Line(l.Item, l.Quantity, l.Price))], t.Retired));
+            .ConvertAll(t => new EstimateTemplate(t.Id, t.Name, [.. templateLines[t.Id].Select(l => new Line(l.Item, l.Quantity, l.Price, l.Taxed))], t.Retired));
 
         return new CatalogBook(
             new IssueCatalog(types, subtypes, issues),
@@ -71,7 +71,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
     private static EstimateTemplateRow Row(EstimateTemplate t) => new(t.Id, t.Name, t.Retired);
 
     private static IEnumerable<EstimateTemplateLineRow> LineRows(EstimateTemplate t) =>
-        t.Lines.Select((l, at) => new EstimateTemplateLineRow(t.Id, at, l.Item, l.Quantity, l.Price));
+        t.Lines.Select((l, at) => new EstimateTemplateLineRow(t.Id, at, l.Item, l.Quantity, l.Price, l.Taxed));
 
     private static EventRow Row(DomainEvent happened)
     {
