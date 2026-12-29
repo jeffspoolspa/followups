@@ -60,6 +60,7 @@ public class CatalogTests
 
     public static TheoryData<IReadOnlyList<Line>> Wrong => new()
     {
+        Array.Empty<Line>(),
         new Line[] { new(" ", 1, 50) },
         new Line[] { new("Clean", 0, 50) },
         new Line[] { new("Clean", 1, -5) },
@@ -67,7 +68,7 @@ public class CatalogTests
     };
 
     [Theory, MemberData(nameof(Wrong), DisableDiscoveryEnumeration = true)]
-    public void A_line_that_cant_be_charged_is_refused(IReadOnlyList<Line> lines) => Refused(new SaveTemplate(CleanLines with { Lines = lines }));
+    public void A_template_without_lines_that_can_be_charged_is_refused(IReadOnlyList<Line> lines) => Refused(new SaveTemplate(CleanLines with { Lines = lines }));
 
     [Fact]
     public void An_action_starts_from_a_template_in_the_catalog_or_from_none()
