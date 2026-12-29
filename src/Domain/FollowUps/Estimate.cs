@@ -7,7 +7,7 @@ public sealed class Estimate
 {
     private Estimate(IReadOnlyList<Line> lines, bool edited) => (Lines, Edited) = (lines, edited);
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
     public IReadOnlyList<Line> Lines { get; private set; }
 
     /// <summary>The office changed it for this customer, so a change to its template no longer reaches it.</summary>
@@ -19,8 +19,14 @@ public sealed class Estimate
     public bool IsBlank => Lines.Count == 0;
     public decimal Total => Lines.Sum(l => l.Quantity * l.Price);
 
+    /// <summary>A customer is never asked about an estimate that is blank or free by mistake.</summary>
+    public bool NeedsPrice => Total <= 0;
+
     /// <summary>A copy of the action's template, blank if it has none. Null for an action that needs none.</summary>
     internal static Estimate? For(CatalogAction action) => action.NeedsEstimate ? new(action.Template?.Lines ?? [], edited: false) : null;
+
+    /// <summary>As the store saved it.</summary>
+    public static Estimate Restore(Guid id, IReadOnlyList<Line> lines, bool edited, Outcome? outcome) => new(lines, edited) { Id = id, Outcome = outcome };
 
     internal void Edit(IReadOnlyList<Line> lines)
     {

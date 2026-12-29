@@ -4,7 +4,11 @@ Follow-ups from a pool visit, from the issues a technician finds to how each one
 
 ## The new app
 
-Not deployed yet. So far: the domain, the catalogs and their storage, and the office page that edits them.
+Online for the office, beside the live approval page until the switch. So far the office edits the catalogs, adds follow-ups and
+reviews them. Nothing reaches a customer or ION yet.
+
+A workflow ends by saving its events. `src/Application/StartsOn.cs` says which workflow each one starts: it runs right after a
+save, and `EventWorker` tries again every half minute for any that failed.
 
 - `src/Domain`, `Application`, `Infrastructure` and `Presentation`: C# on .NET 10. `Presentation` is the API, for Railway.
 - `web`: the office pages, in Next.js, for Vercel. Its server calls the API as the person who is signed in, and holds no rules

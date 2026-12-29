@@ -1,6 +1,9 @@
+using Application;
 using Application.Catalogs;
+using Application.FollowUps;
 using Application.Ports;
 using Infrastructure.Postgres;
+using Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Presentation;
 using Presentation.Office;
@@ -11,7 +14,18 @@ var settings = builder.Configuration;
 
 builder.Services.AddSingleton(_ => FollowUpsDb.Options(settings.Needed("ConnectionStrings:Followups")));
 builder.Services.AddSingleton<ICatalogs, CatalogStore>();
+builder.Services.AddSingleton<IFollowUps, FollowUpStore>();
+builder.Services.AddSingleton<IEvents, EventStore>();
 builder.Services.AddSingleton<EditCatalog>();
+builder.Services.AddSingleton<SubmitFollowUp>();
+builder.Services.AddSingleton<ProposeActions>();
+builder.Services.AddSingleton<RefreshProposedActions>();
+builder.Services.AddSingleton<ReviewFollowUp>();
+builder.Services.AddSingleton<EditEstimate>();
+builder.Services.AddSingleton<SplitFollowUp>();
+builder.Services.AddSingleton<StartsOn>();
+builder.Services.AddSingleton<EventWorker>();
+builder.Services.AddHostedService(services => services.GetRequiredService<EventWorker>());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOfficeStaff(settings);
 
@@ -22,6 +36,7 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => "ok").AllowAnonymous();
 app.MapCatalogApi();
+app.MapFollowUpApi();
 
 if (settings.GetValue("Migrate", true))
 {

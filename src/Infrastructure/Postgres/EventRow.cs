@@ -1,0 +1,101 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Domain.Catalogs;
+using Domain.Events;
+using Domain.FollowUps;
+using Action = Domain.FollowUps.Action;
+
+namespace Infrastructure.Postgres;
+
+/// <summary>A domain event, saved with what it happened to. The worker starts what follows from it, then marks it handled.</summary>
+internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string By, string Data, DateTimeOffset? HandledAt = null)
+{
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static EventRow From(DomainEvent happened)
+    {
+        object data = happened switch
+        {
+            CatalogChanged e => new { edit = e.Edit.GetType().Name, change = (object)e.Edit },
+            FollowUpSplit e => new Facts { FollowUpId = e.FollowUpId, NewFollowUpId = e.NewFollowUpId },
+            FollowUpSent e => new Facts { FollowUpId = e.FollowUpId, To = e.To },
+            FollowUpEvent e => new Facts { FollowUpId = e.FollowUpId },
+            IssueChanged e => Of(e) with { Was = e.Was.Id, Now = e.Now.Id },
+            IssueResolved e => Of(e) with { Resolution = e.Resolution },
+            RecordLinked e => Of(e) with { Link = e.Link },
+            ActionFinished e => Of(e) with { Cancelled = e.Cancelled },
+            IssueEvent e => Of(e),
+            _ => throw new ArgumentOutOfRangeException(nameof(happened), $"{happened.GetType().Name} can't be saved."),
+        };
+        return new(happened.Id, happened.GetType().Name, happened.Stamp.At.ToUniversalTime(), happened.Stamp.By, JsonSerializer.Serialize(data, Json));
+    }
+
+    private static Facts Of(IssueEvent e) => new() { IssueIds = [.. e.Issues.Select(i => i.Id)], ActionId = ActionIn(e)?.Id };
+
+    public static Action? ActionIn(DomainEvent happened) => happened switch
+    {
+        ActionProposed e => e.Action,
+        EstimateEdited e => e.Action,
+        EstimateApproved e => e.Action,
+        EstimateDenied e => e.Action,
+        ActionStarted e => e.Action,
+        RecordLinked e => e.Action,
+        ActionFinished e => e.Action,
+        _ => null,
+    };
+
+    /// <summary>The follow-ups or issues whose history it is in.</summary>
+    public static IEnumerable<Guid> Subjects(DomainEvent happened) => happened switch
+    {
+        FollowUpSplit e => [e.FollowUpId, e.NewFollowUpId],
+        FollowUpEvent e => [e.FollowUpId],
+        IssueEvent e => e.Issues.Select(i => i.Id),
+        _ => [],
+    };
+
+    public Facts Read() => JsonSerializer.Deserialize<Facts>(Data, Json)!;
+
+    /// <param name="on">The issues it happened to that are on the follow-up being read. After a split the others are elsewhere.</param>
+    public DomainEvent Event(Facts facts, IReadOnlyList<Issue> on, IReadOnlyDictionary<Guid, Action> actions, IReadOnlyDictionary<Guid, CatalogIssue> entries)
+    {
+        var stamp = new Stamp(By, At);
+        Action Action() => actions[facts.ActionId!.Value];
+        DomainEvent happened = Kind switch
+        {
+            nameof(FollowUpSubmitted) => new FollowUpSubmitted(facts.FollowUpId!.Value, stamp),
+            nameof(FollowUpSplit) => new FollowUpSplit(facts.FollowUpId!.Value, facts.NewFollowUpId!.Value, stamp),
+            nameof(FollowUpSent) => new FollowUpSent(facts.FollowUpId!.Value, facts.To!, stamp),
+            nameof(FollowUpResolved) => new FollowUpResolved(facts.FollowUpId!.Value, stamp),
+            nameof(ActionProposed) => new ActionProposed(on, Action(), stamp),
+            nameof(EstimateEdited) => new EstimateEdited(on, Action(), stamp),
+            nameof(IssueChanged) => new IssueChanged(on, entries[facts.Was!.Value], entries[facts.Now!.Value], stamp),
+            nameof(EstimateApproved) => new EstimateApproved(on, Action(), stamp),
+            nameof(EstimateDenied) => new EstimateDenied(on, Action(), stamp),
+            nameof(ActionStarted) => new ActionStarted(on, Action(), stamp),
+            nameof(RecordLinked) => new RecordLinked(on, Action(), facts.Link!, stamp),
+            nameof(ActionFinished) => new ActionFinished(on, Action(), facts.Cancelled!.Value, stamp),
+            nameof(IssueResolved) => new IssueResolved(on, facts.Resolution!.Value, stamp),
+            nameof(IssueReopened) => new IssueReopened(on, stamp),
+            _ => throw new InvalidOperationException($"{Kind} isn't in a follow-up's history."),
+        };
+        return happened with { Id = Id };
+    }
+
+    /// <summary>What an event says beyond who and when. Ids stand for what it happened to.</summary>
+    public sealed record Facts
+    {
+        public Guid? FollowUpId { get; init; }
+        public Guid? NewFollowUpId { get; init; }
+        public string? To { get; init; }
+        public IReadOnlyList<Guid>? IssueIds { get; init; }
+        public Guid? ActionId { get; init; }
+        public Guid? Was { get; init; }
+        public Guid? Now { get; init; }
+        public LinkedRecord? Link { get; init; }
+        public bool? Cancelled { get; init; }
+        public Resolution? Resolution { get; init; }
+    }
+}

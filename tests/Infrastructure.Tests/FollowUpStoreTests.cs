@@ -1,0 +1,170 @@
+using Application;
+using Application.FollowUps;
+using Application.Ports;
+using Domain;
+using Domain.Catalogs;
+using Domain.Events;
+using Domain.FollowUps;
+using Infrastructure.Postgres;
+using Microsoft.EntityFrameworkCore;
+
+namespace Infrastructure.Tests;
+
+/// <summary>The workflows on a real Postgres, so what they save is what the next one reads.</summary>
+[Collection("database")]
+public class FollowUpStoreTests : IAsyncLifetime
+{
+    private static readonly string Connection = Environment.GetEnvironmentVariable("FOLLOWUPS_TEST_DATABASE")!;
+    private static readonly Stamp Office = new("office", new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero));
+
+    private static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
+    private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
+    private static readonly CatalogIssue
+        Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up"),
+        Light = new(Guid.NewGuid(), SaltCell.Id, "Check cell light on"),
+        Cracked = new(Guid.NewGuid(), SaltCell.Id, "Cracked"),
+        Old = new(Guid.NewGuid(), SaltCell.Id, "Getting old", NeedsAction: false);
+    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false)]);
+    private static readonly CatalogAction Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines), Replace = new(Guid.NewGuid(), "Replace the cell");
+
+    private readonly CatalogStore _catalogs = new(FollowUpsDb.Options(Connection));
+    private readonly FollowUpStore _followUps = new(FollowUpsDb.Options(Connection));
+    private readonly EventStore _events = new(FollowUpsDb.Options(Connection));
+    private readonly StartsOn _starts;
+    private readonly ReviewFollowUp _review;
+
+    public FollowUpStoreTests()
+    {
+        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System));
+        _review = new(_followUps, _catalogs);
+    }
+
+    public async Task InitializeAsync()
+    {
+        await using var db = new FollowUpsDb(FollowUpsDb.Options(Connection));
+        await db.Database.ExecuteSqlRawAsync("drop schema if exists followups cascade");
+        await db.Database.MigrateAsync();
+        await Edit(new SaveType(Equipment), new SaveSubtype(SaltCell), new SaveIssue(Calcium), new SaveIssue(Light), new SaveIssue(Cracked), new SaveIssue(Old),
+            new SaveTemplate(CleanLines), new SaveAction(Clean), new SaveAction(Replace),
+            new SetMatches(Calcium.Id, [Clean.Id, Replace.Id]), new SetMatches(Light.Id, [Clean.Id]));
+        await _starts.Run();
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private async Task Edit(params CatalogEdit[] edits)
+    {
+        var book = await _catalogs.Get(default);
+        await _catalogs.Save(book, [.. edits.Select(e => book.Edit(e, Office))], default);
+    }
+
+    private async Task<FollowUp> Submit(params CatalogIssue[] issues)
+    {
+        var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("1", "Pat"), new("9", new DateOnly(2026, 12, 28)), "Alex", true,
+            [.. issues.Select(i => new Found(i.Id, "Note", [new("photo")]))]), Office);
+        await _starts.Run();
+        return await _followUps.Get(id, default);
+    }
+
+    private static string[] Said(FollowUp followUp) => [.. followUp.Timeline.Select(e => e.GetType().Name)];
+    private static Opened Now(FollowUp followUp) => new(followUp.Id, followUp.Version);
+
+    [Fact]
+    public async Task A_submission_comes_back_with_its_actions_proposed_and_shared()
+    {
+        var followUp = await Submit(Calcium, Light, Old);
+        Assert.Equal((new Customer("1", "Pat"), new Visit("9", new DateOnly(2026, 12, 28)), "Alex", true, IssueStatus.ToReview),
+            (followUp.Customer, followUp.Visit, followUp.Technician, followUp.EquipmentOff, followUp.Status));
+        Assert.Equal([Calcium, Light, Old], followUp.Issues.Select(i => i.Entry));
+        Assert.All(followUp.Issues, i => Assert.Equal(("Note", new Photo("photo")), (i.Note, Assert.Single(i.Photos))));
+        Assert.Equal([Clean, Replace], followUp.Issues[0].Matched);
+        Assert.Same(followUp.Issues[0].Action, followUp.Issues[1].Action);
+        Assert.Equal(50, Assert.Single(followUp.Actions).Estimate!.Total);
+        Assert.Equal(Resolution.NoActionNeeded, followUp.Issues[2].Resolution);
+        Assert.Equal(["FollowUpSubmitted", "IssueResolved", "ActionProposed"], Said(followUp));
+        Assert.Equal(Office, followUp.Timeline[0].Stamp);
+        Assert.Empty(await _events.Waiting(["FollowUpSubmitted"], default));
+    }
+
+    [Fact]
+    public async Task Every_review_step_is_kept_with_its_history()
+    {
+        var followUp = await Submit(Calcium, Light);
+        await new EditEstimate(_followUps).Run(Now(followUp), followUp.Actions[0].Id, [new("Clean", 1, 60, true)], Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((60, true), (followUp.Actions[0].Estimate!.Total, followUp.Actions[0].Estimate!.Edited));
+
+        await _review.Correct(Now(followUp), followUp.Issues[1].Id, Cracked.Id, Office);
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Null(followUp.Issues[1].Action);
+        await Edit(new SetMatches(Cracked.Id, [Replace.Id]));
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((60, "Replace the cell"), (followUp.Issues[0].Action!.Estimate!.Total, followUp.Issues[1].Action!.Chosen.Name));
+
+        await _review.Dismiss(Now(followUp), followUp.Issues[1].Id, Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        await _review.Reopen(Now(followUp), followUp.Issues[1].Id, Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((IssueStatus.ToReview, null, "Replace the cell"), (followUp.Issues[1].Status, followUp.Issues[1].Resolution, followUp.Issues[1].Action!.Chosen.Name));
+        Assert.Equal(["FollowUpSubmitted", "ActionProposed", "EstimateEdited", "IssueChanged", "ActionProposed", "IssueResolved", "IssueReopened"],
+            followUp.Timeline.OrderBy(e => e.Id).Select(e => e.GetType().Name));
+        var changed = Assert.Single(followUp.Issues[1].History.OfType<IssueChanged>());
+        Assert.Equal((Light, Cracked), (changed.Was, changed.Now));
+    }
+
+    [Fact]
+    public async Task A_split_moves_issues_with_their_history_and_a_later_event_finds_them()
+    {
+        var followUp = await Submit(Calcium, Light);
+        var (moved, stayed) = (followUp.Issues[1].Id, followUp.Issues[0].Id);
+        await _review.Correct(Now(followUp), moved, Calcium.Id, Office);   // its event still waits when it is split off
+        followUp = await _followUps.Get(followUp.Id, default);
+        var id = await new SplitFollowUp(_followUps).Run(Now(followUp), [moved], Office);
+        await _starts.Run();
+
+        var (was, split) = (await _followUps.Get(followUp.Id, default), await _followUps.Get(id, default));
+        Assert.Equal((stayed, moved, was.Id), (Assert.Single(was.Issues).Id, Assert.Single(split.Issues).Id, split.SplitFrom!.Value));
+        Assert.Equal("Clean", split.Issues[0].Action!.Chosen.Name);
+        Assert.NotEqual(was.Actions[0].Id, split.Actions[0].Id);
+        Assert.IsType<FollowUpSplit>(split.History[0]);
+        Assert.Contains("ActionProposed", Said(split));
+        Assert.Contains("FollowUpSplit", Said(was));
+        Assert.Equal([was.Id, id], (await _followUps.Open(default)).Select(f => f.Id));
+    }
+
+    [Fact]
+    public async Task A_catalog_change_reaches_only_what_it_changes()
+    {
+        var (clean, cracked) = (await Submit(Calcium), await Submit(Cracked));
+        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 75, false)] }));
+        await _starts.Run();
+        Assert.Equal(75, (await _followUps.Get(clean.Id, default)).Actions[0].Estimate!.Total);
+        Assert.Equal(cracked.Version, (await _followUps.Get(cracked.Id, default)).Version);
+
+        var again = await _followUps.Get(clean.Id, default);
+        await Edit(new SaveType(new(Guid.NewGuid(), "Water")));
+        await _starts.Run();
+        Assert.Equal((again.Version, again.Actions[0].Id), ((await _followUps.Get(clean.Id, default)).Version, (await _followUps.Get(clean.Id, default)).Actions[0].Id));
+    }
+
+    [Fact]
+    public async Task Of_two_changes_from_the_same_page_only_the_first_is_saved()
+    {
+        var followUp = await Submit(Calcium, Light);
+        var saves = followUp.Issues.Select(i => _review.Dismiss(Now(followUp), i.Id, Office)).ToArray();
+        await Assert.ThrowsAsync<FollowUpMoved>(() => Task.WhenAll(saves));
+        Assert.Single((await _followUps.Get(followUp.Id, default)).Issues, i => i.Status == IssueStatus.Resolved);
+    }
+
+    [Fact]
+    public async Task A_resolved_follow_up_leaves_the_open_ones()
+    {
+        var followUp = await Submit(Calcium);
+        await _review.Dismiss(Now(followUp), followUp.Issues[0].Id, Office);
+        Assert.Empty(await _followUps.Open(default));
+        Assert.IsType<FollowUpResolved>(Assert.Single(await _followUps.Resolved(10, default)).History[^1]);
+        await Assert.ThrowsAsync<RuleBroken>(() => _followUps.Get(Guid.NewGuid(), default));
+    }
+}

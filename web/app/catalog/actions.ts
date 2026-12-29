@@ -1,7 +1,7 @@
 'use server';
 import { catalog, type Answer } from '@/lib/api';
-import type { Edit } from '@/lib/catalog';
+import type { Book, Edit } from '@/lib/catalog';
 
-export async function save(version: number, edits: Edit[]): Promise<Answer> {
+export async function save(version: number, edits: Edit[]): Promise<Answer<Book>> {
   return catalog({ version, edits });
 }

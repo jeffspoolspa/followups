@@ -1,4 +1,4 @@
-import { find, issuesOf, subtypesOf, type Book, type Edit } from './catalog';
+import { find, issuesOf, subtypesOf, type Book, type Edit, type Line } from './catalog';
 
 /** The row being edited, as it is typed: numbers stay text until they are saved. */
 export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean };
@@ -24,6 +24,10 @@ export const tabs: Record<Tab, { name: string; adds: Added }> = {
 
 export const newId = () => crypto.randomUUID();
 export const newLine = (): DraftLine => ({ key: newId(), item: '', quantity: '1', price: '', taxed: true });
+export const typed = (lines: Line[]): DraftLine[] =>
+  lines.map(l => ({ key: newId(), item: l.item, taxed: l.taxed, quantity: String(l.quantity), price: l.price.toFixed(2) }));
+export const read = (lines: DraftLine[]): Line[] =>
+  lines.map(l => ({ item: l.item, quantity: Number(l.quantity), price: Number(l.price), taxed: l.taxed }));
 export const total = (lines: { quantity: number | string; price: number | string }[]) =>
   lines.reduce((sum, l) => sum + (Number(l.quantity) * Number(l.price) || 0), 0);
 
@@ -50,14 +54,15 @@ export function open(book: Book, tab: Tab, id?: string): Draft | null {
   const template = find(book.templates, id) ?? book.templates[0];
   return template ? {
     kind: 'template', id: template.id, name: template.name,
-    lines: template.lines.map(l => ({ key: newId(), item: l.item, taxed: l.taxed, quantity: String(l.quantity), price: l.price.toFixed(2) })),
+    lines: typed(template.lines),
   } : null;
 }
 
 /** What can't be sent as a number. Every other rule is in src/Domain, and a refused save comes back with why. */
-export function unreadable(draft: Draft): string | null {
-  if (draft.kind !== 'template') return null;
-  for (const { item, quantity, price } of draft.lines) {
+export const unreadable = (draft: Draft) => draft.kind === 'template' ? unreadableLine(draft.lines) : null;
+
+export function unreadableLine(lines: DraftLine[]): string | null {
+  for (const { item, quantity, price } of lines) {
     const line = item.trim() || 'a line';
     if (!Number.isInteger(Number(quantity)) || !quantity.trim()) return `The quantity of ${line} must be a whole number.`;
     if (!Number.isFinite(Number(price)) || !price.trim()) return `Enter a price for ${line}, such as 21.99.`;
@@ -99,7 +104,7 @@ export function edits(book: Book, draft: Draft, retired: boolean): Edit[] {
     case 'template':
       return [{
         kind: 'template', id, name, retired,
-        lines: draft.lines.map(l => ({ item: l.item, quantity: Number(l.quantity), price: Number(l.price), taxed: l.taxed })),
+        lines: read(draft.lines),
       }];
   }
 }

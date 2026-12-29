@@ -120,6 +120,37 @@ namespace Infrastructure.Postgres.Migrations
                     b.ToTable("subtype", "followups");
                 });
 
+            modelBuilder.Entity("Infrastructure.Postgres.ActionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Chosen")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("chosen");
+
+                    b.Property<Guid?>("EstimateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("estimate_id");
+
+                    b.Property<string>("Link")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("link");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EstimateId");
+
+                    b.ToTable("action", "followups");
+                });
+
             modelBuilder.Entity("Infrastructure.Postgres.CatalogActionRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -173,6 +204,30 @@ namespace Infrastructure.Postgres.Migrations
                             Id = 1,
                             Version = 0
                         });
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.EstimateRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Edited")
+                        .HasColumnType("boolean")
+                        .HasColumnName("edited");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outcome");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("estimate", "followups");
                 });
 
             modelBuilder.Entity("Infrastructure.Postgres.EstimateTemplateLineRow", b =>
@@ -265,6 +320,127 @@ namespace Infrastructure.Postgres.Migrations
                     b.ToTable("event", "followups");
                 });
 
+            modelBuilder.Entity("Infrastructure.Postgres.FollowUpRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("customer_name");
+
+                    b.Property<bool>("EquipmentOff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("equipment_off");
+
+                    b.Property<Guid?>("SplitFrom")
+                        .HasColumnType("uuid")
+                        .HasColumnName("split_from");
+
+                    b.Property<string>("Technician")
+                        .HasColumnType("text")
+                        .HasColumnName("technician");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<DateOnly?>("VisitDate")
+                        .HasColumnType("date")
+                        .HasColumnName("visit_date");
+
+                    b.Property<string>("VisitId")
+                        .HasColumnType("text")
+                        .HasColumnName("visit_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SplitFrom");
+
+                    b.ToTable("follow_up", "followups");
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.HistoryRow", b =>
+                {
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.HasKey("SubjectId", "EventId");
+
+                    b.HasIndex("EventId");
+
+                    b.ToTable("history", "followups");
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.IssueRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("action_id");
+
+                    b.Property<Guid>("CatalogIssueId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("catalog_issue_id");
+
+                    b.Property<Guid>("FollowUpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("follow_up_id");
+
+                    b.Property<string>("Matched")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("matched");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Photos")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("photos");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Resolution")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActionId");
+
+                    b.HasIndex("CatalogIssueId");
+
+                    b.HasIndex("FollowUpId");
+
+                    b.ToTable("issue", "followups");
+                });
+
             modelBuilder.Entity("Domain.Catalogs.CatalogIssue", b =>
                 {
                     b.HasOne("Domain.Catalogs.Subtype", null)
@@ -298,6 +474,14 @@ namespace Infrastructure.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Infrastructure.Postgres.ActionRow", b =>
+                {
+                    b.HasOne("Infrastructure.Postgres.EstimateRow", null)
+                        .WithMany()
+                        .HasForeignKey("EstimateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Infrastructure.Postgres.CatalogActionRow", b =>
                 {
                     b.HasOne("Infrastructure.Postgres.EstimateTemplateRow", null)
@@ -312,6 +496,43 @@ namespace Infrastructure.Postgres.Migrations
                         .WithMany()
                         .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.FollowUpRow", b =>
+                {
+                    b.HasOne("Infrastructure.Postgres.FollowUpRow", null)
+                        .WithMany()
+                        .HasForeignKey("SplitFrom")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.HistoryRow", b =>
+                {
+                    b.HasOne("Infrastructure.Postgres.EventRow", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.IssueRow", b =>
+                {
+                    b.HasOne("Infrastructure.Postgres.ActionRow", null)
+                        .WithMany()
+                        .HasForeignKey("ActionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Catalogs.CatalogIssue", null)
+                        .WithMany()
+                        .HasForeignKey("CatalogIssueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Infrastructure.Postgres.FollowUpRow", null)
+                        .WithMany()
+                        .HasForeignKey("FollowUpId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Application.Ports;
 using Domain.Catalogs;
 using Domain.Events;
@@ -9,8 +7,6 @@ namespace Infrastructure.Postgres;
 
 public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatalogs
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
-
     public async Task<CatalogBook> Get(CancellationToken cancel)
     {
         await using var db = new FollowUpsDb(options);
@@ -40,7 +36,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         Put(db, [.. stored.Templates.Select(Row)], [.. book.Templates.Select(Row)], t => t.Id);
         Replace(db, stored.Templates.SelectMany(LineRows), book.Templates.SelectMany(LineRows), l => (l.TemplateId, l.Position));
 
-        db.AddRange(happened.Select(Row));
+        db.AddRange(happened.Select(EventRow.From));
         await db.SaveChangesAsync(cancel);
         await transaction.CommitAsync(cancel);
     }
@@ -72,16 +68,6 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
 
     private static IEnumerable<EstimateTemplateLineRow> LineRows(EstimateTemplate t) =>
         t.Lines.Select((l, at) => new EstimateTemplateLineRow(t.Id, at, l.Item, l.Quantity, l.Price, l.Taxed));
-
-    private static EventRow Row(DomainEvent happened)
-    {
-        object data = happened switch
-        {
-            CatalogChanged e => new { edit = e.Edit.GetType().Name, change = (object)e.Edit },
-            _ => throw new ArgumentOutOfRangeException(nameof(happened), $"{happened.GetType().Name} doesn't happen to a catalog."),
-        };
-        return new(happened.Id, happened.GetType().Name, happened.Stamp.At.ToUniversalTime(), happened.Stamp.By, JsonSerializer.Serialize(data, Json));
-    }
 
     /// <summary>Adds what is new and updates what changed. Catalog rows are never deleted.</summary>
     private static void Put<T>(FollowUpsDb db, IReadOnlyList<T> stored, IReadOnlyList<T> now, Func<T, Guid> key) where T : class

@@ -1,19 +1,28 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import type { Book, Edit } from './catalog';
+import type { Change, FollowUp, New } from './follow-ups';
 import { needed } from './needed';
 import { supabase } from './supabase';
 
-export type Answer = { book: Book } | { problem: string } | { notOffice: true };
+export type Refused = { problem: string; notOffice?: boolean };
+export type Answer<T> = { got: T } | Refused;
 
-/** Reads the catalogs, or saves the edits and reads them back. The API checks the token and who it belongs to. */
-export async function catalog(save?: { version: number; edits: Edit[] }): Promise<Answer> {
+/** Reads the catalogs, or saves the edits and reads them back. */
+export const catalog = (save?: { version: number; edits: Edit[] }) => call<Book>('/api/catalog', save);
+
+export const followUps = (resolved: boolean) => call<FollowUp[]>(`/api/follow-ups?resolved=${resolved}`);
+export const addFollowUp = (added: New) => call<{ id: string }>('/api/follow-ups', added);
+export const changeFollowUp = (id: string, version: number, change: Change) => call<{ id: string }>(`/api/follow-ups/${encodeURIComponent(id)}`, { version, change });
+
+/** Asks the API as the person signed in. It checks the token and who it belongs to. */
+async function call<T>(path: string, save?: object): Promise<Answer<T>> {
   const { data } = await (await supabase()).auth.getSession();
   if (!data.session) return signedOut(save);
 
   let answer: Response;
   try {
-    answer = await fetch(new URL('/api/catalog', needed('API_URL')), {
+    answer = await fetch(new URL(path, needed('API_URL')), {
       method: save ? 'POST' : 'GET',
       headers: { authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
       body: save && JSON.stringify(save),
@@ -21,16 +30,16 @@ export async function catalog(save?: { version: number; edits: Edit[] }): Promis
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
-    return { problem: 'The catalog can’t be reached right now. Try again in a minute.' };
+    return { problem: 'This can’t be reached right now. Try again in a minute.' };
   }
   if (answer.status === 401) return signedOut(save);
-  if (answer.status === 403) return { notOffice: true };
-  if (answer.ok) return { book: await answer.json() as Book };
+  if (answer.status === 403) return { problem: 'This account isn’t on the office list.', notOffice: true };
+  if (answer.ok) return { got: await answer.json() as T };
   const why = await answer.json().catch(() => null) as { problem?: string } | null;
   return { problem: why?.problem ?? 'Something went wrong. Try again in a minute.' };
 }
 
-function signedOut(save: unknown): Answer {
+function signedOut(save: unknown): Refused {
   if (!save) redirect('/sign-in');
   return { problem: 'You’ve been signed out. Sign in again in a new tab, then save.' };
 }
