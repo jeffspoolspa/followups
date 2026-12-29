@@ -13,6 +13,12 @@ public sealed class FollowUpStore(DbContextOptions<FollowUpsDb> options) : IFoll
     public async Task<FollowUp> Get(Guid id, CancellationToken cancel) =>
         (await Read((rows, _) => rows.Where(f => f.Id == id), cancel)).SingleOrDefault() ?? throw new RuleBroken("There is no such follow-up.");
 
+    public async Task<IReadOnlySet<Guid>> Known(IReadOnlyCollection<Guid> ids, CancellationToken cancel)
+    {
+        await using var db = new FollowUpsDb(options);
+        return await db.Set<FollowUpRow>().Where(f => ids.Contains(f.Id)).Select(f => f.Id).ToHashSetAsync(cancel);
+    }
+
     public Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel) => Read((rows, issues) =>
         rows.Where(f => issues.Any(i => i.FollowUpId == f.Id && i.Status != nameof(IssueStatus.Resolved))).OrderBy(f => f.Id), cancel);
 

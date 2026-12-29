@@ -57,13 +57,14 @@ public sealed class FollowUp
         return raised;
     }
 
+    /// <param name="id">Only an imported one brings its own, so it can't come in twice.</param>
     public static FollowUp Submit(
-        Customer customer, Visit? visit, string? technician, bool equipmentOff, IReadOnlyList<ReportedIssue> reported, Stamp stamp)
+        Customer customer, Visit? visit, string? technician, bool equipmentOff, IReadOnlyList<ReportedIssue> reported, Stamp stamp, Guid? id = null)
     {
         Unless(customer.Id.Length > 0 && customer.Name.Length > 0, "A follow-up needs a customer.");
         Unless(reported.Count > 0, "A follow-up needs at least one issue.");
         Unless(reported.All(r => !r.Entry.Retired), "One of those issues is no longer in the catalog.");
-        var followUp = new FollowUp(customer, visit, technician, equipmentOff, reported.Select(r => new Issue(r)));
+        var followUp = new FollowUp(customer, visit, technician, equipmentOff, reported.Select(r => new Issue(r))) { Id = id ?? Guid.CreateVersion7() };
         followUp.Raise(new FollowUpSubmitted(followUp.Id, stamp));
         followUp.Resolve([.. followUp._issues.Where(i => !i.Entry.NeedsAction)], Resolution.NoActionNeeded, stamp);
         return followUp;

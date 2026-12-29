@@ -17,6 +17,7 @@ public class StartsOnTests
         public Task Handled(IReadOnlyCollection<Guid> events, CancellationToken cancel) { Done.AddRange(events); return Task.CompletedTask; }
 
         public Task<FollowUp> Get(Guid id, CancellationToken cancel) => throw new FollowUpMoved();
+        public Task<IReadOnlySet<Guid>> Known(IReadOnlyCollection<Guid> ids, CancellationToken cancel) => throw new NotSupportedException();
         public Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel) { Refreshed++; return Task.FromResult<IReadOnlyList<FollowUp>>([]); }
         public Task<IReadOnlyList<FollowUp>> Resolved(int most, CancellationToken cancel) => throw new NotSupportedException();
         public Task Save(IReadOnlyList<FollowUp> followUps, CancellationToken cancel) => Task.CompletedTask;

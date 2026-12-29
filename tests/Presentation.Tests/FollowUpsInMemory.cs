@@ -12,6 +12,7 @@ internal sealed class FollowUpsInMemory : IFollowUps, IEvents
     private readonly List<Waiting> _waiting = [];
 
     public Task<FollowUp> Get(Guid id, CancellationToken cancel) => Task.FromResult(_saved.GetValueOrDefault(id) ?? throw new RuleBroken("There is no such follow-up."));
+    public Task<IReadOnlySet<Guid>> Known(IReadOnlyCollection<Guid> ids, CancellationToken cancel) => Task.FromResult<IReadOnlySet<Guid>>(ids.Where(_saved.ContainsKey).ToHashSet());
     public Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel) => Those(f => f.Status != IssueStatus.Resolved);
     public Task<IReadOnlyList<FollowUp>> Resolved(int most, CancellationToken cancel) => Those(f => f.Status == IssueStatus.Resolved);
 

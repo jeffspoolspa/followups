@@ -82,6 +82,10 @@ Each workflow is one file in the application layer. All but EditCatalog are trac
 
 Starts when a technician submits a visit's issues, or the office adds one. The form reads its choices (type, then subtype, then issue) straight from the issue catalog, leaves out retired rows, and submits catalog issue ids. It saves the follow-up and ends by raising FollowUpSubmitted.
 
+### ImportCatalog and ImportFollowUps
+
+Used only for the move from Airtable, and removed after the switch. ImportCatalog adds the catalog rows in a file that aren't there yet, by name, and never changes a row the office already has. ImportFollowUps submits each follow-up in the file with the technician and time it was reported. Each has its own id, so running a file twice adds nothing. From there they go through ProposeActions like any other.
+
 ### ProposeActions
 
 Starts on FollowUpSubmitted, and on IssueChanged for the one issue that was corrected. Each action that needs an estimate gets it here, from the action's default template or blank. The result is saved, so opening a follow-up never runs the lookup. If an issue has no match, the office adds one in the catalog, and it flows down to the issue.

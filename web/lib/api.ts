@@ -14,6 +14,7 @@ export const catalog = (save?: { version: number; edits: Edit[] }) => call<Book>
 export const followUps = (resolved: boolean) => call<FollowUp[]>(`/api/follow-ups?resolved=${resolved}`);
 export const addFollowUp = (added: New) => call<{ id: string }>('/api/follow-ups', added);
 export const changeFollowUp = (id: string, version: number, change: Change) => call<{ id: string }>(`/api/follow-ups/${encodeURIComponent(id)}`, { version, change });
+export const importFile = (file: object) => call<{ added: number; already: number }>('/api/import', file);
 
 /** Asks the API as the person signed in. It checks the token and who it belongs to. */
 async function call<T>(path: string, save?: object): Promise<Answer<T>> {
