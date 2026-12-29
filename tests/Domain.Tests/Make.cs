@@ -19,8 +19,8 @@ internal sealed class Make
         Noisy = new(Guid.NewGuid(), Pump.Id, "Noisy", NeedsAction: false),
         Unmatched = new(Guid.NewGuid(), Pump.Id, "Leaking");
     public static readonly EstimateTemplate
-        CleanLines = new(Guid.NewGuid(), "Salt cell clean", [new("Clean", 1, 50)]),
-        Diagnosis = new(Guid.NewGuid(), "Diagnosis", [new("Diagnosis", 1, 95)]);
+        CleanLines = new(Guid.NewGuid(), "Salt cell clean", [new("Clean", 1, 50, false)]),
+        Diagnosis = new(Guid.NewGuid(), "Diagnosis", [new("Diagnosis", 1, 95, false)]);
     public static readonly CatalogAction
         Clean = new(Guid.NewGuid(), "Salt cell clean", Template: CleanLines),
         Replace = new(Guid.NewGuid(), "Replace the cell"),

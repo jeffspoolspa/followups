@@ -4,13 +4,43 @@ Follow-ups from a pool visit, from the issues a technician finds to how each one
 
 ## The new app
 
-C# on .NET 10, not deployed yet. So far: the domain, and the catalogs with their storage.
+Not deployed yet. So far: the domain, the catalogs and their storage, and the office page that edits them.
+
+- `src/Domain`, `Application`, `Infrastructure` and `Presentation`: C# on .NET 10. `Presentation` is the API, for Railway.
+- `web`: the office pages, in Next.js, for Vercel. Its server calls the API as the person who is signed in, and holds no rules
+  of its own.
+
+### The API
 
 ```
 FOLLOWUPS_TEST_DATABASE="Host=localhost;Database=scratch;…" dotnet test Followups.slnx   # its followups schema is erased
 dotnet tool restore
 dotnet ef migrations add <Name> --project src/Infrastructure --output-dir Postgres/Migrations
+dotnet run --project src/Presentation
 ```
+
+It needs these, and makes its tables in the `followups` schema when it starts:
+
+| Setting | What it is |
+|---|---|
+| `ConnectionStrings__Followups` | This app's own Postgres (secret) |
+| `Supabase__Url` | The project that has the staff accounts, `https://….supabase.co` |
+| `Supabase__PublishableKey` | Its publishable key |
+| `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
+
+On Railway it is built from `src/Presentation/Dockerfile` (`RAILWAY_DOCKERFILE_PATH`), listens on 8080 and answers `/health`.
+
+### The office pages
+
+```
+cd web
+npm ci
+cp .env.example .env.local     # fill it in; never commit it
+npm run dev
+npm run build                  # checks the types too
+```
+
+It needs the three settings in `web/.env.example`. None of them is sent to the browser.
 
 # The live approval page
 

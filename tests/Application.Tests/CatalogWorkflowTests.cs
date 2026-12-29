@@ -15,9 +15,9 @@ public class CatalogWorkflowTests
         public CatalogBook Book { get; } = new(new([], [], []), new([], []), [], 3);
         public List<DomainEvent> Saved { get; } = [];
         public Task<CatalogBook> Get(CancellationToken cancel) => Task.FromResult(Book);
-        public Task Save(CatalogBook book, DomainEvent happened, CancellationToken cancel)
+        public Task Save(CatalogBook book, IReadOnlyList<DomainEvent> happened, CancellationToken cancel)
         {
-            Saved.Add(happened);
+            Saved.AddRange(happened);
             return Task.CompletedTask;
         }
     }
@@ -28,15 +28,15 @@ public class CatalogWorkflowTests
     public async Task An_edit_is_saved_with_the_event_that_starts_the_refresh()
     {
         var edit = new SaveType(new(Guid.NewGuid(), "Equipment"));
-        await new EditCatalog(_catalogs).Run(edit, 3, Office);
+        await new EditCatalog(_catalogs).Run([edit], 3, Office);
         Assert.Equal(edit, Assert.IsType<CatalogChanged>(Assert.Single(_catalogs.Saved)).Edit);
     }
 
     [Fact]
     public async Task An_older_page_or_a_broken_rule_saves_nothing()
     {
-        await Assert.ThrowsAsync<CatalogMoved>(() => new EditCatalog(_catalogs).Run(new SaveType(new(Guid.NewGuid(), "Water")), 2, Office));
-        await Assert.ThrowsAsync<RuleBroken>(() => new EditCatalog(_catalogs).Run(new SaveType(new(Guid.NewGuid(), "")), 3, Office));
+        await Assert.ThrowsAsync<CatalogMoved>(() => new EditCatalog(_catalogs).Run([new SaveType(new(Guid.NewGuid(), "Water"))], 2, Office));
+        await Assert.ThrowsAsync<RuleBroken>(() => new EditCatalog(_catalogs).Run([new SaveType(new(Guid.NewGuid(), "Water")), new SaveType(new(Guid.NewGuid(), ""))], 3, Office));
         Assert.Empty(_catalogs.Saved);
     }
 }

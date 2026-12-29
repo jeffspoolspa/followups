@@ -198,6 +198,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
 
+                    b.Property<bool>("Taxed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("taxed");
+
                     b.HasKey("TemplateId", "Position");
 
                     b.ToTable("estimate_template_line", "followups");

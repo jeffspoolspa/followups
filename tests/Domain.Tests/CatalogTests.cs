@@ -69,10 +69,10 @@ public class CatalogTests
     public static TheoryData<IReadOnlyList<Line>> Wrong => new()
     {
         Array.Empty<Line>(),
-        new Line[] { new(" ", 1, 50) },
-        new Line[] { new("Clean", 0, 50) },
-        new Line[] { new("Clean", 1, -5) },
-        new Line[] { new("Clean", 1, 50.005m) },
+        new Line[] { new(" ", 1, 50, false) },
+        new Line[] { new("Clean", 0, 50, false) },
+        new Line[] { new("Clean", 1, -5, false) },
+        new Line[] { new("Clean", 1, 50.005m, false) },
     };
 
     [Theory, MemberData(nameof(Wrong), DisableDiscoveryEnumeration = true)]
@@ -92,7 +92,7 @@ public class CatalogTests
     [Fact]
     public void Changing_a_template_changes_every_action_that_starts_from_it()
     {
-        var dearer = CleanLines with { Lines = [new("Clean", 1, 60)] };
+        var dearer = CleanLines with { Lines = [new("Clean", 1, 60, false)] };
         Book.Edit(new SaveTemplate(dearer), Office);
         Assert.Equal(dearer, _make.Lookup.ActionsFor(Calcium)[0].Template);
         Refused(new SaveTemplate(dearer with { Retired = true }));

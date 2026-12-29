@@ -17,7 +17,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It is added to one subtype and stays there, and says whether it needs an action. |
 | Catalog action | Catalog | Something we can do about an issue, such as a salt cell clean. It has no price. It says whether it needs an estimate, and can have a default template for it. A return visit needs none. |
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
-| Estimate template | Catalog | Saved parts, services and prices. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
+| Estimate template | Catalog | Saved parts and services, each with its quantity, its price and whether it is taxed. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
 | Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
 | Visit | Record | One stop at a customer's pool, as ION has it. |
 | Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
@@ -120,4 +120,4 @@ Starts when a linked record is finished in its own system, such as a work order 
 
 ### EditCatalog
 
-Starts when the office adds, changes or retires a catalog row, estimate templates included. Issues are added to and removed from a subtype, and a removed one is retired. This is the only way to change which action a catalog issue gets, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.
+Starts when the office adds, changes or retires a catalog row, estimate templates included. Issues are added to and removed from a subtype, and a removed one is retired. Everything changed by one press of Save is saved together, or not at all. This is the only way to change which action a catalog issue gets, and it flows down to every open issue that has not been sent. Follow-ups already sent keep the actions and prices they had.

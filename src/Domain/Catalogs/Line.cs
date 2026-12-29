@@ -2,7 +2,8 @@ namespace Domain.Catalogs;
 
 /// <param name="Item">A part number or a service.</param>
 /// <param name="Price">Dollars for each one.</param>
-public sealed record Line(string Item, int Quantity, decimal Price)
+/// <param name="Taxed">Parts are, services such as a salt cell clean are not.</param>
+public sealed record Line(string Item, int Quantity, decimal Price, bool Taxed)
 {
     internal static void Check(IReadOnlyList<Line> lines)
     {
