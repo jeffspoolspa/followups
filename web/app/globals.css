@@ -51,7 +51,7 @@ tfoot td{padding-top:8px;font-weight:700}
 .acts li.typing{padding:0 8px 0 0}
 #said{align-self:center;color:var(--soft)}#said.bad{color:var(--bad);font-weight:600}
 .signin{max-width:380px;margin:12vh auto 0;padding:28px;display:flex;flex-direction:column;gap:18px}
-.signin [role=alert]{margin:0;color:var(--bad);font-weight:600}.signin [role=alert]:empty{display:none}
+.signin [role=alert]{margin:0;color:var(--bad);font-weight:600}.signin [role=alert]:empty{display:none}.signin [role=status]{margin:0}.signin input[type=file]{width:100%}
 h1{display:flex;flex-wrap:wrap;gap:4px 18px}h1 a{color:#8a8a8a;text-decoration:none}h1 a:hover{color:var(--ink)}
 .bad{color:var(--bad);font-weight:600}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}

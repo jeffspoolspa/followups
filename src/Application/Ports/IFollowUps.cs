@@ -8,6 +8,9 @@ public interface IFollowUps
     /// <summary>Throws <see cref="RuleBroken"/> if there is none.</summary>
     Task<FollowUp> Get(Guid id, CancellationToken cancel);
 
+    /// <summary>Which of these ids are already saved.</summary>
+    Task<IReadOnlySet<Guid>> Known(IReadOnlyCollection<Guid> ids, CancellationToken cancel);
+
     /// <summary>Those with an issue still open, oldest first.</summary>
     Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel);
 

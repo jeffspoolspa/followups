@@ -184,6 +184,41 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/follow-ups")).StatusCode);
     }
 
+    [Fact]
+    public async Task A_file_brings_in_what_is_missing_and_running_it_twice_adds_nothing()
+    {
+        var web = As(Office);
+        await Save(web, 0, new { kind = "type", id = Guid.NewGuid(), name = "equipment" });
+        object File(string issue) => new
+        {
+            catalog = new
+            {
+                templates = new[] { new { name = "Clean", lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false } } } },
+                actions = new[] { new { name = "Cell clean", needsEstimate = true, template = "Clean" } },
+                issues = new[] { new { type = "Equipment", subtype = "Salt cell", name = "Calcium", actions = new[] { "Cell clean" } },
+                    new { type = "Equipment", subtype = "Salt cell", name = "Old", actions = Array.Empty<string>() } },
+            },
+            followUps = new[] { new { id = Guid.Parse("019b0000-0000-7000-8000-000000000001"), customer = new { id = "7", name = "Pat" }, technician = "Alex", reportedAt = "2026-10-16T14:00:00Z",
+                equipmentOff = false, issues = new[] { new { type = "Equipment", subtype = "Salt cell", name = issue, note = "White flakes" } } } },
+        };
+        async Task<string> Import(string issue, HttpStatusCode expected)
+        {
+            var answer = await web.PostAsJsonAsync("/api/import", File(issue));
+            Assert.Equal(expected, answer.StatusCode);
+            return await answer.Content.ReadAsStringAsync();
+        }
+
+        Assert.Contains("Rust isn't in the catalog", JsonDocument.Parse(await Import("Rust", HttpStatusCode.UnprocessableEntity)).RootElement.GetProperty("problem").GetString());
+        Assert.Equal("""{"added":1,"already":0}""", await Import("Calcium", HttpStatusCode.OK));
+        Assert.Equal("""{"added":0,"already":1}""", await Import("Calcium", HttpStatusCode.OK));
+
+        var book = await web.GetFromJsonAsync<JsonElement>("/api/catalog");
+        Assert.Equal((1, 1, 2, 1), (book.GetProperty("types").GetArrayLength(), book.GetProperty("subtypes").GetArrayLength(), book.GetProperty("issues").GetArrayLength(), book.GetProperty("actions").GetArrayLength()));
+        var shown = await Only(web);
+        Assert.Equal((new DateTimeOffset(2026, 10, 16, 14, 0, 0, TimeSpan.Zero), "Alex", 50), (shown.GetProperty("submittedAt").GetDateTimeOffset(), shown.GetProperty("technician").GetString(), shown.GetProperty("actions")[0].GetProperty("total").GetDecimal()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).PostAsJsonAsync("/api/import", File("Calcium"))).StatusCode);
+    }
+
     private static async Task<JsonElement> Only(HttpClient web) => Assert.Single((await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).EnumerateArray());
 
     private static async Task Change(HttpClient web, JsonElement shown, HttpStatusCode expected, object change)

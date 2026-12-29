@@ -23,6 +23,8 @@ builder.Services.AddSingleton<RefreshProposedActions>();
 builder.Services.AddSingleton<ReviewFollowUp>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
+builder.Services.AddSingleton<ImportCatalog>();
+builder.Services.AddSingleton<ImportFollowUps>();
 builder.Services.AddSingleton<StartsOn>();
 builder.Services.AddSingleton<EventWorker>();
 builder.Services.AddHostedService(services => services.GetRequiredService<EventWorker>());
@@ -37,6 +39,7 @@ app.UseAuthorization();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 app.MapCatalogApi();
 app.MapFollowUpApi();
+app.MapImportApi();
 
 if (settings.GetValue("Migrate", true))
 {
