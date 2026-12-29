@@ -1,4 +1,4 @@
-// The rules of an offer. No database, no ION, no web: see MODEL.md.
+// The rules of an offer. No database, no ION, no web: see OFFERS.md.
 import { randomBytes, randomUUID } from "node:crypto";
 import { catalog, offices, type Kind } from "./catalog.ts";
 

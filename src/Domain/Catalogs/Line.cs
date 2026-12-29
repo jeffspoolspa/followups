@@ -1,0 +1,17 @@
+namespace Domain.Catalogs;
+
+/// <param name="Item">A part number or a service.</param>
+/// <param name="Price">Dollars for each one.</param>
+public sealed record Line(string Item, int Quantity, decimal Price)
+{
+    internal static void Check(IReadOnlyList<Line> lines)
+    {
+        foreach (var line in lines)
+        {
+            RuleBroken.Unless(!string.IsNullOrWhiteSpace(line.Item), "Every line needs an item.");
+            RuleBroken.Unless(line.Quantity > 0, $"The quantity of {line.Item} must be at least 1.");
+            RuleBroken.Unless(line.Price >= 0, $"The price of {line.Item} can't be below zero.");
+            RuleBroken.Unless(decimal.Round(line.Price, 2) == line.Price, $"The price of {line.Item} can't have part of a cent.");
+        }
+    }
+}

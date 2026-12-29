@@ -1,7 +1,21 @@
 # followups
 
+Follow-ups from a pool visit, from the issues a technician finds to how each one ended. Read [MODEL.md](MODEL.md) first.
+
+## The new app
+
+C# on .NET 10, not deployed yet. So far: the domain, and the catalogs with their storage.
+
+```
+FOLLOWUPS_TEST_DATABASE="Host=localhost;Database=scratch;…" dotnet test Followups.slnx   # its followups schema is erased
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/Infrastructure --output-dir Postgres/Migrations
+```
+
+# The live approval page
+
 The link in a follow-up notice: the customer approves the work they want, and it becomes an ION work order on assignment
-pending. Read [MODEL.md](MODEL.md) first.
+pending. It is in TypeScript, and [OFFERS.md](OFFERS.md) describes it.
 
 ## Run
 
