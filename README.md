@@ -28,6 +28,8 @@ It needs these, and makes its tables in the `followups` schema when it starts:
 | `Supabase__PublishableKey` | Its publishable key |
 | `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
 
+On Railway it is built from `src/Presentation/Dockerfile` (`RAILWAY_DOCKERFILE_PATH`), listens on 8080 and answers `/health`.
+
 ### The office pages
 
 ```
