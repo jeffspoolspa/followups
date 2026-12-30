@@ -264,7 +264,7 @@ internal static class FollowUpApi
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsLink, i.NeedsMatch, i.CanReopen, i.Internal, i.Visited,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, SentThere = f.SentThere(a),
-            NeedsPrice = a.Estimate?.NeedsPrice == true && f.SentThere(a) is null, NeedsPicking = a.Estimate?.NeedsPicking == true && f.SentThere(a) is null,
+            NeedsPrice = a.Estimate?.NeedsPrice == true && f.SentThere(a) is null, NeedsPicking = FollowUp.NeedsPicking(a),
             Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null,
             Order = a.Link?.Id, Possible = f.PossibleMatches(a).Count, CanUnlink = f.CanUnlink(a), BeingMade = f.BeingMade(a), NotMade = f.WhyNotMade(a),
             Visit = f.VisitFor(a.Id) is { } p ? new { p.Visit.Date, Technician = p.Visit.Technician.Name, p.Visit.Check } : null }),

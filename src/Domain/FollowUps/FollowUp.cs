@@ -310,8 +310,8 @@ public sealed class FollowUp
         Raise(new MatchesDismissed(Covered(action), action, possible, stamp));
     }
 
-    /// <summary>The office confirms this one is for the action. An estimate fills ours in if ours is blank. One the customer was already sent
-    /// replaces ours, because it is the one they answer, and its issues wait on them. Work that is already scheduled or done needs no answer.</summary>
+    /// <summary>The office confirms this one is for the action. An estimate replaces ours, because it is the one
+    /// that becomes the work order. If the customer was already sent it, its issues wait on them. Work that is already scheduled or done needs no answer.</summary>
     public void LinkWorkOrder(Action action, ListedWorkOrder found, Stamp stamp)
     {
         var issues = Covered(action);
@@ -326,8 +326,8 @@ public sealed class FollowUp
         if (found.Stage == WorkStage.Estimate)
         {
             if (!reviewing) return;
-            if (found.Sent is not null) NoticeSent(action, found, stamp);
-            else if (action.Estimate!.IsBlank && found.Lines.Count > 0) EditEstimate(action, found.Lines, stamp);
+            TakeLines(action, found, stamp);
+            NoticeSent(action, found, stamp);
             return;
         }
         Start(issues, action);
@@ -343,9 +343,18 @@ public sealed class FollowUp
     public void NoticeSent(Action action, ListedWorkOrder now, Stamp stamp)
     {
         if (now is not { Stage: WorkStage.Estimate, Sent: { } sent } || action.Link != now.Link || !LinkedToReview.Contains(action)) return;
-        if (now.Lines.Count > 0 && !action.Estimate!.Lines.SequenceEqual(now.Lines)) EditEstimate(action, now.Lines, stamp);
+        TakeLines(action, now, stamp);
         Raise(new LinkedEstimateSent(Covered(action), action, now.Link, sent, stamp));
     }
+
+    /// <summary>One with nothing priced on it yet leaves ours as it is.</summary>
+    private void TakeLines(Action action, ListedWorkOrder theirs, Stamp stamp)
+    {
+        if (theirs.Lines.Sum(l => l.Quantity * l.Price) > 0 && !action.Estimate!.Lines.SequenceEqual(theirs.Lines)) EditEstimate(action, theirs.Lines, stamp);
+    }
+
+    /// <summary>A line typed by hand has to be picked before the estimate goes out, unless a linked one already is the work order it becomes.</summary>
+    public static bool NeedsPicking(Action action) => action is { Link: null, Estimate.NeedsPicking: true };
 
     /// <summary>The day the customer was sent this estimate from the other system. Null if it is ours to send, or was sent from here.</summary>
     public DateOnly? SentThere(Action action) =>
@@ -596,7 +605,7 @@ public sealed class FollowUp
     {
         if (SentThere(action) is not null) return;
         Unless(action.Estimate is not { NeedsPrice: true }, $"Add a price to the estimate for {action.Chosen.Name} first.");
-        Unless(action.Estimate is not { NeedsPicking: true }, $"Pick every line of the estimate for {action.Chosen.Name} from the parts and services list first.");
+        Unless(!NeedsPicking(action), $"Pick every line of the estimate for {action.Chosen.Name} from the parts and services list first.");
         Unless(PossibleMatches(action).Count == 0, $"Say whether the possible matches are for {action.Chosen.Name} first.");
         if (Covered(action).All(i => i.Status == IssueStatus.ToReview)) NotBeingMade(Covered(action));
     }

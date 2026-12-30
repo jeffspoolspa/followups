@@ -78,7 +78,7 @@ in one transaction, and are its history.
 | VisitLinked | Follow-up | LinkVisit | Nothing |
 | NoteAdded | Follow-up | AddNote, ImportFollowUps, SyncTickets, EmailNotice when an email didn't go | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | CheckWorkOrders, and the office reviews |
-| EstimateEdited | Issue | EditEstimate, LinkWorkOrder when it fills in a blank one | CheckWorkOrders |
+| EstimateEdited | Issue | EditEstimate, LinkWorkOrder and CheckSentEstimates when ION's lines replace ours | CheckWorkOrders |
 | WorkOrdersFound | Issue | CheckWorkOrders | Nothing, the office answers |
 | MatchesDismissed | Issue | LinkWorkOrder | Nothing |
 | WorkOrderAsked | Issue | LinkWorkOrder, when the office adds our estimate to ION | CarryOutActions |
@@ -138,7 +138,7 @@ Starts when the office decides that an issue that came in as Other should be in 
 
 ### EditEstimate
 
-Starts when the office adds or changes the parts, services or prices on an estimate in review, such as a blank one for a pump basket. It changes that customer's estimate only, never the template or the action. An estimate needs a price, and every line picked from the live list, before it can be sent.
+Starts when the office adds or changes the parts, services or prices on an estimate in review, such as a blank one for a pump basket. It changes that customer's estimate only, never the template or the action. An estimate needs a price, and every line picked from the live list unless it is linked to an ION estimate, before it can be sent.
 
 ### CheckWorkOrders
 
@@ -152,7 +152,7 @@ Runs every five minutes. For each linked estimate still in review, it reads ION 
 
 FindWorkOrders starts when the office opens the possible matches or presses Find in ION, which shows everything from the last 12 months. LinkWorkOrder saves what the office decides:
 
-- It links one. A linked estimate leaves the issue in review, and fills our estimate in if ours is blank. If ION already sent it to the customer, the issues wait on the customer without anything being sent, and our estimate takes its lines, because that is the one they answer. It stays off our email and customer page, and the office records the answer by phone. CheckSentEstimates does the same for one ION sends after it was linked. A linked work order that is scheduled moves the issues to in progress, and one that is done resolves them as fixed, so either way the customer isn't asked.
+- It links one. A linked estimate leaves the issue in review, and its lines replace ours, unless nothing on it is priced yet. If ION already sent it to the customer, the issues wait on the customer without anything being sent. It stays off our email and customer page, and the office records the answer by phone. CheckSentEstimates does the same for one ION sends after it was linked. A linked work order that is scheduled moves the issues to in progress, and one that is done resolves them as fixed, so either way the customer isn't asked.
 - None of those found is for this estimate.
 - It unlinks a wrong one, until we ask the customer or an answer is recorded. If the link had moved the issues, they go back to review.
 - It adds our estimate to ION as an estimate, once it is priced, picked and has no possible match waiting. CarryOutActions makes it.
@@ -175,7 +175,7 @@ Starts when the office presses Start visit on an action that needs no estimate, 
 
 ### FindPartsAndServices
 
-Starts when the office types in a line of an estimate or an estimate template. Picking a listed item copies its name, price and tax setting, and keeps the link, so an approved estimate can become a work order without matching names by hand. The office can still change the price. A line can be typed by hand, but an estimate can't be sent until every line is picked from the list.
+Starts when the office types in a line of an estimate or an estimate template. Picking a listed item copies its name, price and tax setting, and keeps the link, so an approved estimate can become a work order without matching names by hand. The office can still change the price. A line can be typed by hand, but an estimate can't be sent until every line is picked from the list, unless it is linked to an ION estimate, which already is the work order it becomes.
 
 ### AddNote
 
