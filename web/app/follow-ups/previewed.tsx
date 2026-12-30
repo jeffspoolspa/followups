@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Button } from '@/app/button';
 import { CustomerPage } from '@/app/customer/customer-page';
 import type { Preview } from '@/lib/follow-ups';
 
@@ -19,7 +20,7 @@ export function Previewed({ seen, missing, busy, said, send, back }: { seen: Pre
       <label><span>Email to</span><input className="f" type="email" required={!mobile} value={to} readOnly={sure} onChange={e => setTo(e.target.value)} /></label>
       <label><span>Text to</span><input className="f" type="tel" required={!email} value={phone} readOnly={sure} onChange={e => setPhone(e.target.value)} /></label>
       {sure ? <><p>This {email && mobile ? 'emails and texts' : email ? 'emails' : 'texts'} the customer now and can’t be unsent.</p><div className="foot">
-        <button className="pill dark" disabled={busy}>{busy ? 'Sending' : 'Send now'}</button><button type="button" className="pill gray" disabled={busy} onClick={() => setSure(false)}>Cancel</button></div></>
+        <Button className="pill dark">Send now</Button><button type="button" className="pill gray" disabled={busy} onClick={() => setSure(false)}>Cancel</button></div></>
         : <><button className="pill dark">Send</button><p className="hint">{missed ? `No ${missed} was found in ION. ` : ''}Leave one empty to use only the other.</p></>}
       {said && <p role="alert" className="bad">{said}</p>}
     </form>}

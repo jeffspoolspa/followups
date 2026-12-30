@@ -1,5 +1,6 @@
 'use client';
 import { useState, type ReactNode } from 'react';
+import { Button } from '@/app/button';
 import type { Answer } from '@/lib/api';
 import type { Named } from '@/lib/catalog';
 import { called, date, officeDay, type Action, type Change, type FoundVisit, type Issue, type Task, type Visit } from '@/lib/follow-ups';
@@ -45,10 +46,10 @@ export function ToolPart({ action: a, issues, linked, waiting, look, openLog, se
     {a.notMade && <p className="bad">{say.not}: {a.notMade}</p>}
     {a.order && a.tool !== 'RescheduleVisit' && <p className="hint">ION task {a.order}</p>}
     {form ?? <div className="foot">
-      {visit && a.order && <button type="button" className="pill gray" disabled={waiting} onClick={openLog}>Open log</button>}
-      {toStart && <button type="button" className="pill gray" disabled={waiting} onClick={start}>{a.notMade ? 'Try again' : say.start}</button>}
-      {first.visited && a.order && <button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: first.id })}>Mark done</button>}
-      {first.visited && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: first.id })}>Back to review</button>}
+      {visit && a.order && <Button type="button" className="pill gray" disabled={waiting} onClick={openLog}>Open log</Button>}
+      {toStart && <Button type="button" className="pill gray" disabled={waiting} onClick={start}>{a.notMade ? 'Try again' : say.start}</Button>}
+      {first.visited && a.order && <Button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: first.id })}>Mark done</Button>}
+      {first.visited && <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: first.id })}>Back to review</Button>}
     </div>}
   </div></div>;
 }
@@ -108,5 +109,5 @@ function DayAndWho({ day, technician, on, setOn, who, setWho, people }: {
 const Form = ({ busy, save, submit, cancel, children }: { busy: boolean; save: string; submit: () => void; cancel: () => void; children: ReactNode }) => (
   <form className="quality" onSubmit={e => { e.preventDefault(); submit(); }}>
     {children}
-    <div className="foot"><button className="pill dark" disabled={busy}>{save}</button><button type="button" className="pill gray" onClick={cancel}>Cancel</button></div>
+    <div className="foot"><Button className="pill dark" disabled={busy}>{save}</Button><button type="button" className="pill gray" onClick={cancel}>Cancel</button></div>
   </form>);
