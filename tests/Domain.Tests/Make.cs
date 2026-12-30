@@ -34,7 +34,7 @@ internal sealed class Make
         Reschedule = new(Guid.NewGuid(), "Reschedule the visit", Tool.RescheduleVisit);
 
     public CatalogBook Book { get; } = new(
-        new IssueCatalog([Equipment], [SaltCell, Pump], [Calcium, Light, Dead, Basket, Noisy, Unmatched]),
+        new IssueCatalog([Equipment], [SaltCell, Pump], [Calcium, Light, Dead, Basket, Noisy, Unmatched], []),
         new ActionCatalog([Clean, Replace, NewBasket, Diagnose, Return, ChangeNote, Reschedule],
         [
             new(Calcium.Id, Clean.Id, 1), new(Calcium.Id, Replace.Id, 2), new(Light.Id, Replace.Id, 2), new(Light.Id, Clean.Id, 1),

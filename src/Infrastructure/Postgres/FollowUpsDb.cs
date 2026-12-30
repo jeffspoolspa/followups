@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Domain.Catalogs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -39,8 +40,18 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(i => i.SubtypeId).HasColumnName("subtype_id");
             e.Property(i => i.Name).HasColumnName("name");
             e.Property(i => i.NeedsAction).HasColumnName("needs_action");
+            e.Property(i => i.DetailsId).HasColumnName("details_template_id");
             e.Property(i => i.Retired).HasColumnName("retired");
             e.HasOne<Subtype>().WithMany().HasForeignKey(i => i.SubtypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DetailsTemplateRow>().WithMany().HasForeignKey(i => i.DetailsId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<DetailsTemplateRow>(e =>
+        {
+            e.ToTable("details_template");
+            e.Property(d => d.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(d => d.Name).HasColumnName("name");
+            e.Property(d => d.Sections).HasColumnName("sections").HasColumnType("jsonb");
+            e.Property(d => d.Retired).HasColumnName("retired");
         });
         model.Entity<CatalogActionRow>(e =>
         {
@@ -176,6 +187,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
     }
 }
 
+internal sealed record DetailsTemplateRow(Guid Id, string Name, string Sections, bool Retired);
 internal sealed record CatalogActionRow(
     Guid Id, string Name, Tool Tool, Guid? TemplateId, bool Retired);
 internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);

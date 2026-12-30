@@ -5,23 +5,32 @@ export type Tool = keyof typeof tools;
 /** The catalogs as the API gives them (src/Presentation/Office/CatalogApi.cs). Only what is in use. */
 export type Named = { id: string; name: string };
 export type Subtype = Named & { typeId: string };
-export type Issue = Named & { subtypeId: string; needsAction: boolean; actionIds: string[] };
+export type Issue = Named & { subtypeId: string; needsAction: boolean; detailsId: string | null; actionIds: string[] };
+/** What the customer can open on their page, in the order they read it. */
+export type Details = Named & { sections: Section[] };
+/** What’s included has one thing on each line. */
+export type Section = { about: About; text: string };
+export type About = keyof typeof sections;
 export type Action = Named & { tool: Tool; templateId: string | null };
 export type Line = { item: string; quantity: number; price: number; taxed: boolean; listed: Listed | null };
 /** Which item a line was picked as, in the system that makes the work order. Only passed along. */
 export type Listed = { system: string; kind: string; id: string };
 export type ListedItem = { link: Listed; name: string; code: string; price: number | null; taxed: boolean };
 export type Template = Named & { lines: Line[] };
-export type Book = { version: number; types: Named[]; subtypes: Subtype[]; issues: Issue[]; actions: Action[]; templates: Template[] };
+export type Book = { version: number; types: Named[]; subtypes: Subtype[]; issues: Issue[]; actions: Action[]; templates: Template[]; details: Details[] };
 
 /** One changed row. */
 export type Edit =
   | { kind: 'type'; retired: boolean } & Named
   | { kind: 'subtype'; retired: boolean } & Subtype
-  | { kind: 'issue'; subtypeId: string; needsAction: boolean; retired?: boolean } & Named
+  | { kind: 'issue'; subtypeId: string; needsAction: boolean; detailsId?: string | null; retired?: boolean } & Named
   | { kind: 'action'; retired: boolean } & Action
   | { kind: 'template'; retired: boolean } & Template
+  | { kind: 'details'; retired: boolean } & Details
   | { kind: 'matches'; issueId: string; actionIds: string[] };
+
+/** The sections a details template can have, by their titles on the customer’s page. */
+export const sections = { WhyItMatters: 'Why it matters', WhatsIncluded: 'What’s included', WhySeparate: 'Why it’s a separate service', HowOften: 'How often' };
 
 export const find = <T extends Named>(rows: T[], id: string | null | undefined) => rows.find(r => r.id === id);
 export const subtypesOf = (book: Book, typeId: string) => book.subtypes.filter(s => s.typeId === typeId);

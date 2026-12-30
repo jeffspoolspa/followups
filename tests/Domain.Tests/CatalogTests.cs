@@ -49,6 +49,26 @@ public class CatalogTests
     }
 
     [Fact]
+    public void A_details_template_has_each_section_once_with_text_and_stays_while_an_issue_uses_it()
+    {
+        DetailsSection why = new(Section.WhyItMatters, " It wears the cell \n"), often = new(Section.HowOften, "Every 3 months");
+        var details = new DetailsTemplate(Guid.NewGuid(), "Clean", [often, why]);
+        Refused(new SaveIssue(Light with { DetailsId = details.Id }));
+        Refused(new SaveDetails(details with { Sections = [] }));
+        Refused(new SaveDetails(details with { Sections = [why, why] }));
+        Refused(new SaveDetails(details with { Sections = [why, new(Section.HowOften, " \n")] }));
+
+        Book.Edit(new SaveDetails(details), Office);
+        Book.Edit(new SaveIssue(Light with { DetailsId = details.Id }), Office);
+        Assert.Equal(["Every 3 months", "It wears the cell"], Book.Issues.DetailsOf(Book.Issues.Issue(Light.Id))!.Sections.Select(s => s.Text));
+        Assert.Null(Book.Issues.DetailsOf(Calcium));
+        Refused(new SaveDetails(details with { Retired = true }));
+        Book.Edit(new SaveIssue(Light), Office);
+        Book.Edit(new SaveDetails(details with { Retired = true }), Office);
+        Refused(new SaveIssue(Light with { DetailsId = details.Id }));
+    }
+
+    [Fact]
     public void An_issue_stays_in_the_subtype_it_was_added_to()
     {
         Refused(new SaveIssue(Light with { SubtypeId = Pump.Id }));

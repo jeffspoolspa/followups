@@ -17,7 +17,8 @@ public class CatalogStoreTests : IAsyncLifetime
 
     private static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
-    private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
+    private static readonly DetailsTemplate CleanDetails = new(Guid.NewGuid(), "Clean", [new(Section.WhatsIncluded, "Acid wash\nInspection"), new(Section.WhyItMatters, "It wears the cell")]);
+    private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up", DetailsId: CleanDetails.Id);
     private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false, new("ION", "item", "5")), new("Acid", 2, 4.25m, true, new("ION", "item", "7"))]);
     private static readonly CatalogAction
         Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines),
@@ -43,7 +44,7 @@ public class CatalogStoreTests : IAsyncLifetime
         }
     }
 
-    private Task Fill() => Edit(new SaveType(Equipment), new SaveSubtype(SaltCell), new SaveIssue(Calcium),
+    private Task Fill() => Edit(new SaveType(Equipment), new SaveSubtype(SaltCell), new SaveDetails(CleanDetails), new SaveIssue(Calcium),
         new SaveTemplate(CleanLines), new SaveAction(Clean), new SaveAction(Return), new SetMatches(Calcium.Id, [Clean.Id, Return.Id]));
 
     [Fact]
@@ -51,7 +52,8 @@ public class CatalogStoreTests : IAsyncLifetime
     {
         await Fill();
         var book = await _store.Get(default);
-        Assert.Equal(7, book.Version);
+        Assert.Equal(8, book.Version);
+        Assert.Equal(CleanDetails.Sections, book.Issues.DetailsOf(Calcium)!.Sections);
         Assert.Equal([CleanLines], book.Templates);
         Assert.Equal(([Equipment], [SaltCell], [Calcium]), (book.Issues.Types, book.Issues.Subtypes, book.Issues.Issues), Same);
         Assert.Equal([Clean, Return], book.Actions.Actions);

@@ -30,6 +30,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         var stored = await Read(db, cancel);
         Put(db, stored.Issues.Types, book.Issues.Types, t => t.Id);
         Put(db, stored.Issues.Subtypes, book.Issues.Subtypes, s => s.Id);
+        Put(db, [.. stored.Issues.Details.Select(Row)], [.. book.Issues.Details.Select(Row)], d => d.Id);
         Put(db, stored.Issues.Issues, book.Issues.Issues, i => i.Id);
 
         Put(db, [.. stored.Actions.Actions.Select(Row)], [.. book.Actions.Actions.Select(Row)], a => a.Id);
@@ -49,6 +50,8 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         var types = await db.Set<IssueType>().AsNoTracking().OrderBy(t => t.Name).ToListAsync(cancel);
         var subtypes = await db.Set<Subtype>().AsNoTracking().OrderBy(s => s.Name).ToListAsync(cancel);
         var issues = await db.Set<CatalogIssue>().AsNoTracking().OrderBy(i => i.Name).ToListAsync(cancel);
+        var details = (await db.Set<DetailsTemplateRow>().AsNoTracking().OrderBy(d => d.Name).ToListAsync(cancel))
+            .ConvertAll(d => new DetailsTemplate(d.Id, d.Name, JsonSerializer.Deserialize<List<DetailsSection>>(d.Sections, EventRow.Json)!, d.Retired));
         var actions = await db.Set<CatalogActionRow>().AsNoTracking().OrderBy(a => a.Name).ToListAsync(cancel);
         var matches = await db.Set<Match>().AsNoTracking().OrderBy(m => m.Rank).ToListAsync(cancel);
         var templateLines = (await db.Set<EstimateTemplateLineRow>().AsNoTracking().OrderBy(l => l.Position).ToListAsync(cancel)).ToLookup(l => l.TemplateId);
@@ -56,7 +59,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
             .ConvertAll(t => new EstimateTemplate(t.Id, t.Name, [.. templateLines[t.Id].Select(l => new Line(l.Item, l.Quantity, l.Price, l.Taxed, l.Listed is null ? null : JsonSerializer.Deserialize<LinkedRecord>(l.Listed, EventRow.Json)))], t.Retired));
 
         return new CatalogBook(
-            new IssueCatalog(types, subtypes, issues),
+            new IssueCatalog(types, subtypes, issues, details),
             new ActionCatalog(
                 actions.Select(a => new CatalogAction(a.Id, a.Name, a.Tool, templates.Find(t => t.Id == a.TemplateId), a.Retired)),
                 matches),
@@ -65,6 +68,8 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
     }
 
     private static CatalogActionRow Row(CatalogAction a) => new(a.Id, a.Name, a.Tool, a.Template?.Id, a.Retired);
+
+    private static DetailsTemplateRow Row(DetailsTemplate d) => new(d.Id, d.Name, JsonSerializer.Serialize(d.Sections, EventRow.Json), d.Retired);
 
     private static EstimateTemplateRow Row(EstimateTemplate t) => new(t.Id, t.Name, t.Retired);
 

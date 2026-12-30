@@ -1,8 +1,10 @@
 'use client';
 import { useRef, useState, useTransition } from 'react';
+import { flushSync } from 'react-dom';
 import type { Answer } from '@/lib/api';
 import { money } from '@/lib/catalog';
 import type { Item, Notice } from '@/lib/follow-ups';
+import { Sections } from './details';
 import css from './customer-page.module.css';
 
 const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
@@ -13,11 +15,21 @@ export function CustomerPage({ notice: start, answer }: { notice: Notice; answer
   const [notice, setNotice] = useState(start);
   const all = notice.groups.flatMap(g => g.items).filter(i => !i.answer);
   const [theirs, setTheirs] = useState<string[]>([]);   // what the customer will handle
+  const [opened, setOpened] = useState<string>(), [growing, setGrowing] = useState<string>();   // the issue whose details fill the panel, and the one on its way
   const [problem, setProblem] = useState<string>();
   const [sending, startSending] = useTransition();
   const agree = useRef<HTMLDialogElement>(null);
   const ours = all.filter(i => !theirs.includes(i.actionId)), mine = all.filter(i => theirs.includes(i.actionId));
   const [year, month, date] = notice.visitDate.split('-');
+
+  /** The card grows until it fills the panel, and shrinks back when closed. */
+  const show = (id: string, open: boolean) => {
+    const turn = () => { flushSync(() => setOpened(open ? id : undefined)); document.getElementById(open ? 'close' : `details-${id}`)?.focus({ preventScroll: true }); };
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return turn();
+    flushSync(() => setGrowing(id));
+    document.startViewTransition(turn).finished.finally(() => setGrowing(undefined));
+  };
+  const reading = all.findIndex(i => i.actionId === opened), read = all[reading];
 
   const send = () => startSending(async () => {
     agree.current?.close();
@@ -40,10 +52,18 @@ export function CustomerPage({ notice: start, answer }: { notice: Notice; answer
         </dl>
       </section>
       {all.length ? <div className={css.cols}>
-        <section className={css.card}>
+        {read ? <section className={`${css.card} ${css.details}`} style={{ viewTransitionName: growing && 'issue' }} onKeyDown={e => { if (e.key === 'Escape') show(read.actionId, false); }}>
+          <div className={css.top}><h3><em>{reading + 1}</em>{read.name}<span>{read.reported}</span></h3>
+            <button id="close" type="button" aria-label="Close details" onClick={() => show(read.actionId, false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg></button></div>
+          {read.details.map(({ issues, says }) => <div key={issues}>
+            {read.details.length > 1 && <h4>{issues}</h4>}
+            <Sections of={says} />
+          </div>)}
+        </section> : <section className={css.card}>
           <h3>Issues reported</h3>
-          <ul>{all.map((i, n) => <li key={i.actionId} className={css.issue}><b><em>{n + 1}</em>{i.name}</b><span>{i.reported}</span><p>Recommended: <strong>{i.nextStep}</strong></p></li>)}</ul>
-        </section>
+          <ul>{all.map((i, n) => <li key={i.actionId} className={css.issue} style={{ viewTransitionName: growing === i.actionId ? 'issue' : undefined }}><b><em>{n + 1}</em>{i.name}</b><span>{i.reported}</span><p>Recommended: <strong>{i.nextStep}</strong></p>
+            {i.details.length > 0 && <button id={`details-${i.actionId}`} type="button" aria-label={`Details about ${i.name}`} onClick={() => show(i.actionId, true)}>Details</button>}</li>)}</ul>
+        </section>}
         <section className={css.card}>
           <h3>Recommended parts and services</h3>
           <ul className={css.offers}>{all.map((i, n) => {

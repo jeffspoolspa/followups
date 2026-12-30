@@ -4,7 +4,7 @@ import { signOut } from '@/app/sign-in/actions';
 import { Button, Working } from '@/app/button';
 import { Pages } from '@/app/pages';
 import type { Book } from '@/lib/catalog';
-import { blank, edits, open, tabs, unreadable, type Draft, type Tab } from '@/lib/draft';
+import { blank, called, edits, open, tabs, unreadable, type Draft, type Tab } from '@/lib/draft';
 import { save } from './actions';
 import { Fields } from './fields';
 import { List } from './list';
@@ -81,7 +81,7 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
     send(saved, true);
   }
 
-  const inUse = draft?.kind === 'template' && book.actions.some(a => a.templateId === draft.id);
+  const inUse = draft?.kind === 'template' && book.actions.some(a => a.templateId === draft.id) || draft?.kind === 'details' && book.issues.some(i => i.detailsId === draft.id);
   return <Working value={saving}>
     <header>
       <Pages on="catalog" mayLeave={mayLeave} />
@@ -89,7 +89,7 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
         <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { if (mayLeave()) { show(t); setEditing(false); } }}>{tabs[t].name}</button>)}</nav>
       <div className="end">
         <input id="find" type="search" aria-label="Search" placeholder="Search" value={search} onChange={e => setSearch(e.target.value)} />
-        <button className="pill white" onClick={add}>New {tabs[tab].adds}</button>
+        <button className="pill white" onClick={add}>New {called(tabs[tab].adds)}</button>
         <form action={signOut} onSubmit={e => { if (!mayLeave()) e.preventDefault(); }}><Button className="pill">Sign out</Button></form>
       </div>
     </header>
@@ -100,7 +100,7 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
         <input key={draft.id} className="name" aria-label="Name" placeholder="Name" autoFocus={state === 'new'} value={draft.name} onChange={e => change({ ...draft, name: e.target.value })} />
         <Fields key={`fields ${draft.id}`} isNew={state === 'new'} book={book} draft={draft} change={change} go={(to, id) => { if (mayLeave()) show(to, id); }} />
         <div className="foot">
-          <Button className="pill dark" disabled={state === 'saved'} onClick={() => send(draft, false)}>Save {draft.kind}</Button>
+          <Button className="pill dark" disabled={state === 'saved'} onClick={() => send(draft, false)}>Save {called(draft.kind)}</Button>
           <span id="said" role="status" className={said?.bad ? 'bad' : ''}>{said?.text}</span>
           {state !== 'new' && draft.kind !== 'issue' && !inUse && <Button className="pill quiet" onClick={retire}>Retire</Button>}
         </div>

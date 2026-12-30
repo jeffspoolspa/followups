@@ -29,6 +29,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("DetailsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("details_template_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -47,6 +51,8 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnName("subtype_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DetailsId");
 
                     b.HasIndex("SubtypeId");
 
@@ -228,6 +234,31 @@ namespace Infrastructure.Postgres.Migrations
                     b.HasKey("FollowUpId", "Way");
 
                     b.ToTable("conversation", "followups");
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.DetailsTemplateRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<bool>("Retired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("retired");
+
+                    b.Property<string>("Sections")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sections");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("details_template", "followups");
                 });
 
             modelBuilder.Entity("Infrastructure.Postgres.EstimateRow", b =>
@@ -494,6 +525,11 @@ namespace Infrastructure.Postgres.Migrations
 
             modelBuilder.Entity("Domain.Catalogs.CatalogIssue", b =>
                 {
+                    b.HasOne("Infrastructure.Postgres.DetailsTemplateRow", null)
+                        .WithMany()
+                        .HasForeignKey("DetailsId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Domain.Catalogs.Subtype", null)
                         .WithMany()
                         .HasForeignKey("SubtypeId")

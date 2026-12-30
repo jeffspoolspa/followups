@@ -12,7 +12,7 @@ public class CatalogWorkflowTests
 
     private sealed class Memory : ICatalogs
     {
-        public CatalogBook Book { get; } = new(new([], [], []), new([], []), [], 3);
+        public CatalogBook Book { get; } = new(new([], [], [], []), new([], []), [], 3);
         public List<DomainEvent> Saved { get; } = [];
         public Task<CatalogBook> Get(CancellationToken cancel) => Task.FromResult(Book);
         public Task Save(CatalogBook book, IReadOnlyList<DomainEvent> happened, CancellationToken cancel)
