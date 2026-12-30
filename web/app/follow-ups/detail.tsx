@@ -6,9 +6,10 @@ import { Lines } from '@/app/lines';
 import { money, type Book } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
-import { date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type VisitLog } from '@/lib/follow-ups';
+import { called, date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type VisitLog } from '@/lib/follow-ups';
 import { log, preview, visits } from './actions';
 import { IssuePicker } from './issue-picker';
+import { LinkIssue } from './link-issue';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
 import { Photos } from './photos';
@@ -33,11 +34,11 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       {splitting && i.status === 'ToReview' && <input type="checkbox" aria-label={`Split off ${i.name}`} checked={splitting.includes(i.id)}
         onChange={e => setDoing({ kind: 'split', issueIds: e.target.checked ? [...splitting, i.id] : splitting.filter(id => id !== i.id) })} />}
       <div>
-        <b>{i.subtype}: {i.name}</b>
+        <b>{called(i)}</b>
         {i.note && <p>{i.note}</p>}
         {i.photos.length > 0 && <Photos keys={i.photos} />}
         {doing?.kind === 'correct' && doing.issueId === i.id && <div className="correct">
-          <IssuePicker book={book} value={i.catalogIssueId} pick={id => { if (id && id !== i.catalogIssueId) send({ kind: 'correct', issueId: i.id, catalogIssueId: id }); }} />
+          <IssuePicker book={book} value={i.catalogIssueId ?? ''} pick={id => { if (id && id !== i.catalogIssueId) send({ kind: 'correct', issueId: i.id, catalogIssueId: id }); }} />
           <button type="button" className="text" onClick={() => start()}>Cancel</button>
         </div>}
       </div>
@@ -47,7 +48,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
         <IconButton icon="more" label={`Change ${i.name}`} open={doing?.kind === 'menu' && doing.issueId === i.id}
           onClick={() => start(doing?.kind === 'menu' && doing.issueId === i.id ? undefined : { kind: 'menu', issueId: i.id })} disabled={busy || doing?.kind === 'estimate'} />
         {doing?.kind === 'menu' && doing.issueId === i.id && <div className="items">
-          <button type="button" onClick={() => start({ kind: 'correct', issueId: i.id })}>Change issue</button>
+          <button type="button" onClick={() => start({ kind: 'correct', issueId: i.id })} hidden={!i.catalogIssueId}>Change issue</button>
           <button type="button" onClick={() => { start(); send({ kind: 'dismiss', issueId: i.id }); }}>Not an issue</button>
           {f.issues.length > 1 && <button type="button" onClick={() => start({ kind: 'split', issueIds: [i.id] })}>Split into its own follow-up</button>}
         </div>}
@@ -95,7 +96,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       </section>);
   };
 
-  const unmatched = f.issues.filter(i => i.needsMatch), closed = f.issues.filter(i => !i.actionId && !i.needsMatch);
+  const unlinked = f.issues.filter(i => i.needsLink), unmatched = f.issues.filter(i => i.needsMatch), closed = f.issues.filter(i => !i.actionId && !i.needsMatch && !i.needsLink);
   const canPreview = f.actions.some(a => a.lines && f.issues.some(i => i.actionId === a.id && i.status === 'ToReview'));
   const ask = <T,>(what: (id: string) => Promise<Answer<T>>, then: (got: T) => void) => startOpening(async () => {
     setProblem(null);
@@ -134,6 +135,12 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       <button type="button" className="text" onClick={() => setFound(undefined)}>Cancel</button>
     </section>}
     {f.actions.map(card)}
+    {unlinked.map(i => <section key={i.id} className="card">
+      <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
+      <div className="part"><h3>Catalog</h3><div><strong className="bad">Not in the catalog</strong>
+        <LinkIssue book={book} typeId={i.typeId} subtypeId={i.subtypeId} busy={waiting} link={catalogIssueId => send({ kind: 'correct', issueId: i.id, catalogIssueId })} add={made => send({ kind: 'add', issueId: i.id, made })} />
+      </div></div>
+    </section>)}
     {unmatched.length > 0 && <section className="card">
       <div className="part"><h3>{unmatched.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{unmatched.map(issue)}</ul></div>
       <div className="part"><h3>Action</h3><div><strong className="bad">Needs an action</strong><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog</Link></div></div>

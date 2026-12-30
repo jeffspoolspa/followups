@@ -90,6 +90,30 @@ public class FollowUpStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_issue_the_catalog_lacks_is_kept_until_it_is_added_and_linked()
+    {
+        var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("1", "Pat"), Dec28, "Alex", false,
+            [new(null, "Cracked housing", [], Equipment.Id, SaltCell.Id), new(null, "Gate is locked", [])]), Office);
+        await _starts.Run();
+        var followUp = await _followUps.Get(id, default);
+        Assert.All(followUp.Issues, i => Assert.True(i.NeedsLink));
+        Assert.Equal([new Place(Equipment.Id, SaltCell.Id), new Place(null, null)], followUp.Issues.Select(i => i.Under));
+
+        var add = new AddIssueToCatalog(_followUps, _catalogs);
+        await Assert.ThrowsAsync<RuleBroken>(() => add.Run(Now(followUp), followUp.Issues[0].Id, new(new(Equipment.Id, ""), new(SaltCell.Id, ""), "cracked"), Office));
+        await add.Run(Now(followUp), followUp.Issues[1].Id, new(new(null, "Access"), new(null, "Gate"), " Locked "), Office);
+        await _starts.Run();
+        followUp = await _followUps.Get(id, default);
+        await _review.Correct(Now(followUp), followUp.Issues[0].Id, Calcium.Id, Office);
+        await _starts.Run();
+
+        followUp = await _followUps.Get(id, default);
+        Assert.Equal(("Clean", "Locked", true), (followUp.Issues[0].Action!.Chosen.Name, followUp.Issues[1].Name, followUp.Issues[1].NeedsMatch));
+        Assert.All(followUp.Timeline.OfType<Domain.Events.IssueChanged>(), e => Assert.Null(e.Was));
+        Assert.Equal(["Equipment", "Access"], (await _catalogs.Get(default)).Issues.Types.Select(t => t.Name).OrderDescending());
+    }
+
+    [Fact]
     public async Task A_linked_visit_is_kept_and_can_be_replaced()
     {
         var followUp = await Submit(Calcium);

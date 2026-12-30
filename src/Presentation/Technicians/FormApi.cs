@@ -22,9 +22,9 @@ internal static class FormApi
         {
             var issues = (await catalogs.Get(cancel)).Issues;
             var choices = issues.Choices.ToLookup(i => i.SubtypeId);
-            var subtypes = issues.Subtypes.Where(s => choices.Contains(s.Id)).ToLookup(s => s.TypeId);
-            // A type or subtype with nothing to pick in it isn't shown
-            return issues.Types.Where(t => subtypes.Contains(t.Id)).Select(t => new
+            var subtypes = issues.Subtypes.Where(s => !s.Retired).ToLookup(s => s.TypeId);
+            // One with nothing in it yet is still a place to pick Other
+            return issues.Types.Where(t => !t.Retired).Select(t => new
             {
                 t.Id, t.Name,
                 Subtypes = subtypes[t.Id].Select(s => new { s.Id, s.Name, Issues = choices[s.Id].Select(i => new { i.Id, i.Name }) }),
@@ -35,7 +35,7 @@ internal static class FormApi
         {
             if (sent.Id.Version != 7) throw new RuleBroken("A follow-up needs its own id.");
             var submission = new Submission(new Customer(sent.CustomerId.Trim(), sent.CustomerName.Trim()), null, sent.Technician.Trim(), sent.EquipmentOff,
-                [.. sent.Issues.Select(i => new Found(i.CatalogIssueId, i.Note.Trim(), [.. i.Photos.Select(key => new Photo(key))]))], sent.Id);
+                [.. sent.Issues.Select(i => new Found(i.CatalogIssueId, i.Note.Trim(), [.. i.Photos.Select(key => new Photo(key))], i.TypeId, i.SubtypeId))], sent.Id);
             var id = await submit.Run(submission, new Stamp(person.Email(), clock.GetUtcNow()), cancel);
             await worker.RunNow(cancel);
             return new { id };
@@ -44,5 +44,6 @@ internal static class FormApi
 
     /// <param name="Id">Made on the phone, in time order, so sending it again after a lost signal adds nothing.</param>
     public sealed record Sent(Guid Id, string CustomerId, string CustomerName, string Technician, bool EquipmentOff, IReadOnlyList<SentIssue> Issues);
-    public sealed record SentIssue(Guid CatalogIssueId, string Note, IReadOnlyList<string> Photos);
+    /// <param name="CatalogIssueId">Empty for Other, with the type and subtype it was picked under, if any.</param>
+    public sealed record SentIssue(Guid? CatalogIssueId, Guid? TypeId, Guid? SubtypeId, string Note, IReadOnlyList<string> Photos);
 }

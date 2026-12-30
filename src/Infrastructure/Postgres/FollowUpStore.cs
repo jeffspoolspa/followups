@@ -93,11 +93,11 @@ public sealed class FollowUpStore(DbContextOptions<FollowUpsDb> options) : IFoll
         var actions = actionRows.ToDictionary(a => a.Id, a => Action.Restore(a.Id, From<CatalogAction>(a.Chosen), Enum.Parse<ActionStatus>(a.Status),
             a.EstimateId is { } estimate ? estimates[estimate] : null, a.Link is null ? null : From<LinkedRecord>(a.Link)));
 
-        var entryIds = issueRows.Select(i => i.CatalogIssueId).Concat(events.Values.SelectMany(e => new[] { e.Facts.Was, e.Facts.Now }).OfType<Guid>()).Distinct().ToList();
+        var entryIds = issueRows.Select(i => i.CatalogIssueId).Concat(events.Values.SelectMany(e => new[] { e.Facts.Was, e.Facts.Now })).OfType<Guid>().Distinct().ToList();
         var entries = await db.Set<CatalogIssue>().AsNoTracking().Where(i => entryIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, cancel);
 
         var issuesOf = issueRows.ToLookup(i => i.FollowUpId, i => Issue.Restore(i.Id,
-            new ReportedIssue(entries[i.CatalogIssueId], i.Note, From<List<Photo>>(i.Photos)), Enum.Parse<IssueStatus>(i.Status),
+            new ReportedIssue(i.CatalogIssueId is { } entry ? entries[entry] : null, i.Note, From<List<Photo>>(i.Photos), i.Under is null ? null : From<Place>(i.Under)), Enum.Parse<IssueStatus>(i.Status),
             From<List<CatalogAction>>(i.Matched), i.ActionId is { } action ? actions[action] : null, i.Resolution is null ? null : Enum.Parse<Resolution>(i.Resolution)));
         var linksOf = links.ToLookup(h => h.SubjectId, h => h.EventId);
 
@@ -122,7 +122,7 @@ public sealed class FollowUpStore(DbContextOptions<FollowUpsDb> options) : IFoll
             f.Visit?.Technician, f.Technician, f.EquipmentOff, f.SplitFrom, f.LinkKey);
 
     private static IssueRow Row(FollowUp f, Issue i, int at) =>
-        new(i.Id, f.Id, at, i.Entry.Id, i.Note, To(i.Photos), i.Status.ToString(), i.Resolution?.ToString(), i.Action?.Id, To(i.Matched));
+        new(i.Id, f.Id, at, i.Entry?.Id, i.Under is null ? null : To(i.Under), i.Note, To(i.Photos), i.Status.ToString(), i.Resolution?.ToString(), i.Action?.Id, To(i.Matched));
 
     private static ActionRow Row(Action a) => new(a.Id, To(a.Chosen), a.Status.ToString(), a.Estimate?.Id, a.Link is null ? null : To(a.Link));
 

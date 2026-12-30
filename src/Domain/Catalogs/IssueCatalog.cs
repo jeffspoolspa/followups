@@ -17,6 +17,15 @@ public sealed class IssueCatalog(IEnumerable<IssueType> types, IEnumerable<Subty
 
     public CatalogIssue Issue(Guid id) => _issues.Find(i => i.Id == id) ?? throw new RuleBroken("That issue isn't in the catalog.");
 
+    /// <summary>As far as a technician got before picking Other: a subtype, a type, or neither.</summary>
+    public Place Place(Guid? typeId, Guid? subtypeId)
+    {
+        var subtype = subtypeId is null ? null : _subtypes.Find(s => s.Id == subtypeId && s.TypeId == typeId && !s.Retired);
+        RuleBroken.Unless((subtypeId is null || subtype is not null) && (typeId is null || _types.Exists(t => t.Id == typeId && !t.Retired)),
+            "That part of the list was just removed. Reload and pick again.");
+        return new(typeId, subtypeId);
+    }
+
     internal void Save(IssueType type)
     {
         Named(type.Name, _types.Where(t => t.Id != type.Id && !t.Retired).Select(t => t.Name), type.Retired);
@@ -63,6 +72,9 @@ public sealed record IssueType(Guid Id, string Name, bool Retired = false);
 
 /// <summary>Salt cell, green pool, bicarb. Belongs to one type, so a wrong pair can't be picked.</summary>
 public sealed record Subtype(Guid Id, Guid TypeId, string Name, bool Retired = false);
+
+/// <summary>A spot in the catalog where an issue is missing.</summary>
+public sealed record Place(Guid? TypeId, Guid? SubtypeId);
 
 /// <summary>The issue itself: calcium build-up, check cell light on. It is added to a subtype, and retired to remove it.</summary>
 /// <param name="NeedsAction">False: kept on record, resolved on arrival.</param>

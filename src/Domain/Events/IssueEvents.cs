@@ -11,7 +11,8 @@ public sealed record ActionProposed(IReadOnlyList<Issue> Issues, Action Action, 
 
 public sealed record EstimateEdited(IReadOnlyList<Issue> Issues, Action Action, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
-public sealed record IssueChanged(IReadOnlyList<Issue> Issues, CatalogIssue Was, CatalogIssue Now, Stamp Stamp) : IssueEvent(Issues, Stamp);
+/// <param name="Was">Empty when it wasn't in the catalog, so this links it.</param>
+public sealed record IssueChanged(IReadOnlyList<Issue> Issues, CatalogIssue? Was, CatalogIssue Now, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
 /// <summary>The customer said yes, so the action goes ahead. Starts CarryOutActions, which turns the estimate into a work order.</summary>
 public sealed record EstimateApproved(IReadOnlyList<Issue> Issues, Action Action, Stamp Stamp) : IssueEvent(Issues, Stamp);

@@ -3,15 +3,21 @@ using Domain.Events;
 
 namespace Domain.FollowUps;
 
-/// <summary>One catalog issue found on one visit. Changed only through its follow-up.</summary>
+/// <summary>One catalog issue found on one visit, or one the catalog didn't have. Changed only through its follow-up.</summary>
 public sealed class Issue
 {
     private readonly List<IssueEvent> _history = [];
 
-    internal Issue(ReportedIssue reported) => (Entry, Note, Photos) = (reported.Entry, reported.Note, reported.Photos);
+    internal Issue(ReportedIssue reported) => (Entry, Under, Note, Photos) = (reported.Entry, reported.Under, reported.Note, reported.Photos);
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
-    public CatalogIssue Entry { get; internal set; }
+
+    /// <summary>Empty when the technician picked Other, until the office links it to the catalog.</summary>
+    public CatalogIssue? Entry { get; internal set; }
+
+    /// <summary>Where in the catalog the technician picked Other. Empty for an issue picked from it.</summary>
+    public Place? Under { get; }
+    public string Name => Entry?.Name ?? "Other";
 
     /// <summary>The technician's own words about this issue.</summary>
     public string Note { get; }
@@ -35,7 +41,10 @@ public sealed class Issue
         new(reported) { Id = id, Status = status, Matched = matched, Action = action, Resolution = resolution };
 
     /// <summary>To review with nothing matched, until the office adds an action for it in the catalog.</summary>
-    public bool NeedsMatch => Status == IssueStatus.ToReview && Action is null;
+    public bool NeedsMatch => Status == IssueStatus.ToReview && Action is null && Entry is not null;
+
+    /// <summary>To review and not in the catalog yet. Nothing can be proposed for it until the office links it.</summary>
+    public bool NeedsLink => Status == IssueStatus.ToReview && Entry is null;
 
     /// <summary>It was resolved without an answer: dismissed, or only kept on record.</summary>
     public bool CanReopen => Status == IssueStatus.Resolved && Action is null;
@@ -44,7 +53,8 @@ public sealed class Issue
 }
 
 /// <summary>An issue as it was submitted.</summary>
-public sealed record ReportedIssue(CatalogIssue Entry, string Note, IReadOnlyList<Photo> Photos);
+/// <param name="Entry">Empty when the catalog doesn't have it. Then <paramref name="Under"/> says how far into the catalog the technician got.</param>
+public sealed record ReportedIssue(CatalogIssue? Entry, string Note, IReadOnlyList<Photo> Photos, Place? Under = null);
 
 /// <param name="Key">Where the photo store keeps it.</param>
 public sealed record Photo(string Key);

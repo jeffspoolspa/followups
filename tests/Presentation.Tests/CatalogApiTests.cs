@@ -210,8 +210,8 @@ public class CatalogApiTests : IAsyncDisposable
             new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" }, new { kind = "subtype", id = Guid.NewGuid(), typeId = type, name = "Nothing yet" },
             new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
 
-        var shown = Assert.Single((await web.GetFromJsonAsync<JsonElement>("/api/form/issues")).EnumerateArray());
-        Assert.Equal(calcium, Assert.Single(Assert.Single(shown.GetProperty("subtypes").EnumerateArray()).GetProperty("issues").EnumerateArray()).GetProperty("id").GetGuid());
+        var shown = (await web.GetFromJsonAsync<JsonElement>("/api/form/issues")).EnumerateArray().Single(t => t.GetProperty("id").GetGuid() == type);
+        Assert.Equal(calcium, Assert.Single(shown.GetProperty("subtypes").EnumerateArray().SelectMany(s => s.GetProperty("issues").EnumerateArray())).GetProperty("id").GetGuid());
 
         object Found(Guid id, Guid issue) => new { id, customerId = "7", customerName = "Pat", technician = "Alex Tech", equipmentOff = true,
             issues = new[] { new { catalogIssueId = issue, note = " White flakes ", photos = new[] { "alex/1.jpg" } } } };
@@ -229,6 +229,32 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal((id, "Alex Tech", true), (saved.GetProperty("id").GetGuid(), saved.GetProperty("technician").GetString(), saved.GetProperty("equipmentOff").GetBoolean()));
         Assert.Equal(("White flakes", "alex/1.jpg"), (saved.GetProperty("issues")[0].GetProperty("note").GetString(), saved.GetProperty("issues")[0].GetProperty("photos")[0].GetString()));
         Assert.Equal(Technician, saved.GetProperty("timeline")[0].GetProperty("by").GetString());
+    }
+
+    [Fact]
+    public async Task Other_reaches_the_office_unlinked_and_the_office_links_it_or_adds_it()
+    {
+        var (office, web) = (As(Office), As(Technician));
+        var (type, subtype, calcium) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(office, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
+        object Other(string note, Guid? typeId = null, Guid? subtypeId = null) => new { catalogIssueId = (Guid?)null, typeId, subtypeId, note, photos = Array.Empty<string>() };
+        Task<HttpResponseMessage> Send(params object[] issues) => web.PostAsJsonAsync("/api/form/follow-ups",
+            new { id = Guid.CreateVersion7(), customerId = "7", customerName = "Pat", technician = "Alex", equipmentOff = false, issues });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(Other(" ", type))).StatusCode);
+        Assert.True((await Send(Other("Cracked", type, subtype), Other("Loose", type), Other("Gate"))).IsSuccessStatusCode);
+
+        async Task<JsonElement[]> Issues() => [.. (await Only(office)).GetProperty("issues").EnumerateArray()];
+        Assert.Equal(["Salt cell", "Equipment", null], (await Issues()).Select(i => i.GetProperty("within").GetString()));
+        Assert.All(await Issues(), i => Assert.True(i.GetProperty("needsLink").GetBoolean()));
+
+        await Change(office, await Only(office), HttpStatusCode.OK, new { kind = "correct", issueId = (await Issues())[0].GetProperty("id").GetGuid(), catalogIssueId = calcium });
+        await Change(office, await Only(office), HttpStatusCode.OK, new { kind = "add", issueId = (await Issues())[1].GetProperty("id").GetGuid(),
+            made = new { type = new { id = (Guid?)type, name = "Equipment" }, subtype = new { id = (Guid?)null, name = "Heater" }, issue = "Loose panel" } });
+        Assert.Equal([("Salt cell", "Calcium", false), ("Heater", "Loose panel", false), (null, "Other", true)],
+            (await Issues()).Select(i => (i.GetProperty("within").GetString(), i.GetProperty("name").GetString()!, i.GetProperty("needsLink").GetBoolean())));
+        Assert.Contains("Linked Other to Loose panel", (await Only(office)).GetProperty("timeline").ToString());
+        Assert.Contains("Loose panel", (await web.GetFromJsonAsync<JsonElement>("/api/form/issues")).ToString());
     }
 
     [Theory]

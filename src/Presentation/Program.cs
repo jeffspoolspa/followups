@@ -25,6 +25,7 @@ builder.Services.AddSingleton<SubmitFollowUp>();
 builder.Services.AddSingleton<ProposeActions>();
 builder.Services.AddSingleton<RefreshProposedActions>();
 builder.Services.AddSingleton<ReviewFollowUp>();
+builder.Services.AddSingleton<AddIssueToCatalog>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
 builder.Services.AddSingleton<IVisits>(_ => new IonVisits(Ionservice()));
