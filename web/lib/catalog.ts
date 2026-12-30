@@ -3,7 +3,10 @@ export type Named = { id: string; name: string };
 export type Subtype = Named & { typeId: string };
 export type Issue = Named & { subtypeId: string; needsAction: boolean; actionIds: string[] };
 export type Action = Named & { needsEstimate: boolean; templateId: string | null };
-export type Line = { item: string; quantity: number; price: number; taxed: boolean };
+export type Line = { item: string; quantity: number; price: number; taxed: boolean; listed: Listed | null };
+/** Which item a line was picked as, in the system that makes the work order. Only passed along. */
+export type Listed = { system: string; kind: string; id: string };
+export type ListedItem = { link: Listed; name: string; code: string; price: number | null; taxed: boolean };
 export type Template = Named & { lines: Line[] };
 export type Book = { version: number; types: Named[]; subtypes: Subtype[]; issues: Issue[]; actions: Action[]; templates: Template[] };
 

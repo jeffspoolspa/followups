@@ -101,10 +101,12 @@ public class ReviewTests
         var followUp = _make.FollowUp(Basket);
         var proposed = followUp.Actions[0];
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
-        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0, true)], Office);
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0, true, Listed)], Office);
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office));
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone)));
-        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m, true)], Office);
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m, true), new("Labor", 1, 50, false, Listed)], Office);
+        Assert.Contains("Pick every line", Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", Office)).Message);
+        followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m, true, Listed)], Office);
         followUp.Send("pat@example.com", Office);
         Assert.Throws<RuleBroken>(() => followUp.EditEstimate(proposed, [new("SPX1600M", 1, 30, true)], Office));
     }

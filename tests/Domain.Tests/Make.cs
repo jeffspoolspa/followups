@@ -7,6 +7,7 @@ namespace Domain.Tests;
 /// <summary>A small catalog, and follow-ups made from it.</summary>
 internal sealed class Make
 {
+    public static readonly LinkedRecord Listed = new("ION", "item", "7");
     public static readonly Stamp Office = new("office", new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero));
 
     public static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
@@ -19,8 +20,8 @@ internal sealed class Make
         Noisy = new(Guid.NewGuid(), Pump.Id, "Noisy", NeedsAction: false),
         Unmatched = new(Guid.NewGuid(), Pump.Id, "Leaking");
     public static readonly EstimateTemplate
-        CleanLines = new(Guid.NewGuid(), "Salt cell clean", [new("Clean", 1, 50, false)]),
-        Diagnosis = new(Guid.NewGuid(), "Diagnosis", [new("Diagnosis", 1, 95, false)]);
+        CleanLines = new(Guid.NewGuid(), "Salt cell clean", [new("Clean", 1, 50, false, Listed)]),
+        Diagnosis = new(Guid.NewGuid(), "Diagnosis", [new("Diagnosis", 1, 95, false, Listed)]);
     public static readonly CatalogAction
         Clean = new(Guid.NewGuid(), "Salt cell clean", Template: CleanLines),
         Replace = new(Guid.NewGuid(), "Replace the cell"),

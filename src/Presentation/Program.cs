@@ -24,11 +24,9 @@ builder.Services.AddSingleton<RefreshProposedActions>();
 builder.Services.AddSingleton<ReviewFollowUp>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
-builder.Services.AddSingleton<IVisits>(_ => new IonVisits(new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
-{
-    BaseAddress = new(settings.Needed("Ion:Url")), Timeout = TimeSpan.FromSeconds(12),   // the office page waits 15
-    DefaultRequestHeaders = { Authorization = new("Bearer", settings.Needed("Ion:Key")) },
-}));
+builder.Services.AddSingleton<IVisits>(_ => new IonVisits(Ionservice()));
+builder.Services.AddSingleton<IPartsAndServices>(services => new IonItems(Ionservice(), services.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<FindPartsAndServices>();
 builder.Services.AddSingleton<FindVisits>();
 builder.Services.AddSingleton<LinkVisit>();
 builder.Services.AddSingleton<ViewVisitLog>();
@@ -59,6 +57,12 @@ if (settings.GetValue("Migrate", true))
 }
 
 app.Run();
+
+HttpClient Ionservice() => new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+{
+    BaseAddress = new(settings.Needed("Ion:Url")), Timeout = TimeSpan.FromSeconds(12),   // the office page waits 15
+    DefaultRequestHeaders = { Authorization = new("Bearer", settings.Needed("Ion:Key")) },
+};
 
 /// <summary>Public so the tests can start the app.</summary>
 public partial class Program;

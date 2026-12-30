@@ -6,7 +6,7 @@ export type Issue = Named & {
   catalogIssueId: string; subtype: string; note: string; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
   needsMatch: boolean; canReopen: boolean;
 };
-export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean };
+export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
   issues: Issue[]; actions: Action[]; notes: { id: string; at: string; by: string; text: string }[];

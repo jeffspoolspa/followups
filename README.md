@@ -5,7 +5,7 @@ Follow-ups from a pool visit, from the issues a technician finds to how each one
 ## The new app
 
 Online for the office, beside the live approval page until the switch. So far the office edits the catalogs, adds follow-ups and
-reviews them, and looks visits up in ION. Nothing is sent to a customer or changed in ION yet.
+reviews them, and looks up visits, parts and services in ION. Nothing is sent to a customer or changed in ION yet.
 
 A workflow ends by saving its events. `src/Application/StartsOn.cs` says which workflow each one starts: it runs right after a
 save, and `EventWorker` tries again every half minute for any that failed.
@@ -31,7 +31,7 @@ It needs these, and makes its tables in the `followups` schema when it starts:
 | `Supabase__Url` | The project that has the staff accounts, `https://….supabase.co` |
 | `Supabase__PublishableKey` | Its publishable key |
 | `Ion__Url` | ionservice's address, `https://….up.railway.app/` |
-| `Ion__Key` | A key for ionservice (secret). Without these two only the visit lookups fail |
+| `Ion__Key` | A key for ionservice (secret). Without these two only the lookups fail |
 | `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
 
 On Railway it is built from `src/Presentation/Dockerfile` (`RAILWAY_DOCKERFILE_PATH`), listens on 8080 and answers `/health`.

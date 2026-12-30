@@ -17,6 +17,8 @@ internal static class CatalogApi
     {
         app.MapGet("/api/catalog", async (ICatalogs catalogs, CancellationToken cancel) => Shown.From(await catalogs.Get(cancel)));
 
+        app.MapGet("/api/parts-and-services", (string words, FindPartsAndServices find, CancellationToken cancel) => find.Run(words, cancel)).AddEndpointFilter(Refusals.Say);
+
         app.MapPost("/api/catalog", async (Saved saved, ICatalogs catalogs, EditCatalog edit, EventWorker worker, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
         {
             var book = await catalogs.Get(cancel);
