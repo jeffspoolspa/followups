@@ -188,7 +188,7 @@ public class CatalogApiTests : IAsyncDisposable
         var preview = await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/preview");
         var item = preview.GetProperty("page").GetProperty("groups")[0].GetProperty("items")[0];
         Assert.Equal(("Salt cell", "Calcium", 50), (item.GetProperty("name").GetString(), item.GetProperty("reported").GetString(), item.GetProperty("price").GetDecimal()));
-        Assert.Contains("$50.00<", preview.GetProperty("email").GetProperty("html").GetString());
+        Assert.DoesNotContain("$", preview.GetProperty("email").GetProperty("html").GetString());
         Assert.DoesNotContain("White flakes", preview.ToString());
         await Change(web, shown, HttpStatusCode.Conflict, new { kind = "dismiss", issueId = shown.GetProperty("issues")[1].GetProperty("id").GetGuid() });
         shown = await Only(web);

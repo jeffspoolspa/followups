@@ -22,7 +22,7 @@ public sealed class PreviewFollowUp(IFollowUps followUps, ICatalogs catalogs, IC
     }
 }
 
-/// <summary>What the customer reads, in the email and on the page its link opens. Both are made from this, so they always agree.
+/// <summary>What the customer reads, in the email and on the page its link opens. Both are made from this, so they always agree. Only the page shows the prices.
 /// It never holds the technician's or the office's notes.</summary>
 /// <param name="FirstName">Empty for a business, or any name not written as LAST, FIRST.</param>
 public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitDate, string? Technician, IReadOnlyList<Notice.Group> Groups)

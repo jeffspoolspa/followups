@@ -22,7 +22,7 @@ public class CommsMessagesTests
         Assert.Equal(("pat@example.com", "transactional", "Items reported during your pool service on December 22"),
             (sent.GetProperty("to").GetString(), sent.GetProperty("purpose").GetString(), sent.GetProperty("subject").GetString()));
         Assert.Contains("href=\"https://pages.test/r/abc_-1\"", sent.GetProperty("html").GetString());
-        Assert.Contains("$50.00 plus tax", sent.GetProperty("html").GetString());
+        Assert.DoesNotContain("$", sent.GetProperty("html").GetString());   // prices are only on the page
     }
 
     [Theory]
