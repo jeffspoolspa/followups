@@ -18,7 +18,7 @@ public class CatalogStoreTests : IAsyncLifetime
     private static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
-    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false), new("Acid", 2, 4.25m, true, new("ION", "item", "7"))]);
+    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false, new("ION", "item", "5")), new("Acid", 2, 4.25m, true, new("ION", "item", "7"))]);
     private static readonly CatalogAction
         Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines),
         Return = new(Guid.NewGuid(), "Return visit", NeedsEstimate: false);
@@ -66,9 +66,9 @@ public class CatalogStoreTests : IAsyncLifetime
     public async Task Lines_and_matches_can_change_shrink_and_swap_places()
     {
         await Fill();
-        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false)] }), new SetMatches(Calcium.Id, [Return.Id, Clean.Id]));
+        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false, new("ION", "item", "5"))] }), new SetMatches(Calcium.Id, [Return.Id, Clean.Id]));
         var book = await _store.Get(default);
-        Assert.Equal([new("Clean", 1, 60, false)], book.Actions.Actions[0].Template!.Lines);
+        Assert.Equal([new("Clean", 1, 60, false, new("ION", "item", "5"))], book.Actions.Actions[0].Template!.Lines);
         Assert.Equal([Return.Id, Clean.Id], book.Actions.Matches.Select(m => m.ActionId));
         await Edit(new SetMatches(Calcium.Id, []));
         Assert.Empty((await _store.Get(default)).Actions.Matches);

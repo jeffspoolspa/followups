@@ -76,7 +76,7 @@ public class CatalogApiTests : IAsyncDisposable
     {
         var web = As(Office);
         var (type, subtype, issue, action, template) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = " Clean ", quantity = 1, price = 50.25, taxed = true } } });
+        await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = " Clean ", quantity = 1, price = 50.25, taxed = true, listed = new { system = "ION", kind = "item", id = "7" } } } });
         var book = await Save(web, 1,
             new { kind = "type", id = type, name = "Equipment" },
             new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
@@ -87,7 +87,7 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal(2, book.GetProperty("version").GetInt32());
         Assert.Equal(action, book.GetProperty("issues")[0].GetProperty("actionIds")[0].GetGuid());
         Assert.Equal(template, book.GetProperty("actions")[0].GetProperty("templateId").GetGuid());
-        Assert.Equal(new Line("Clean", 1, 50.25m, true), Assert.Single(_catalogs.Book.Templates[0].Lines));
+        Assert.Equal(new Line("Clean", 1, 50.25m, true, new("ION", "item", "7")), Assert.Single(_catalogs.Book.Templates[0].Lines));
         Assert.All(_catalogs.Happened, e => Assert.Equal(Office, e.Stamp.By));
         Assert.Equal(6, _catalogs.Happened.Count);
     }
@@ -367,12 +367,13 @@ public class CatalogApiTests : IAsyncDisposable
         var web = As(Office);
         Assert.Equal(0, (await web.GetFromJsonAsync<JsonElement>("/api/parts-and-services?words=p")).GetArrayLength());
         var found = (await web.GetFromJsonAsync<JsonElement>("/api/parts-and-services?words=pump%20basket"))[0];
-        await Save(web, 0, new { kind = "template", id = Guid.NewGuid(), name = "Basket", lines = new object[] {
-            new { item = found.GetProperty("name"), quantity = 1, price = found.GetProperty("price"), taxed = true, listed = found.GetProperty("link") },
-            new { item = "Labor", quantity = 1, price = 50, taxed = false, listed = (object?)null } } });
+        object Basket(object? listed) => new { kind = "template", id = Guid.NewGuid(), name = "Basket", lines = new[] {
+            new { item = found.GetProperty("name"), quantity = 1, price = found.GetProperty("price"), taxed = true, listed } } };
+        var typed = await web.PostAsJsonAsync("/api/catalog", new { version = 0, edits = new[] { Basket(null) } });
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "Pick every line of Basket from the parts and services list first."), (typed.StatusCode, await Problem(typed)));
+        await Save(web, 0, Basket(found.GetProperty("link")));
         var lines = (await web.GetFromJsonAsync<JsonElement>("/api/catalog")).GetProperty("templates")[0].GetProperty("lines");
         Assert.Equal("7", lines[0].GetProperty("listed").GetProperty("id").GetString());
-        Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("listed").ValueKind);
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/parts-and-services?words=pump")).StatusCode);
     }
 
@@ -480,7 +481,7 @@ public class CatalogApiTests : IAsyncDisposable
         {
             catalog = new
             {
-                templates = new[] { new { name = "Clean", lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false } } } },
+                templates = new[] { new { name = "Clean", lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false, listed = new { system = "ION", kind = "item", id = "7" } } } } },
                 actions = new[] { new { name = "Cell clean", needsEstimate = true, template = "Clean" } },
                 issues = new[] { new { type = "Equipment", subtype = "Salt cell", name = "Calcium", actions = new[] { "Cell clean" } },
                     new { type = "Equipment", subtype = "Salt cell", name = "Old", actions = Array.Empty<string>() } },

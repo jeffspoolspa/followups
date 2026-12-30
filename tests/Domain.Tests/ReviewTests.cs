@@ -99,7 +99,7 @@ public class ReviewTests
     public void A_catalog_change_flows_down_and_only_real_changes_are_kept_in_history()
     {
         var followUp = _make.FollowUp(Calcium, Dead);
-        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false)] }), Office);
+        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false, Listed)] }), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
 
         Assert.Equal(60, followUp.Issues[0].Action!.Estimate!.Total);
@@ -132,7 +132,7 @@ public class ReviewTests
         var followUp = _make.FollowUp(Calcium, Light);
         followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 45, false)], Office);
         followUp.TakeRaised();
-        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false)] }), Office);
+        _make.Book.Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 60, false, Listed)] }), Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
         Assert.Equal(45, Assert.Single(followUp.Actions).Estimate!.Total);
         Assert.Empty(Raised(followUp));
