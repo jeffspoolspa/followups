@@ -23,6 +23,8 @@ builder.Services.AddSingleton<RefreshProposedActions>();
 builder.Services.AddSingleton<ReviewFollowUp>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
+builder.Services.AddSingleton<AddNote>();
+builder.Services.AddSingleton<PreviewFollowUp>();
 builder.Services.AddSingleton<ImportCatalog>();
 builder.Services.AddSingleton<ImportFollowUps>();
 builder.Services.AddSingleton<StartsOn>();

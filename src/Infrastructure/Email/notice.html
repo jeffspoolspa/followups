@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<meta name="format-detection" content="telephone=no, date=no, address=no">
+<title>Items reported during your pool service on {{visit_date}}</title>
+<style>
+:root { color-scheme: light; }
+@media (max-width: 480px) {
+  .outer { padding: 8px !important; }
+  .card { padding: 24px 20px !important; }
+  .panel { padding: 16px !important; }
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#f2f2f2;">
+<div lang="en" dir="ltr">
+<div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:#f2f2f2;">{{#technician}}{{technician}}{{/technician}}{{^technician}}Our technician{{/technician}} reported items that need your attention.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f2f2f2" style="background-color:#f2f2f2;">
+<tr><td class="outer" align="center" style="padding:16px;">
+<!--[if mso]><table role="presentation" width="568" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:568px;">
+<tr><td class="card" align="left" bgcolor="#ffffff" style="padding:28px;background-color:#ffffff;border-radius:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:23px;color:#0a0a0a;">
+
+<p style="margin:0 0 12px;">Hi {{first_name}},</p>
+<p style="margin:0 0 24px;">During your pool service on {{visit_date}}, our technician{{#technician}}, {{technician}},{{/technician}} reported the following items that need your attention.</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="panel" bgcolor="#f5f5f5" style="padding:20px;background-color:#f5f5f5;border-radius:16px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:23px;color:#0a0a0a;">
+{{#groups}}
+<h2 style="margin:0;padding:{{^first}}28px{{/first}}{{#first}}0{{/first}} 0 4px;font-size:15px;line-height:21px;font-weight:400;color:#6b6b6b;">{{type}}</h2>
+{{#items}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td align="left" valign="top" style="padding:{{^first}}20px{{/first}}{{#first}}0{{/first}} 16px 0 0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:23px;font-weight:700;color:#0a0a0a;">{{name}}</td>
+{{#price}}<td align="right" valign="top" style="padding:{{^first}}20px{{/first}}{{#first}}0{{/first}} 0 0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:23px;font-weight:700;color:#0a0a0a;white-space:nowrap;">{{price}}</td>{{/price}}
+</tr>
+</table>
+<p style="margin:4px 0 0;"><span style="color:#6b6b6b;">Reported:</span> {{reported}}</p>
+<p style="margin:4px 0 0;"><span style="color:#6b6b6b;">Next step:</span> {{next_step}}</p>
+{{#details}}<p style="margin:4px 0 0;"><span style="color:#6b6b6b;">Details:</span> {{details}}</p>{{/details}}
+{{/items}}
+{{/groups}}
+</td></tr>
+</table>
+
+<p style="margin:24px 0 16px;">Follow the link below to see more details and approve any recommended parts and services above.</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td align="center" bgcolor="#0a0a0a" style="background-color:#0a0a0a;border-radius:28px;">
+<a href="{{review_url}}" style="display:block;padding:16px 24px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:24px;font-weight:700;color:#ffffff;text-decoration:none;">Review items</a>
+</td></tr>
+</table>
+
+<p style="margin:24px 0 12px;">Questions? Reply to this email, or call or text <a href="tel:+19125540636" style="color:#0a0a0a;text-decoration:underline;white-space:nowrap;">(912) 554-0636</a>.</p>
+<p style="margin:0;font-weight:700;">Jeff's Pool &amp; Spa Service</p>
+
+</td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</div>
+</body>
+</html>

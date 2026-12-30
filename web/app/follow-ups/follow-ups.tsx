@@ -11,21 +11,25 @@ import { NewFollowUp } from './new-follow-up';
 
 const line = (f: FollowUp) => f.issues.map(i => `${i.subtype}: ${i.name}`).join(', ');
 
-export function FollowUps({ start, startResolved, startBoard, book }: { start: FollowUp[]; startResolved: boolean; startBoard: boolean; book: Book }) {
+export function FollowUps({ start, startResolved, startBoard, startStage, book }: { start: FollowUp[]; startResolved: boolean; startBoard: boolean; startStage: Status; book: Book }) {
   const [list, setList] = useState(start);
   const [resolved, setResolved] = useState(startResolved);
   const [board, setBoard] = useState(startBoard);
+  const [stage, setStage] = useState(startStage);   // the list shows one stage at a time
   const [chosen, setChosen] = useState<string | 'new'>();
   const [search, setSearch] = useState('');
   const [said, setSaid] = useState<string>();
   const [typing, setTyping] = useState(false);
+  const [notes, setNotes] = useState<Record<string, string>>({});   // being written, by follow-up
   const [busy, startBusy] = useTransition();
   const over = useRef<HTMLDialogElement>(null);
 
   const onBoard = board && !resolved;   // what is resolved is always a list
-  const shown = list.filter(f => f.customer.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const matching = list.filter(f => f.customer.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const shown = onBoard || resolved ? matching : matching.filter(f => f.status === stage);
   // The list always has one open beside it. The board opens one over itself.
   const at = chosen === 'new' ? undefined : shown.find(f => f.id === chosen) ?? (onBoard ? undefined : shown[0]);
+  const unsaved = typing || Object.values(notes).some(n => n.trim());
   const opened = chosen !== undefined, overBoard = onBoard && (chosen === 'new' || !!at);
 
   useEffect(() => {
@@ -33,13 +37,14 @@ export function FollowUps({ start, startResolved, startBoard, book }: { start: F
     if (!overBoard) over.current?.close();
   }, [overBoard]);
   useEffect(() => {
-    if (!typing) return;
+    if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
-  }, [typing]);
+  }, [unsaved]);
 
   const mayLeave = () => !busy && (!typing || confirm('Leave without saving your changes?'));
+  const mayGo = () => !busy && (!unsaved || confirm('Leave without saving your changes?'));
   function show(id?: string) {
     if (!mayLeave()) return;
     setChosen(id);
@@ -56,38 +61,52 @@ export function FollowUps({ start, startResolved, startBoard, book }: { start: F
       then(answer.got);
     });
   }
-  const next = ({ id, list }: { id: string; list: FollowUp[] }) => { setList(list); setChosen(id); };
+  const next = ({ id, list }: { id: string; list: FollowUp[] }) => {
+    setList(list);
+    setChosen(id);
+    const now = list.find(f => f.id === id)?.status;
+    if (now && now !== 'Resolved') goTo(now);
+  };
+
+  function address(now: { resolved: boolean; board: boolean; stage: Status }) {
+    const query = [now.resolved && 'show=resolved', now.board && 'view=board', now.stage !== 'ToReview' && `stage=${now.stage}`].filter(Boolean).join('&');
+    history.replaceState(null, '', `/follow-ups${query && `?${query}`}`);
+  }
+  function goTo(to: Status) {
+    setStage(to);
+    address({ resolved: false, board, stage: to });
+  }
 
   function look(to: { resolved?: boolean; board?: boolean }) {
     if (!mayLeave()) return;
-    const now = { resolved, board, ...to };
+    const now = { resolved, board, stage, ...to };
     const put = () => {
       setResolved(now.resolved);
       setBoard(now.board);
       setChosen(undefined);
       setTyping(false);
-      const query = [now.resolved && 'show=resolved', now.board && 'view=board'].filter(Boolean).join('&');
-      history.replaceState(null, '', `/follow-ups${query && `?${query}`}`);
+      address(now);
     };
     if (now.resolved === resolved) return put();
     run(() => reload(now.resolved), got => { setList(got); put(); });
   }
 
   const flags = (f: FollowUp) => [f.equipmentOff && 'Equipment off', missing(f)].filter(Boolean).map(flag => <span key={String(flag)} className="bad">{flag}</span>);
-  const groups = (Object.keys(stages) as Status[]).filter(s => (s === 'Resolved') === resolved).map(s => ({ stage: s, rows: shown.filter(f => f.status === s) }));
-  const none = <p className="none">{search ? 'No customer matches.' : resolved ? 'Nothing resolved yet.' : 'No open follow-ups.'}</p>;
+  const groups = (Object.keys(stages) as Status[]).filter(s => (s === 'Resolved') === resolved).map(s => ({ stage: s, rows: matching.filter(f => f.status === s) }));
+  const none = <p className="none">{search ? 'No customer matches.' : resolved ? 'Nothing resolved yet.' : 'Nothing here.'}</p>;
 
   const panel = chosen === 'new'
     ? <NewFollowUp book={book} busy={busy} said={said} typed={() => setTyping(true)} back={() => show()}
         send={added => run(() => add(added), got => { setResolved(false); next(got); })} />
     : at && <section className="panel" id="edit" aria-label="Follow-up">
         <Detail key={`${at.id} ${at.version}`} followUp={at} book={book} busy={busy} said={said} typing={setTyping} close={() => show()} closeName={onBoard ? 'Close' : 'Back'}
-          send={what => run(() => change(at.id, at.version, what, resolved), next)} />
+          note={notes[at.id] ?? ''} write={text => setNotes(were => ({ ...were, [at.id]: text }))}
+          send={what => run(() => change(at.id, at.version, what, resolved), got => { if (what.kind === 'note') setNotes(were => ({ ...were, [at.id]: '' })); next(got); })} />
       </section>;
 
   return <>
     <header>
-      <Pages on="follow-ups" mayLeave={mayLeave} />
+      <Pages on="follow-ups" mayLeave={mayGo} />
       <nav aria-label="Follow-ups">
         <button aria-current={resolved ? undefined : 'page'} onClick={() => look({ resolved: false })}>Open</button>
         <button aria-current={resolved ? 'page' : undefined} onClick={() => look({ resolved: true })}>Resolved</button>
@@ -99,7 +118,7 @@ export function FollowUps({ start, startResolved, startBoard, book }: { start: F
           <button aria-pressed={board} onClick={() => look({ board: true })}>Board</button>
         </div>}
         <button className="pill white" onClick={() => show('new')}>New follow-up</button>
-        <form action={signOut} onSubmit={e => { if (!mayLeave()) e.preventDefault(); }}><button className="pill">Sign out</button></form>
+        <form action={signOut} onSubmit={e => { if (!mayGo()) e.preventDefault(); }}><button className="pill">Sign out</button></form>
       </div>
     </header>
     {onBoard ? <>
@@ -107,11 +126,11 @@ export function FollowUps({ start, startResolved, startBoard, book }: { start: F
         <button key={f.id} className="tile" onClick={() => show(f.id)}><span className="top"><b>{f.customer.name}</b><span className="when">{day(f.submittedAt)}</span></span><span>{line(f)}</span>{flags(f)}</button>))}</section>)}</div>
       <dialog ref={over} aria-label="Follow-up" onCancel={e => { e.preventDefault(); show(); }} onClick={e => { if (e.target === over.current) show(); }}>{panel}</dialog>
     </> : <main className={opened ? 'open' : ''}>
-      <section className="panel" id="list">{shown.length ? groups.filter(g => g.rows.length).map(g => <div key={g.stage}>
-        {resolved ? <div className="gap" /> : <h2>{stages[g.stage]}</h2>}
-        {g.rows.map(f => <button key={f.id} className="row tall" aria-pressed={f === at} onClick={() => show(f.id)}>
-          <span className="top"><b>{f.customer.name}</b><span className="when">{day(f.submittedAt)}</span></span><span className="line">{line(f)}</span>{flags(f)}</button>)}
-      </div>) : <><div className="gap" />{none}</>}</section>
+      <section className="panel" id="list">
+        {resolved ? <div className="gap" /> : <div className="stages" role="group" aria-label="Stage">{groups.map(g =>
+          <button key={g.stage} aria-pressed={g.stage === stage} onClick={() => { if (!mayLeave()) return; setChosen(undefined); setSaid(undefined); setTyping(false); goTo(g.stage); }}>{stages[g.stage]}<span className="count">{g.rows.length}</span></button>)}</div>}
+        {shown.length ? shown.map(f => <button key={f.id} className="row tall" aria-pressed={f === at} onClick={() => show(f.id)}>
+          <span className="top"><b>{f.customer.name}</b><span className="when">{day(f.submittedAt)}</span></span><span className="line">{line(f)}</span>{flags(f)}</button>) : none}</section>
       {panel}
     </main>}
   </>;
