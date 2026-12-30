@@ -32,12 +32,14 @@ public class FollowUpStoreTests : IAsyncLifetime
     private readonly EventStore _events = new(FollowUpsDb.Options(Connection));
     private readonly MessagesInMemory _messages = new();
     private readonly VisitsInMemory _visits = new();
+    private readonly OrdersInMemory _orders = new();
     private readonly StartsOn _starts;
     private readonly ReviewFollowUp _review;
 
     public FollowUpStoreTests()
     {
-        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System), new(_followUps, _visits, TimeProvider.System));
+        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System), new(_followUps, _visits, TimeProvider.System),
+            new(_followUps, _orders, TimeProvider.System), new(_followUps, _orders, TimeProvider.System));
         _review = new(_followUps, _catalogs);
     }
 
@@ -277,6 +279,107 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Equal([visit.Id], _visits.Asked);
         Assert.Equal((new DateOnly(2026, 12, 30), VisitsInMemory.Alex, "Look at the cell", new LinkedRecord("ION", "task", "77"), null), (visit.Date, visit.Technician, visit.Check, visit.Task, visit.Refused));
         Assert.Equal(IssueStatus.ToReview, followUp.Status);
+    }
+
+    [Fact]
+    public async Task What_the_check_finds_waits_for_the_office_and_every_answer_is_kept()
+    {
+        var followUp = await Submit(Calcium);
+        _orders.Down = true;
+        await Assert.ThrowsAsync<AggregateException>(() => _starts.Check(null));
+        (_orders.Down, _orders.Has) = (false, [Order("5", WorkStage.Estimate), Order("6", WorkStage.Scheduled)]);
+        await _starts.Check(Guid.NewGuid());   // someone else's page
+        Assert.Empty(followUp.PossibleMatches(followUp.Actions[0]));
+        await _starts.Check(followUp.Id);
+
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(["5", "6"], followUp.PossibleMatches(followUp.Actions[0]).Select(l => l.Id));
+        var link = new LinkWorkOrder(_followUps, _orders);
+        await link.NoneMatch(Now(followUp), followUp.Actions[0].Id, Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        await link.Run(Now(followUp), followUp.Actions[0].Id, "5", Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(("5", IssueStatus.ToReview), (followUp.Actions[0].Link!.Id, followUp.Status));
+        await link.Unlink(Now(followUp), followUp.Actions[0].Id, Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Empty(followUp.PossibleMatches(followUp.Actions[0]));
+        Assert.Equal(["FollowUpSubmitted", "ActionProposed", "WorkOrdersFound", "MatchesDismissed", "RecordLinked", "RecordUnlinked"],
+            followUp.Timeline.OrderBy(e => e.Id).Select(e => e.GetType().Name));
+        await Assert.ThrowsAsync<RuleBroken>(() => link.Run(Now(followUp), followUp.Actions[0].Id, "404", Office));
+        Assert.Empty(_orders.Made);
+    }
+
+    [Fact]
+    public async Task An_approved_estimate_nobody_linked_becomes_one_new_work_order()
+    {
+        var followUp = await Submit(Calcium);
+        followUp.RecordOutcome(followUp.Actions[0], Yes);
+        await _followUps.Save([followUp], default);
+        _orders.Down = true;
+        await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.True(followUp.BeingMade(followUp.Actions[0]));
+        _orders.Down = false;
+        await _starts.Run();
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(("100", IssueStatus.InProgress, false), (followUp.Actions[0].Link!.Id, followUp.Status, followUp.BeingMade(followUp.Actions[0])));
+        var (key, order) = Assert.Single(_orders.Made);
+        Assert.Equal((followUp.Timeline.OfType<EstimateApproved>().Single().Id, WorkStage.Scheduled, "Clean: Calcium build-up", 50m), (key, order.Stage, order.About, order.Estimate.Total));
+    }
+
+    [Fact]
+    public async Task An_estimate_the_office_added_is_the_one_approved_and_no_second_one_is_made()
+    {
+        var followUp = await Submit(Calcium);
+        await new LinkWorkOrder(_followUps, _orders).AskToAdd(Now(followUp), followUp.Actions[0].Id, Office);
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(("100", IssueStatus.ToReview), (followUp.Actions[0].Link!.Id, followUp.Status));
+        followUp.RecordOutcome(followUp.Actions[0], Yes);
+        await _followUps.Save([followUp], default);
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(WorkStage.Estimate, Assert.Single(_orders.Made).Order.Stage);
+        Assert.Contains("change estimate 100 to a general work order", Assert.Single(followUp.Timeline.OfType<NoteAdded>()).Text);
+    }
+
+    [Fact]
+    public async Task A_refused_work_order_says_why_and_can_be_linked_by_hand()
+    {
+        var followUp = await Submit(Calcium);
+        followUp.RecordOutcome(followUp.Actions[0], Yes);
+        await _followUps.Save([followUp], default);
+        _orders.Refuse = "No such item";
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(("No such item", null), (followUp.WhyNotMade(followUp.Actions[0]), followUp.Actions[0].Link));
+        _orders.Has = [Order("6", WorkStage.Scheduled)];
+        await new LinkWorkOrder(_followUps, _orders).Run(Now(followUp), followUp.Actions[0].Id, "6", Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(("6", null, IssueStatus.InProgress), (followUp.Actions[0].Link!.Id, followUp.WhyNotMade(followUp.Actions[0]), followUp.Status));
+    }
+
+    private static readonly Outcome Yes = new(Answer.Approved, "office", Office.At, Channel.Phone, "Clean, $50");
+    private static ListedWorkOrder Order(string id, WorkStage stage) => new(new("ION", "work order", id), new(2026, 12, 20), stage, "Estimate", "Cell", [], 50);
+
+    private sealed class OrdersInMemory : IWorkOrders
+    {
+        public IReadOnlyList<ListedWorkOrder> Has { get; set; } = [];
+        public List<(Guid Key, NewWorkOrder Order)> Made { get; } = [];
+        public bool Down { get; set; }
+        public string? Refuse { get; set; }
+
+        public Task<IReadOnlyList<ListedWorkOrder>> Find(Customer customer, DateOnly since, CancellationToken cancel) =>
+            Down ? throw new CantLookUp("Work orders") : Task.FromResult(Has);
+
+        public Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel)
+        {
+            if (Down) throw new HttpRequestException();
+            if (Refuse is not null) return Task.FromResult(new Made(null, Refuse));
+            Made.Add((key, order));
+            return Task.FromResult(new Made(new("ION", "work order", "100"), null));
+        }
     }
 
     private sealed class VisitsInMemory : IVisits

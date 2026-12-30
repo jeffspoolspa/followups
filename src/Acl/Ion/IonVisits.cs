@@ -52,28 +52,14 @@ public sealed class IonVisits(HttpClient ionservice) : IVisits
     /// <summary>A task that starts and ends on its one day, as the office makes them by hand. Nothing about it is sent to the customer.</summary>
     public async Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel)
     {
-        using var ask = new HttpRequestMessage(HttpMethod.Post, "v2/tasks")
+        var (id, refused) = await IonWrite.Post(ionservice, "v2/tasks", key, "The quality control visit", new
         {
-            Content = JsonContent.Create(new
-            {
-                CustomerId = customer.Id, Cadence = "Weekly", Days = new[] { new { Day = visit.Date.DayOfWeek.ToString(), TechId = visit.Technician.Link.Id } },
-                StartsOn = visit.Date, EndsOn = visit.Date, ServiceTypeId = QualityControl, ProfileId = QualityControlLog,
-                InvoiceTypeId = "PerVisitItemizedListConsumables", InvoiceDateId = "LastDayOfMonth", Note = $"Quality Control Visit Due To: {visit.Check}",
-                SendLog = false, SendConsumables = false, SendTechNote = false, SendFiles = false, ImageRequired = true,
-            }),
-            Headers = { { "Idempotency-Key", key.ToString() } },
-        };
-        using var answer = await ionservice.SendAsync(ask, cancel);
-        if ((int)answer.StatusCode is 400 or 403 or 409 or 422) return new(null, "ION couldn't take it. Add it in ION.");
-        answer.EnsureSuccessStatusCode();
-        var write = await answer.Content.ReadFromJsonAsync<Write>(cancel);
-        return write switch
-        {
-            { State: "Done", IonId: { Length: > 0 } id } => new(new(Ion, Task, id), null),
-            { State: "Failed" } => new(null, Text(write.Error) ?? "ION refused it."),
-            { State: "Unknown" } => new(null, "ION may have added it without answering. Look in ION before asking again."),
-            _ => throw new HttpRequestException($"The quality control visit isn't in ION yet: {write?.Error ?? write?.State}"),   // asked again with the same key
-        };
+            CustomerId = customer.Id, Cadence = "Weekly", Days = new[] { new { Day = visit.Date.DayOfWeek.ToString(), TechId = visit.Technician.Link.Id } },
+            StartsOn = visit.Date, EndsOn = visit.Date, ServiceTypeId = QualityControl, ProfileId = QualityControlLog,
+            InvoiceTypeId = "PerVisitItemizedListConsumables", InvoiceDateId = "LastDayOfMonth", Note = $"Quality Control Visit Due To: {visit.Check}",
+            SendLog = false, SendConsumables = false, SendTechNote = false, SendFiles = false, ImageRequired = true,
+        }, cancel);
+        return new(id is null ? null : new(Ion, Task, id), refused);
     }
 
     private static VisitLog Shown(LogRow row) => new(
@@ -125,7 +111,6 @@ public sealed class IonVisits(HttpClient ionservice) : IVisits
     private sealed record VisitRow(CalendarVisit Visit, string? TaskId);
     private sealed record UserRow(StaffUser User);
     private sealed record StaffUser(string UserId, string? Name);
-    private sealed record Write(string State, string? IonId, string? Error);
     private sealed record CalendarVisit(string CalendarId, DateOnly? ScheduledDate, string? TechName, string? Service);
 
     private sealed record LogRow(ServiceLog Log, IReadOnlyList<Photo>? Photos);

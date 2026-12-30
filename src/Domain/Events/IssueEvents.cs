@@ -13,7 +13,7 @@ public sealed record EstimateEdited(IReadOnlyList<Issue> Issues, Action Action, 
 
 public sealed record IssueChanged(IReadOnlyList<Issue> Issues, CatalogIssue Was, CatalogIssue Now, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
-/// <summary>The customer said yes, so the action goes ahead. Starts CarryOutActions, which turns the estimate into a work order.</summary>
+/// <summary>The customer said yes, so the action goes ahead. Starts CarryOutActions, which makes its work order.</summary>
 /// <param name="Outcome">Kept here too, with what they were shown, because a declined one can be reopened and answered again.</param>
 public sealed record EstimateApproved(IReadOnlyList<Issue> Issues, Action Action, Outcome Outcome, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
@@ -26,7 +26,22 @@ public sealed record ActionStarted(IReadOnlyList<Issue> Issues, Action Action, S
 /// <summary>The office takes care of it without asking the customer, so it is left out of what they are sent.</summary>
 public sealed record IssueHandledInternally(IReadOnlyList<Issue> Issues, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
+/// <summary>Estimates or work orders in the other system that may already cover this estimate. Replaces what was found before, and is empty when that is gone.</summary>
+public sealed record WorkOrdersFound(IReadOnlyList<Issue> Issues, Action Action, IReadOnlyList<LinkedRecord> Records, Stamp Stamp) : IssueEvent(Issues, Stamp);
+
+/// <summary>The office looked, and none of these is for this estimate. They aren't brought up again.</summary>
+public sealed record MatchesDismissed(IReadOnlyList<Issue> Issues, Action Action, IReadOnlyList<LinkedRecord> Records, Stamp Stamp) : IssueEvent(Issues, Stamp);
+
+/// <summary>The office wants our estimate in the other system before the customer answers. Starts CarryOutActions.</summary>
+public sealed record WorkOrderAsked(IReadOnlyList<Issue> Issues, Action Action, Stamp Stamp) : IssueEvent(Issues, Stamp);
+
+/// <summary>The other system refused it, so the office makes it there and links it, or asks again.</summary>
+public sealed record WorkOrderRefused(IReadOnlyList<Issue> Issues, Action Action, string Why, Stamp Stamp) : IssueEvent(Issues, Stamp);
+
 public sealed record RecordLinked(IReadOnlyList<Issue> Issues, Action Action, LinkedRecord Link, Stamp Stamp) : IssueEvent(Issues, Stamp);
+
+/// <summary>It was the wrong one.</summary>
+public sealed record RecordUnlinked(IReadOnlyList<Issue> Issues, Action Action, LinkedRecord Link, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
 public sealed record ActionFinished(IReadOnlyList<Issue> Issues, Action Action, bool Cancelled, Stamp Stamp) : IssueEvent(Issues, Stamp);
 

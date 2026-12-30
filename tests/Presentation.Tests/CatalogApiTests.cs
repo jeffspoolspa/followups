@@ -21,6 +21,7 @@ public class CatalogApiTests : IAsyncDisposable
     private readonly Memory _catalogs = new();
     private readonly FollowUpsInMemory _followUps = new();
     private readonly VisitsInMemory _visits = new();
+    private readonly WorkOrdersInMemory _orders = new();
     private MessagesInMemory? _messages;
     private readonly Supabase _supabase = new();
     private readonly WebApplicationFactory<Program> _app;
@@ -39,6 +40,7 @@ public class CatalogApiTests : IAsyncDisposable
             services.AddSingleton<IFollowUps>(_followUps);
             services.AddSingleton<IEvents>(_followUps);
             services.AddSingleton<IVisits>(_visits);
+            services.AddSingleton<IWorkOrders>(_orders);
             services.AddSingleton<IPartsAndServices>(new ItemsInMemory());
             services.AddSingleton<ICustomers>(new CustomersInMemory());
             if (_messages is not null) services.AddSingleton<IMessages>(_messages);
@@ -239,6 +241,38 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "Visits can't be looked up right now. Try again in a minute."), (down.StatusCode, await Problem(down)));
         Assert.Equal(HttpStatusCode.OK, (await web.GetAsync("/api/follow-ups")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync($"{at}/visits")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Saving_an_estimate_brings_up_what_ION_has_and_the_office_links_it_or_adds_ours()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium, action) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "action", id = action, name = "Clean", needsEstimate = true, templateId = (Guid?)null },
+            new { kind = "matches", issueId = calcium, actionIds = new[] { action } });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
+        _orders.Has.Add(new(new("ION", "work order", "5"), DateOnly.FromDateTime(DateTime.UtcNow), WorkStage.Estimate, "Estimate", "Clean the cell", [], 50));
+
+        var shown = await Only(web);
+        var actionId = shown.GetProperty("actions")[0].GetProperty("id").GetGuid();
+        JsonElement Its(string what) => shown.GetProperty("actions")[0].GetProperty(what);
+        Assert.Equal(0, Its("possible").GetInt32());
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "estimate", actionId, lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false, listed = new { system = "ION", kind = "item", id = "7" } } } });
+        shown = await Only(web);
+        Assert.Equal(1, Its("possible").GetInt32());
+        var found = Assert.Single((await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/actions/{actionId}/work-orders")).EnumerateArray());
+        Assert.Equal(("5", "Estimate", true), (found.GetProperty("id").GetString(), found.GetProperty("stage").GetString(), found.GetProperty("possible").GetBoolean()));
+
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "order", actionId, orderId = "5" });
+        shown = await Only(web);
+        Assert.Equal(("5", true, 0), (Its("order").GetString(), Its("canUnlink").GetBoolean(), Its("possible").GetInt32()));
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "unlink", actionId });
+        await Change(web, await Only(web), HttpStatusCode.UnprocessableEntity, new { kind = "addorder", actionId });
+        await Change(web, await Only(web), HttpStatusCode.OK, new { kind = "nomatch", actionId });
+        await Change(web, await Only(web), HttpStatusCode.OK, new { kind = "addorder", actionId });
+        shown = await Only(web);
+        Assert.Equal(("100", 1), (Its("order").GetString(), _orders.Made));
     }
 
     [Fact]

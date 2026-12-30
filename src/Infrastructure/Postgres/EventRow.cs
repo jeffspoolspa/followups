@@ -34,6 +34,10 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             EstimateApproved e => Of(e) with { Outcome = e.Outcome },
             EstimateDenied e => Of(e) with { Outcome = e.Outcome },
             RecordLinked e => Of(e) with { Link = e.Link },
+            RecordUnlinked e => Of(e) with { Link = e.Link },
+            WorkOrdersFound e => Of(e) with { Records = e.Records },
+            MatchesDismissed e => Of(e) with { Records = e.Records },
+            WorkOrderRefused e => Of(e) with { Text = e.Why },
             ActionFinished e => Of(e) with { Cancelled = e.Cancelled },
             IssueEvent e => Of(e),
             _ => throw new ArgumentOutOfRangeException(nameof(happened), $"{happened.GetType().Name} can't be saved."),
@@ -51,6 +55,11 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         EstimateDenied e => e.Action,
         ActionStarted e => e.Action,
         RecordLinked e => e.Action,
+        RecordUnlinked e => e.Action,
+        WorkOrdersFound e => e.Action,
+        MatchesDismissed e => e.Action,
+        WorkOrderAsked e => e.Action,
+        WorkOrderRefused e => e.Action,
         ActionFinished e => e.Action,
         _ => null,
     };
@@ -89,6 +98,11 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             nameof(EstimateDenied) => new EstimateDenied(on, Action(), facts.Outcome!, stamp),
             nameof(ActionStarted) => new ActionStarted(on, Action(), stamp),
             nameof(RecordLinked) => new RecordLinked(on, Action(), facts.Link!, stamp),
+            nameof(RecordUnlinked) => new RecordUnlinked(on, Action(), facts.Link!, stamp),
+            nameof(WorkOrdersFound) => new WorkOrdersFound(on, Action(), facts.Records!, stamp),
+            nameof(MatchesDismissed) => new MatchesDismissed(on, Action(), facts.Records!, stamp),
+            nameof(WorkOrderAsked) => new WorkOrderAsked(on, Action(), stamp),
+            nameof(WorkOrderRefused) => new WorkOrderRefused(on, Action(), facts.Text!, stamp),
             nameof(ActionFinished) => new ActionFinished(on, Action(), facts.Cancelled!.Value, stamp),
             nameof(IssueResolved) => new IssueResolved(on, facts.Resolution!.Value, stamp),
             nameof(IssueHandledInternally) => new IssueHandledInternally(on, stamp),
@@ -114,6 +128,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         public Guid? Was { get; init; }
         public Guid? Now { get; init; }
         public LinkedRecord? Link { get; init; }
+        public IReadOnlyList<LinkedRecord>? Records { get; init; }
         public Outcome? Outcome { get; init; }
         public bool? Cancelled { get; init; }
         public Resolution? Resolution { get; init; }

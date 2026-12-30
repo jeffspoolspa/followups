@@ -38,6 +38,9 @@ internal static class FollowUpApi
 
         app.MapGet("/api/follow-ups/{id:guid}/visit-log", (Guid id, Guid? qualityVisit, ViewVisitLog view, CancellationToken cancel) => view.Run(id, qualityVisit, cancel)).AddEndpointFilter(Refusals.Say);
 
+        app.MapGet("/api/follow-ups/{id:guid}/actions/{actionId:guid}/work-orders", async (Guid id, Guid actionId, FindWorkOrders find, CancellationToken cancel) =>
+            (await find.Run(id, actionId, cancel)).Select(c => new { c.Order.Link.Id, c.Order.Date, Stage = c.Order.Stage.ToString(), c.Order.Work, c.Order.About, c.Order.Total, Lines = c.Order.Lines.Select(l => l.Item), c.Possible })).AddEndpointFilter(Refusals.Say);
+
         app.MapGet("/api/technicians", async (AskQualityVisit ask, CancellationToken cancel) =>
             (await ask.Technicians(cancel)).Select(t => new { t.Link.Id, t.Name })).AddEndpointFilter(Refusals.Say);
 
@@ -46,14 +49,14 @@ internal static class FollowUpApi
             var submission = new Submission(new Customer(added.CustomerId.Trim(), added.CustomerName.Trim()), null, null, added.EquipmentOff,
                 [.. added.Issues.Select(i => new Found(i.CatalogIssueId, i.Note.Trim(), []))]);
             var id = await submit.Run(submission, new Stamp(person.Email(), clock.GetUtcNow()), cancel);
-            await worker.RunNow(cancel);
+            await worker.RunNow(cancel, id);
             return new { id };
         }).AddEndpointFilter(Refusals.Say);
 
         app.MapPost("/api/follow-ups/{id:guid}", async (Guid id, Changed changed, IServiceProvider services, EventWorker worker, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
         {
             var shown = await changed.Change.Run(services, new Opened(id, changed.Version), new Stamp(person.Email(), clock.GetUtcNow()), cancel);
-            await worker.RunNow(cancel);
+            await worker.RunNow(cancel, shown);
             return new { id = shown };
         }).AddEndpointFilter(Refusals.Say);
     }
@@ -78,6 +81,10 @@ internal static class FollowUpApi
     [JsonDerivedType(typeof(Link), "visit")]
     [JsonDerivedType(typeof(Send), "send")]
     [JsonDerivedType(typeof(Phoned), "phoned")]
+    [JsonDerivedType(typeof(Order), "order")]
+    [JsonDerivedType(typeof(NoMatch), "nomatch")]
+    [JsonDerivedType(typeof(Unlink), "unlink")]
+    [JsonDerivedType(typeof(AddOrder), "addorder")]
     public abstract record Change
     {
         public abstract Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel);
@@ -198,6 +205,43 @@ internal static class FollowUpApi
         }
     }
 
+    /// <summary>The estimate or work order the office picked.</summary>
+    public sealed record Order(Guid ActionId, string OrderId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<LinkWorkOrder>().Run(opened, ActionId, OrderId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record NoMatch(Guid ActionId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<LinkWorkOrder>().NoneMatch(opened, ActionId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record Unlink(Guid ActionId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<LinkWorkOrder>().Unlink(opened, ActionId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record AddOrder(Guid ActionId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<LinkWorkOrder>().AskToAdd(opened, ActionId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
     private static object Shown(FollowUp f, IssueCatalog catalog) => new
     {
         f.Id, f.Version, f.Customer, Visit = f.Visit is { } v ? new { v.Link.Id, v.Date, v.Technician } : null, f.Technician, f.EquipmentOff, Status = f.Status.ToString(),
@@ -208,7 +252,8 @@ internal static class FollowUpApi
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen, i.Internal,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true,
-            Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null }),
+            Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null,
+            Order = a.Link?.Id, Possible = f.PossibleMatches(a).Count, CanUnlink = f.CanUnlink(a), BeingMade = f.BeingMade(a), NotMade = f.WhyNotMade(a) }),
         QualityVisits = f.QualityVisits.Select(v => new { v.Id, v.Date, Technician = v.Technician.Name, v.Check, Scheduled = v.Task is not null, v.Refused }),
         ReadOut = Notice.Handling(1),   // the office reads this to a customer who declines by phone
         Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
@@ -236,7 +281,13 @@ internal static class FollowUpApi
             EstimateApproved e => $"Approved {e.Action.Chosen.Name}",
             EstimateDenied e => $"Declined {e.Action.Chosen.Name}",
             ActionStarted e => $"Started {e.Action.Chosen.Name}",
-            RecordLinked e => $"Linked {e.Link.Kind} {e.Link.Id}",
+            WorkOrdersFound { Records: [] } => "What may have matched is no longer in ION",
+            WorkOrdersFound e => $"Found {e.Records.Count} possible {(e.Records.Count == 1 ? "match" : "matches")} in ION for {e.Action.Chosen.Name}",
+            MatchesDismissed e => $"None of those found in ION is for {e.Action.Chosen.Name}",
+            WorkOrderAsked e => $"Asked to add the estimate for {e.Action.Chosen.Name} to ION",
+            WorkOrderRefused e => $"{e.Action.Chosen.Name} wasn't added to ION: {e.Why}",
+            RecordLinked e => $"Linked ION {e.Link.Kind} {e.Link.Id} to {e.Action.Chosen.Name}",
+            RecordUnlinked e => $"Unlinked ION {e.Link.Kind} {e.Link.Id} from {e.Action.Chosen.Name}",
             ActionFinished e => e.Cancelled ? $"{e.Action.Chosen.Name} was cancelled" : $"Finished {e.Action.Chosen.Name}",
             IssueResolved { Resolution: Resolution.NotAnIssue } e => $"Marked {Names(e)} as not an issue",
             IssueResolved { Resolution: Resolution.NoActionNeeded } e => $"{Names(e)} needs no action",

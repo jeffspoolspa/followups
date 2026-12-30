@@ -6,7 +6,10 @@ export type Issue = Named & {
   catalogIssueId: string; subtype: string; note: string; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
   needsMatch: boolean; canReopen: boolean; internal: boolean;
 };
-export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null };
+export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null;
+  order: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null };
+/** An estimate or work order in ION, read live. `possible` ones were found by the check and wait for an answer. */
+export type WorkOrder = { id: string; date: string; stage: 'Estimate' | 'Scheduled' | 'Done'; work: string; about: string; total: number; lines: string[]; possible: boolean };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
   issues: Issue[]; actions: Action[]; readOut: string; qualityVisits: QualityVisit[]; notes: { id: string; at: string; by: string; text: string }[];
@@ -26,6 +29,8 @@ export type Change =
   | { kind: 'note'; text: string }
   | { kind: 'visit'; visitId: string }
   | { kind: 'send'; to: string }
+  | { kind: 'order'; actionId: string; orderId: string }
+  | { kind: 'nomatch' | 'unlink' | 'addorder'; actionId: string }
   | { kind: 'phoned'; actionId: string; approved: boolean };
 
 export type Visit = { id: string; date: string; technician: string };
@@ -54,10 +59,12 @@ export const resolutions = {
 const toSend = (f: FollowUp) => f.actions.filter(a => f.issues.some(i => i.actionId === a.id && i.status === 'ToReview'));
 
 /** What the list says the office still has to do. */
-export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : toSend(f).some(a => a.needsPrice) ? 'Needs a price' : null;
+export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : toSend(f).some(a => a.needsPrice) ? 'Needs a price'
+  : toSend(f).some(a => a.possible > 0) ? 'Possible match in ION' : null;
 
 /** Why it can’t go to the customer yet. */
-export const unsendable = (f: FollowUp) => missing(f) ?? (toSend(f).some(a => a.needsPicking) ? 'Every estimate line needs picking from the list' : null);
+export const unsendable = (f: FollowUp) => missing(f) ?? (toSend(f).some(a => a.needsPicking) ? 'Every estimate line needs picking from the list'
+  : toSend(f).some(a => a.beingMade) ? 'An estimate is being added to ION' : null);
 
 /** An office account's email reads as a name, as the notes from Airtable do. */
 export const who = (by: string) => by.includes('@') ? by[0]!.toUpperCase() + by.slice(1, by.indexOf('@')) : by;
