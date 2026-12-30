@@ -1,3 +1,4 @@
+using Domain;
 using Domain.FollowUps;
 
 namespace Application.Ports;
@@ -10,7 +11,20 @@ public interface IVisits
 
     /// <summary>One for each pool or spa logged at the visit. Empty until the technician logs it. Throws <see cref="CantLookUp"/> too.</summary>
     Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, Visit visit, CancellationToken cancel);
+
+    /// <summary>The same, for a visit made from a task on about this day.</summary>
+    Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, LinkedRecord task, DateOnly day, CancellationToken cancel);
+
+    /// <summary>Who can be sent on one. Throws <see cref="CantLookUp"/> too.</summary>
+    Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel);
+
+    /// <summary>Puts a quality control visit on the technician's day, at no charge. Throws if it isn't known to be there yet, and repeating it is then safe.</summary>
+    /// <param name="key">The same for every try, so it is never added twice.</param>
+    Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel);
 }
+
+/// <summary>Its task, or why the other system refused it.</summary>
+public sealed record Scheduled(LinkedRecord? Task, string? Refused);
 
 /// <param name="Work">What it was for, such as pool maintenance or an estimate.</param>
 public sealed record FoundVisit(Visit Visit, string Work);

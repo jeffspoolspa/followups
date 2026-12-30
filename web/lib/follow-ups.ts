@@ -4,12 +4,12 @@ import type { Line, Named } from './catalog';
 export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
 export type Issue = Named & {
   catalogIssueId: string; subtype: string; note: string; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
-  needsMatch: boolean; canReopen: boolean;
+  needsMatch: boolean; canReopen: boolean; internal: boolean;
 };
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
-  issues: Issue[]; actions: Action[]; readOut: string; notes: { id: string; at: string; by: string; text: string }[];
+  issues: Issue[]; actions: Action[]; readOut: string; qualityVisits: QualityVisit[]; notes: { id: string; at: string; by: string; text: string }[];
   timeline: { id: string; at: string; by: string; said: string }[];
 };
 
@@ -18,7 +18,9 @@ export type New = { customerId: string; customerName: string; equipmentOff: bool
 /** One thing the office does to a follow-up. */
 export type Change =
   | { kind: 'correct'; issueId: string; catalogIssueId: string }
-  | { kind: 'dismiss' | 'reopen'; issueId: string }
+  | { kind: 'dismiss' | 'reopen' | 'done'; issueId: string }
+  | { kind: 'skip' | 'internal'; issueIds: string[] }
+  | { kind: 'quality'; date: string; technicianId: string; check: string }
   | { kind: 'estimate'; actionId: string; lines: Line[] }
   | { kind: 'split'; issueIds: string[] }
   | { kind: 'note'; text: string }
@@ -27,6 +29,8 @@ export type Change =
   | { kind: 'phoned'; actionId: string; approved: boolean };
 
 export type Visit = { id: string; date: string; technician: string };
+/** Someone sent to look before the office decides. It is `scheduled` once its task is in ION, unless ION `refused` it. */
+export type QualityVisit = Visit & { check: string; scheduled: boolean; refused: string | null };
 export type FoundVisit = Visit & { work: string };
 
 /** What the technician recorded on one pool or spa, read live from ION (src/Application/Ports/IVisits.cs). */
@@ -43,14 +47,17 @@ export type Preview = { email: { subject: string; html: string }; page: Notice; 
 
 export const stages: Record<Status, string> = { ToReview: 'To review', WaitingOnCustomer: 'Waiting on customer', InProgress: 'In progress', Resolved: 'Resolved' };
 export const resolutions = {
-  Fixed: 'Fixed', CustomerHandling: 'Customer is handling it', NoActionNeeded: 'No action needed', NotAnIssue: 'Not an issue', ClosedByOffice: 'Closed by the office',
+  Fixed: 'Fixed', CustomerHandling: 'Customer is handling it', NoActionNeeded: 'No action needed', NotAnIssue: 'Not an issue', Skipped: 'Skipped',
 };
 
+/** What would go to the customer: not what the office skipped or handles itself. */
+const toSend = (f: FollowUp) => f.actions.filter(a => f.issues.some(i => i.actionId === a.id && i.status === 'ToReview'));
+
 /** What the list says the office still has to do. */
-export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : f.status === 'ToReview' && f.actions.some(a => a.needsPrice) ? 'Needs a price' : null;
+export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : toSend(f).some(a => a.needsPrice) ? 'Needs a price' : null;
 
 /** Why it can’t go to the customer yet. */
-export const unsendable = (f: FollowUp) => missing(f) ?? (f.actions.some(a => a.needsPicking) ? 'Every estimate line needs picking from the list' : null);
+export const unsendable = (f: FollowUp) => missing(f) ?? (toSend(f).some(a => a.needsPicking) ? 'Every estimate line needs picking from the list' : null);
 
 /** An office account's email reads as a name, as the notes from Airtable do. */
 export const who = (by: string) => by.includes('@') ? by[0]!.toUpperCase() + by.slice(1, by.indexOf('@')) : by;
@@ -62,4 +69,6 @@ export const day = (at: string) => new Date(at).toLocaleDateString('en-US', { ..
 export const date = (on: string) => day(`${on}T12:00:00Z`);
 /** 14:06:00 as 2:06 PM. */
 export const clock = (at: string) => new Date(`2000-01-01T${at}Z`).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
+/** Today where the office is, or some days after, as 2026-12-30. */
+export const officeDay = (after = 0) => new Date(Date.now() + after * 86_400_000).toLocaleDateString('en-CA', zone);
 export const moment = (at: string) => new Date(at).toLocaleString('en-US', { ...zone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

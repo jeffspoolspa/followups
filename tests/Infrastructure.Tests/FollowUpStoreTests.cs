@@ -31,12 +31,13 @@ public class FollowUpStoreTests : IAsyncLifetime
     private readonly FollowUpStore _followUps = new(FollowUpsDb.Options(Connection));
     private readonly EventStore _events = new(FollowUpsDb.Options(Connection));
     private readonly MessagesInMemory _messages = new();
+    private readonly VisitsInMemory _visits = new();
     private readonly StartsOn _starts;
     private readonly ReviewFollowUp _review;
 
     public FollowUpStoreTests()
     {
-        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System));
+        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System), new(_followUps, _visits, TimeProvider.System));
         _review = new(_followUps, _catalogs);
     }
 
@@ -225,6 +226,10 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Equal($"Salt cell. Reported: Calcium build-up, check cell light on. Recommended: Clean, $50.00.\n{Notice.Handling(1)}", outcome.Shown);
         await Assert.ThrowsAsync<RuleBroken>(() => record.ByLink(link, [action], [], Office.At));   // the link has nothing left to answer
 
+        await _review.Reopen(new(id, answered.Version), answered.Issues[0].Id, Office);
+        answered = await _followUps.Get(id, default);
+        Assert.Equal((IssueStatus.WaitingOnCustomer, null), (answered.Status, answered.Actions[0].Estimate!.Outcome));
+        Assert.Equal(outcome, answered.Issues[0].History.OfType<EstimateDenied>().Single().Outcome);   // still there to cite
         await record.ByPhone(new(id, answered.Version), action, Answer.Approved, Office);
         Assert.Equal((IssueStatus.InProgress, Answer.Approved), ((await _followUps.Get(id, default)).Status, Assert.Single((await new OpenLink(_followUps, _catalogs).Run(link)).Items).Answer));
     }
@@ -240,6 +245,57 @@ public class FollowUpStoreTests : IAsyncLifetime
         await _starts.Run();
         Assert.Equal(1, _messages.Told);
         Assert.Contains("didn't go", Assert.Single((await _followUps.Get(id, default)).History.OfType<NoteAdded>()).Text);
+    }
+
+    [Fact]
+    public async Task What_the_office_handles_is_read_back_and_can_be_finished()
+    {
+        var followUp = await Submit(Calcium, Light);
+        await _review.HandleInternally(Now(followUp), [followUp.Issues[0].Id], Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((IssueStatus.InProgress, true, ActionStatus.InProgress), (followUp.Issues[0].Status, followUp.Issues[0].Internal, followUp.Issues[0].Action!.Status));
+        await _review.Skip(Now(followUp), [followUp.Issues[1].Id], Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        await _review.FinishInternally(Now(followUp), followUp.Issues[0].Id, Office);
+        Assert.Equal([Resolution.Fixed, Resolution.Skipped], (await _followUps.Get(followUp.Id, default)).Issues.Select(i => i.Resolution));
+    }
+
+    [Fact]
+    public async Task A_quality_control_visit_is_scheduled_once_and_its_task_kept()
+    {
+        var followUp = await Submit(Calcium);
+        var ask = new AskQualityVisit(_followUps, _visits);
+        await Assert.ThrowsAsync<RuleBroken>(() => ask.Run(Now(followUp), new(2026, 12, 30), "nobody", "Look at the cell", Office));
+        await ask.Run(Now(followUp), new(2026, 12, 30), "9", "Look at the cell", Office);
+        _visits.Down = true;
+        await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
+        _visits.Down = false;
+        await _starts.Run();
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        var visit = Assert.Single(followUp.QualityVisits);
+        Assert.Equal([visit.Id], _visits.Asked);
+        Assert.Equal((new DateOnly(2026, 12, 30), VisitsInMemory.Alex, "Look at the cell", new LinkedRecord("ION", "task", "77"), null), (visit.Date, visit.Technician, visit.Check, visit.Task, visit.Refused));
+        Assert.Equal(IssueStatus.ToReview, followUp.Status);
+    }
+
+    private sealed class VisitsInMemory : IVisits
+    {
+        public static readonly Person Alex = new(new("ION", "user", "9"), "Alex");
+        public List<Guid> Asked { get; } = [];
+        public bool Down { get; set; }
+
+        public Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Person>>([Alex]);
+        public Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel)
+        {
+            if (Down) throw new HttpRequestException();
+            Asked.Add(key);
+            return Task.FromResult(new Scheduled(new("ION", "task", "77"), null));
+        }
+
+        public Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel) => throw new NotSupportedException();
+        public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, Visit visit, CancellationToken cancel) => throw new NotSupportedException();
+        public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, LinkedRecord task, DateOnly day, CancellationToken cancel) => throw new NotSupportedException();
     }
 
     private sealed class MessagesInMemory : IMessages

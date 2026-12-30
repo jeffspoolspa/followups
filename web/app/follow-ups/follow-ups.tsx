@@ -65,7 +65,9 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
     setList(list);
     setChosen(id);
     const now = list.find(f => f.id === id)?.status;
-    if (now && now !== 'Resolved') goTo(now);
+    if (!now || now === 'Resolved') return;
+    setResolved(false);   // reopened, it is back with the open ones
+    goTo(now);
   };
 
   function address(now: { resolved: boolean; board: boolean; stage: Status }) {
@@ -101,7 +103,7 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
     : at && <section className="panel" id="edit" aria-label="Follow-up">
         <Detail key={`${at.id} ${at.version}`} followUp={at} book={book} busy={busy} said={said} typing={setTyping} close={() => show()} closeName={onBoard ? 'Close' : 'Back'}
           note={notes[at.id] ?? ''} write={text => setNotes(were => ({ ...were, [at.id]: text }))}
-          send={what => run(() => change(at.id, at.version, what, resolved), got => { if (what.kind === 'note') setNotes(were => ({ ...were, [at.id]: '' })); next(got); })} />
+          send={what => run(() => change(at.id, at.version, what, resolved && what.kind !== 'reopen'), got => { if (what.kind === 'note') setNotes(were => ({ ...were, [at.id]: '' })); next(got); })} />
       </section>;
 
   return <>
