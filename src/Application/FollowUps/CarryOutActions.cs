@@ -4,26 +4,27 @@ using Domain.FollowUps;
 
 namespace Application.FollowUps;
 
-/// <summary>Starts on EstimateApproved, and on WorkOrderAsked when the office adds our estimate before the customer answers. Every try
+/// <summary>Starts on ActionStarted, on EstimateApproved, and on WorkOrderAsked when the office adds our estimate before the customer answers. Every try
 /// carries the event's id, so trying again never makes a second one.</summary>
-public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, TimeProvider clock)
+public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IVisits visits, TimeProvider clock)
 {
     public async Task Run(Guid followUpId, Guid asked, CancellationToken cancel = default)
     {
         var followUp = await followUps.Get(followUpId, cancel);
-        if (followUp.WaitsFor(asked) is not { Estimate: { } estimate } action)
+        if (followUp.WaitsFor(asked) is not { } action)
         {
             await Convert(followUp, asked, cancel);
             return;
         }
         var happened = followUp.Timeline.Single(e => e.Id == asked);
         var issues = string.Join(", ", followUp.Issues.Where(i => i.Action == action).Select(i => i.Name));
-        var made = await orders.Make(asked, new(followUp.Customer, happened is EstimateApproved ? WorkStage.Scheduled : WorkStage.Estimate,
-            FollowUp.OfficeDay(happened.Stamp.At), $"{action.Chosen.Name}: {issues}", estimate), cancel);
+        var made = happened is ActionStarted started ? await visits.Schedule(asked, followUp.Customer, started.Visit, cancel)
+            : await orders.Make(asked, new(followUp.Customer, happened is EstimateApproved ? WorkStage.Scheduled : WorkStage.Estimate,
+                FollowUp.OfficeDay(happened.Stamp.At), $"{action.Chosen.Name}: {issues}", action.Estimate!), cancel);
 
         followUp = await followUps.Get(followUpId, cancel);   // it can take a while, and the office may have saved since
-        if (made.Order is { } order) followUp.WorkOrderIs(asked, order, Now);
-        else followUp.WorkOrderIsRefused(asked, made.Refused ?? "It was refused.", Now);
+        if (made.Record is { } record) followUp.RecordIs(asked, record, Now);
+        else followUp.RecordIsRefused(asked, made.Refused ?? "It was refused.", Now);
         await followUps.Save([followUp], cancel);
     }
 

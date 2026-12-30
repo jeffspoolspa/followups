@@ -17,8 +17,8 @@ export const changeFollowUp = (id: string, version: number, change: Change) => c
 export const previewFollowUp = (id: string) => call<Preview>(`/api/follow-ups/${encodeURIComponent(id)}/preview`);
 export const findWorkOrders = (id: string, actionId: string) => call<WorkOrder[]>(`/api/follow-ups/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/work-orders`);
 export const findVisits = (id: string) => call<FoundVisit[]>(`/api/follow-ups/${encodeURIComponent(id)}/visits`);
-/** The linked visit's, or a quality control visit's. */
-export const visitLog = (id: string, qualityVisit?: string) => call<VisitLog[]>(`/api/follow-ups/${encodeURIComponent(id)}/visit-log${qualityVisit ? `?qualityVisit=${encodeURIComponent(qualityVisit)}` : ''}`);
+/** The linked visit's, or that of the visit an action was started with. */
+export const visitLog = (id: string, actionId?: string) => call<VisitLog[]>(`/api/follow-ups/${encodeURIComponent(id)}/visit-log${actionId ? `?actionId=${encodeURIComponent(actionId)}` : ''}`);
 export const technicians = () => call<Named[]>('/api/technicians');
 export const findItems = (words: string) => call<ListedItem[]>(`/api/parts-and-services?words=${encodeURIComponent(words)}`);
 export const importFile = (file: object) => call<{ added: number; already: number }>('/api/import', file);

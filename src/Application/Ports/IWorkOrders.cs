@@ -19,4 +19,4 @@ public interface IWorkOrders
 public sealed record NewWorkOrder(Customer Customer, WorkStage Stage, DateOnly Date, string About, Estimate Estimate);
 
 /// <summary>The one it made, or why the other system refused it.</summary>
-public sealed record Made(LinkedRecord? Order, string? Refused);
+public sealed record Made(LinkedRecord? Record, string? Refused);

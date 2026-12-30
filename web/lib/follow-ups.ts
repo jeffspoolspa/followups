@@ -4,16 +4,17 @@ import type { Line, Named } from './catalog';
 export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
 export type Issue = Named & {
   catalogIssueId: string | null; within: string | null; typeId: string | null; subtypeId: string | null; note: string; photos: string[]; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
-  needsLink: boolean; needsMatch: boolean; canReopen: boolean; internal: boolean;
+  needsLink: boolean; needsMatch: boolean; canReopen: boolean; internal: boolean; visited: boolean;
 };
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null;
-  order: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null };
+  order: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null;
+  visit: { date: string; technician: string; check: string } | null };
 /** An estimate or work order in ION, read live. `possible` ones were found by the check and wait for an answer. */
 export type WorkOrder = { id: string; date: string; stage: 'Estimate' | 'Scheduled' | 'Done'; work: string; about: string; total: number; lines: string[]; possible: boolean };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
-  issues: Issue[]; actions: Action[]; readOut: string; qualityVisits: QualityVisit[]; notes: { id: string; at: string; by: string; text: string }[];
-  timeline: { id: string; at: string; by: string; said: string }[];
+  issues: Issue[]; actions: Action[]; readOut: string; notes: { id: string; at: string; by: string; text: string }[];
+  timeline: { id: string; at: string; by: string; said: string; logOf: string | null }[];
 };
 
 export type New = { customerId: string; customerName: string; equipmentOff: boolean; issues: { catalogIssueId: string; note: string }[] };
@@ -27,7 +28,7 @@ export type Change =
   | { kind: 'add'; issueId: string; made: NewIssue }
   | { kind: 'dismiss' | 'reopen' | 'done'; issueId: string }
   | { kind: 'skip' | 'internal'; issueIds: string[] }
-  | { kind: 'quality'; date: string; technicianId: string; check: string }
+  | { kind: 'start'; actionId: string; date: string; technicianId: string; check: string }
   | { kind: 'estimate'; actionId: string; lines: Line[] }
   | { kind: 'split'; issueIds: string[] }
   | { kind: 'note'; text: string }
@@ -38,8 +39,6 @@ export type Change =
   | { kind: 'phoned'; actionId: string; approved: boolean };
 
 export type Visit = { id: string; date: string; technician: string };
-/** Someone sent to look before the office decides. It is `scheduled` once its task is in ION, unless ION `refused` it. */
-export type QualityVisit = Visit & { check: string; scheduled: boolean; refused: string | null };
 export type FoundVisit = Visit & { work: string };
 
 /** What the technician recorded on one pool or spa, read live from ION (src/Application/Ports/IVisits.cs). */
@@ -67,7 +66,7 @@ const toSend = (f: FollowUp) => f.actions.filter(a => f.issues.some(i => i.actio
 
 /** What the list says the office still has to do. */
 export const missing = (f: FollowUp) => f.issues.some(i => i.needsLink) ? 'Not in the catalog' : f.issues.some(i => i.needsMatch) ? 'Needs an action' : toSend(f).some(a => a.needsPrice) ? 'Needs a price'
-  : toSend(f).some(a => a.possible > 0) ? 'Possible match in ION' : null;
+  : toSend(f).some(a => !a.lines) ? 'Needs starting' : toSend(f).some(a => a.possible > 0) ? 'Possible match in ION' : null;
 
 /** Why it can’t go to the customer yet. */
 export const unsendable = (f: FollowUp) => missing(f) ?? (toSend(f).some(a => a.needsPicking) ? 'Every estimate line needs picking from the list'

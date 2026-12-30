@@ -31,8 +31,8 @@ export async function workOrders(id: string, actionId: string): Promise<Answer<W
   return findWorkOrders(id, actionId);
 }
 
-export async function log(id: string, qualityVisit?: string): Promise<Answer<VisitLog[]>> {
-  return visitLog(id, qualityVisit);
+export async function log(id: string, actionId?: string): Promise<Answer<VisitLog[]>> {
+  return visitLog(id, actionId);
 }
 
 export async function people(): Promise<Answer<Named[]>> {

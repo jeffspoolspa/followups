@@ -108,13 +108,13 @@ public class WorkOrderTests
         Assert.Throws<RuleBroken>(() => followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 60, false, Listed)], Office));
         Assert.Throws<RuleBroken>(() => followUp.SkipIssues([followUp.Issues[0]], Office));
 
-        followUp.WorkOrderIsRefused(asked, "No such item", Office);
+        followUp.RecordIsRefused(asked, "No such item", Office);
         Assert.Equal(("No such item", false), (followUp.WhyNotMade(followUp.Actions[0]), followUp.BeingMade(followUp.Actions[0])));
-        followUp.WorkOrderIs(asked, new("ION", "work order", "9"), Office);   // too late: it was refused
+        followUp.RecordIs(asked, new("ION", "work order", "9"), Office);   // too late: it was refused
         Assert.Null(followUp.Actions[0].Link);
 
         followUp.AskWorkOrder(followUp.Actions[0], Office);
-        followUp.WorkOrderIs(followUp.TakeRaised().OfType<WorkOrderAsked>().Single().Id, new("ION", "work order", "9"), Office);
+        followUp.RecordIs(followUp.TakeRaised().OfType<WorkOrderAsked>().Single().Id, new("ION", "work order", "9"), Office);
         Assert.Equal(("9", null), (followUp.Actions[0].Link!.Id, followUp.WhyNotMade(followUp.Actions[0])));
         followUp.Send("pat@example.com", "key", Office);
     }

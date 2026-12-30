@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { IconButton } from '@/app/icon-button';
 import { Lines } from '@/app/lines';
-import { money, type Book, type Named } from '@/lib/catalog';
+import { money, type Book } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
 import { called, date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type Visit, type VisitLog } from '@/lib/follow-ups';
@@ -13,7 +13,7 @@ import { LinkIssue } from './link-issue';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
 import { Photos } from './photos';
-import { QualityVisitForm } from './quality-visit';
+import { VisitPart } from './planned-visit';
 import { WorkOrderPart } from './work-order';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
@@ -26,13 +26,13 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   const [problem, setProblem] = useState<string | null>(null);
   const [seen, setSeen] = useState<Preview>();
   const [found, setFound] = useState<FoundVisit[]>();
-  const [logs, setLogs] = useState<{ title: string; visit: Visit; logs: VisitLog[] }>();
-  const [asking, setAsking] = useState<Named[]>();   // who can go on a quality control visit
+  const [logs, setLogs] = useState<{ title: string; visit?: Visit; logs: VisitLog[] }>();
   const [opening, startOpening] = useTransition();
   const waiting = busy || opening || doing?.kind === 'split' || doing?.kind === 'estimate';
   const start = (to?: Doing) => { setDoing(to); setProblem(null); typing(to?.kind === 'estimate'); };
   const splitting = doing?.kind === 'split' ? doing.issueIds : null;
 
+  const changeable = (i: Issue) => i.status === 'ToReview' || i.visited;   // once visited, the office can say what was found
   const issue = (i: Issue) => (
     <li key={i.id} className="issue">
       {splitting && i.status === 'ToReview' && <input type="checkbox" aria-label={`Split off ${i.name}`} checked={splitting.includes(i.id)}
@@ -47,14 +47,14 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
         </div>}
       </div>
       {!splitting && !i.actionId && i.canReopen && <button type="button" className="text" disabled={busy} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</button>}
-      {!splitting && i.status === 'ToReview' && <div className="menu" onKeyDown={e => { if (e.key === 'Escape' && doing?.kind === 'menu') { e.stopPropagation(); e.preventDefault(); start(); } }}
+      {!splitting && changeable(i) && <div className="menu" onKeyDown={e => { if (e.key === 'Escape' && doing?.kind === 'menu') { e.stopPropagation(); e.preventDefault(); start(); } }}
         onBlur={e => { if (doing?.kind === 'menu' && !e.currentTarget.contains(e.relatedTarget)) start(); }}>
         <IconButton icon="more" label={`Change ${i.name}`} open={doing?.kind === 'menu' && doing.issueId === i.id}
           onClick={() => start(doing?.kind === 'menu' && doing.issueId === i.id ? undefined : { kind: 'menu', issueId: i.id })} disabled={busy || doing?.kind === 'estimate'} />
         {doing?.kind === 'menu' && doing.issueId === i.id && <div className="items">
-          <button type="button" onClick={() => start({ kind: 'correct', issueId: i.id })} hidden={!i.catalogIssueId}>Change issue</button>
-          <button type="button" onClick={() => { start(); send({ kind: 'dismiss', issueId: i.id }); }}>Not an issue</button>
-          {f.issues.length > 1 && <button type="button" onClick={() => start({ kind: 'split', issueIds: [i.id] })}>Split into its own follow-up</button>}
+          {i.catalogIssueId && <button type="button" onClick={() => start({ kind: 'correct', issueId: i.id })}>Change issue</button>}
+          {!i.visited && <button type="button" onClick={() => { start(); send({ kind: 'dismiss', issueId: i.id }); }}>Not an issue</button>}
+          {!i.visited && f.issues.length > 1 && <button type="button" onClick={() => start({ kind: 'split', issueIds: [i.id] })}>Split into its own follow-up</button>}
         </div>}
       </div>}
     </li>);
@@ -96,7 +96,9 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           {editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
             onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines.length ? 'Edit estimate' : 'Add parts and services'}</button>}
         </>}</div></div>}
-        {!editing && !splitting && <WorkOrderPart action={a} status={stage.status} waiting={waiting} look={then => ask(id => workOrders(id, a.id), then)} send={send} />}
+        {!a.lines && !splitting && <VisitPart key={`${stage.status} ${a.visit?.date}`} action={a} issues={issues} waiting={waiting} technicians={then => ask(() => people(), then)} send={send}
+          openLog={() => openLog(a.id)} />}
+        {a.lines && !editing && !splitting && <WorkOrderPart action={a} status={stage.status} waiting={waiting} look={then => ask(id => workOrders(id, a.id), then)} send={send} />}
         {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
           {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {a.outcome.byPhone ? 'by phone' : 'online'} {day(a.outcome.at)}</b>}
           {a.outcome && stage.canReopen && !splitting && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: stage.id })}>Reopen</button>}
@@ -121,6 +123,8 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
     const answer = await what(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
     if ('problem' in answer) setProblem(answer.problem); else then(answer.got);
   });
+  /** The log of the visit an action was started with, also once the issue has moved on to another action. */
+  const openLog = (actionId: string) => ask(id => log(id, actionId), got => setLogs({ title: 'Visit log', logs: got }));
   const find = () => ask(visits, setFound);
   if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={to => send({ kind: 'send', to })} back={() => setSeen(undefined)} />;
   if (logs) return <LogView {...logs} back={() => setLogs(undefined)} />;
@@ -139,7 +143,6 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
     {!found && <div className="foot">
       {f.visit && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(log, got => setLogs({ title: 'Visit log', visit: f.visit!, logs: got }))}>Open visit log</button>}
       <button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={find}>{f.visit ? 'Change visit' : 'Find visit'}</button>
-      {f.status !== 'Resolved' && !asking && <button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={() => ask(() => people(), setAsking)}>Quality control visit</button>}
       {opening && <span role="status" className="hint-inline">Looking</span>}
     </div>}
     {found && <section className="card visits">
@@ -152,12 +155,6 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       </li>)}</ul>
       <button type="button" className="text" onClick={() => setFound(undefined)}>Cancel</button>
     </section>}
-    {asking && <QualityVisitForm followUp={f} people={asking} busy={busy} cancel={() => setAsking(undefined)} send={(on, technicianId, check) => send({ kind: 'quality', date: on, technicianId, check })} />}
-    {f.qualityVisits.length > 0 && <section className="card visits"><h3>Quality control</h3><ul>{f.qualityVisits.map(v => <li key={v.id}>
-      <div><b>{date(v.date)}, {v.technician}</b><p className="check">{v.check}</p>{v.refused && <p className="bad">Not added: {v.refused}</p>}</div>
-      {v.scheduled ? <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(id => log(id, v.id), got => setLogs({ title: 'Quality control log', visit: v, logs: got }))}>Open log</button>
-        : !v.refused && <span className="hint-inline">Being added to ION</span>}
-    </li>)}</ul></section>}
     {f.actions.map(card)}
     {unlinked.map(i => <section key={i.id} className="card">
       <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
@@ -188,6 +185,6 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
         <button className="pill gray" disabled={busy || !note.trim() || doing?.kind === 'estimate'}>Add note</button>
       </form>
       {f.notes.length > 0 && <ol className="history notes">{f.notes.map(n => <li key={n.id}><time dateTime={n.at}>{day(n.at)}</time><span>{n.text}</span><span className="by">{who(n.by)}</span></li>)}</ol>}</section>
-    <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}</span><span className="by">{who(e.by)}</span></li>)}</ol></details>
+    <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}{e.logOf && <> <button type="button" className="text" disabled={waiting} onClick={() => openLog(e.logOf!)}>Open log</button></>}</span><span className="by">{who(e.by)}</span></li>)}</ol></details>
   </>;
 }

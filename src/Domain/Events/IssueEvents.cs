@@ -21,8 +21,8 @@ public sealed record EstimateApproved(IReadOnlyList<Issue> Issues, Action Action
 /// <param name="Outcome">As above.</param>
 public sealed record EstimateDenied(IReadOnlyList<Issue> Issues, Action Action, Outcome Outcome, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
-/// <summary>The office started an action that needs no estimate. Starts CarryOutActions, which creates its task.</summary>
-public sealed record ActionStarted(IReadOnlyList<Issue> Issues, Action Action, Stamp Stamp) : IssueEvent(Issues, Stamp);
+/// <summary>The office started an action that needs no estimate. Starts CarryOutActions, which makes its task.</summary>
+public sealed record ActionStarted(IReadOnlyList<Issue> Issues, Action Action, PlannedVisit Visit, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
 /// <summary>The office takes care of it without asking the customer, so it is left out of what they are sent.</summary>
 public sealed record IssueHandledInternally(IReadOnlyList<Issue> Issues, Stamp Stamp) : IssueEvent(Issues, Stamp);

@@ -10,6 +10,8 @@ internal sealed class Make
     public static readonly LinkedRecord Listed = new("ION", "item", "7");
     public static readonly Stamp Office = new("office", new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero));
 
+    public static readonly PlannedVisit Tomorrow = new(new(2026, 12, 30), new(new("ION", "user", "9"), "Alex"), "Look");
+
     public static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     public static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell"), Pump = new(Guid.NewGuid(), Equipment.Id, "Pump");
     public static readonly CatalogIssue

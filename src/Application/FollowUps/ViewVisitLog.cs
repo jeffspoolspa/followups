@@ -3,16 +3,16 @@ using Domain;
 
 namespace Application.FollowUps;
 
-/// <summary>What the technician recorded at the linked visit, or at a quality control visit, read live each time.</summary>
+/// <summary>What the technician recorded at the linked visit, or at the visit an action was started with, read live each time.</summary>
 public sealed class ViewVisitLog(IFollowUps followUps, IVisits visits)
 {
-    public async Task<IReadOnlyList<VisitLog>> Run(Guid followUpId, Guid? qualityVisit = null, CancellationToken cancel = default)
+    public async Task<IReadOnlyList<VisitLog>> Run(Guid followUpId, Guid? actionId = null, CancellationToken cancel = default)
     {
         var followUp = await followUps.Get(followUpId, cancel);
-        if (qualityVisit is { } asked)
+        if (actionId is { } id)
         {
-            var visit = followUp.QualityVisits.FirstOrDefault(v => v.Id == asked) ?? throw new RuleBroken("That visit isn't on this follow-up.");
-            return visit.Task is { } task ? await visits.LogsOf(followUp.Customer, task, visit.Date, cancel) : [];
+            var (visit, task) = followUp.VisitFor(id) ?? throw new RuleBroken("That visit isn't on this follow-up.");
+            return task is not null ? await visits.LogsOf(followUp.Customer, task, visit.Date, cancel) : [];
         }
         return await visits.LogsOf(followUp.Customer, followUp.Visit ?? throw new RuleBroken("Link the visit first."), cancel);
     }
