@@ -5,7 +5,7 @@ using Stubble.Core.Builders;
 
 namespace Acl.Comms;
 
-/// <summary>The email a follow-up goes out as.</summary>
+/// <summary>The email a follow-up goes out as. It has no prices: those are only on the page its link opens.</summary>
 public sealed record NoticeEmail(string Subject, string Html)
 {
     // notice.html is Carter's wording and layout. Change them there.
@@ -37,7 +37,6 @@ public sealed record NoticeEmail(string Subject, string Html)
         ["name"] = item.Name,
         ["reported"] = item.Reported,
         ["next_step"] = item.NextStep,
-        ["price"] = item.PriceWords,
         ["details"] = null,
     };
 
