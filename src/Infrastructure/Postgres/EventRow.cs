@@ -31,7 +31,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             ActionStarted e => Of(e) with { Planned = e.Visit },
             EstimateApproved e => Of(e) with { Outcome = e.Outcome },
             EstimateDenied e => Of(e) with { Outcome = e.Outcome },
-            RecordLinked e => Of(e) with { Link = e.Link },
+            RecordLinked e => Of(e) with { Link = e.Link, Sent = e.Sent },
             RecordUnlinked e => Of(e) with { Link = e.Link },
             WorkOrdersFound e => Of(e) with { Records = e.Records },
             MatchesDismissed e => Of(e) with { Records = e.Records },
@@ -92,7 +92,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             nameof(EstimateApproved) => new EstimateApproved(on, Action(), facts.Outcome!, stamp),
             nameof(EstimateDenied) => new EstimateDenied(on, Action(), facts.Outcome!, stamp),
             nameof(ActionStarted) => new ActionStarted(on, Action(), facts.Planned!, stamp),
-            nameof(RecordLinked) => new RecordLinked(on, Action(), facts.Link!, stamp),
+            nameof(RecordLinked) => new RecordLinked(on, Action(), facts.Link!, stamp, facts.Sent),
             nameof(RecordUnlinked) => new RecordUnlinked(on, Action(), facts.Link!, stamp),
             nameof(WorkOrdersFound) => new WorkOrdersFound(on, Action(), facts.Records!, stamp),
             nameof(MatchesDismissed) => new MatchesDismissed(on, Action(), facts.Records!, stamp),
@@ -121,6 +121,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         public Guid? Was { get; init; }
         public Guid? Now { get; init; }
         public LinkedRecord? Link { get; init; }
+        public DateOnly? Sent { get; init; }
         public IReadOnlyList<LinkedRecord>? Records { get; init; }
         public Outcome? Outcome { get; init; }
         public bool? Cancelled { get; init; }

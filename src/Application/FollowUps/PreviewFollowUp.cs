@@ -50,11 +50,13 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     /// <summary>What would go out now.</summary>
     public static Notice ToSend(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status == IssueStatus.ToReview);
 
-    /// <summary>What was sent and has no answer yet.</summary>
-    public static Notice ToAnswer(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status == IssueStatus.WaitingOnCustomer);
+    /// <summary>What we sent and has no answer yet. An estimate sent from the other system isn't on our page.</summary>
+    public static Notice ToAnswer(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status == IssueStatus.WaitingOnCustomer && Ours(followUp, i));
 
-    /// <summary>All that was sent, answered or not. What the office handles itself was never theirs to answer.</summary>
-    public static Notice Sent(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status != IssueStatus.ToReview && !i.Internal);
+    /// <summary>All that we sent, answered or not. What the office handles itself was never theirs to answer.</summary>
+    public static Notice Sent(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status != IssueStatus.ToReview && !i.Internal && Ours(followUp, i));
+
+    private static bool Ours(FollowUp followUp, Issue issue) => followUp.SentThere(issue.Action!) is null;
 
     public static Notice Whole(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, _ => true);
 

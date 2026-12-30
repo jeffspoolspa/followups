@@ -77,6 +77,28 @@ public class WorkOrderTests
     }
 
     [Fact]
+    public void An_estimate_the_customer_was_already_sent_there_waits_for_their_answer_and_is_the_one_they_answer()
+    {
+        var followUp = _make.FollowUp(Calcium, Light, Basket);
+        var action = followUp.Actions[0];
+        var sent = Found("1", lines: new Line("Card fee", 1, 60, false)) with { Sent = new(2026, 12, 8) };
+        followUp.LinkWorkOrder(action, sent, Office);
+        Assert.Equal(["RecordLinked", "EstimateEdited"], Raised(followUp));
+        Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.WaitingOnCustomer, IssueStatus.ToReview], followUp.Issues.Select(i => i.Status));
+        Assert.Equal((60m, new DateOnly(2026, 12, 8), false, null), (action.Estimate!.Total, followUp.SentThere(action), followUp.Sent, followUp.LinkKey));
+
+        followUp.UnlinkRecord(action, Office);   // the wrong one
+        Assert.Equal((IssueStatus.ToReview, null), (followUp.Issues[0].Status, followUp.SentThere(action)));
+        followUp.LinkWorkOrder(action, sent, Office);
+        followUp.RecordOutcome(action, Says(Answer.Denied, Channel.Phone));   // its line isn't on the list, which only matters for a new work order
+        Assert.False(followUp.CanUnlink(action));
+        followUp.ReopenIssue(followUp.Issues[0], Office);
+        Assert.Equal(IssueStatus.WaitingOnCustomer, followUp.Issues[1].Status);
+        followUp.RecordOutcome(action, Says(Answer.Approved, Channel.Phone));
+        Assert.Equal((IssueStatus.InProgress, "1"), (followUp.Issues[0].Status, action.Link!.Id));
+    }
+
+    [Fact]
     public void One_linked_to_an_action_is_not_brought_up_for_another()
     {
         var followUp = _make.FollowUp(Calcium, Dead);

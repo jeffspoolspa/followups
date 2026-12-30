@@ -28,6 +28,14 @@ public class IonWorkOrdersTests
     }
 
     [Fact]
+    public async Task Only_an_estimate_says_when_it_was_sent_on_the_office_s_day()
+    {
+        static string Sent(string order) => order.Replace("\"totalCharges\"", "\"lastSent\":\"2026-12-09T03:29:00+00:00\",\"totalCharges\"");
+        using var ion = new Ionservice($$"""{"items":[{{string.Join(',', Sent(Order("1", "41172", "Scheduled")), Order("2", "41172", "Scheduled"), Sent(Order("3", "35197", "Scheduled")))}}],"next":null}""");
+        Assert.Equal([new DateOnly(2026, 12, 8), null, null], (await ion.Orders.Find(Pat, default, default)).Select(w => w.Sent));
+    }
+
+    [Fact]
     public async Task A_line_is_priced_each_and_tied_to_the_live_list_by_its_part_number()
     {
         using var ion = new Ionservice($$"""{"items":[{{Order("1", "41172", "Scheduled", """

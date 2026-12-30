@@ -340,6 +340,19 @@ public class FollowUpStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_estimate_ION_already_sent_is_kept_as_sent_and_stays_off_our_page()
+    {
+        var followUp = await Submit(Calcium);
+        _orders.Has = [Order("5", WorkStage.Estimate) with { Sent = new(2026, 12, 8) }];
+        await new LinkWorkOrder(_followUps, _orders).Run(Now(followUp), followUp.Actions[0].Id, "5", Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((IssueStatus.WaitingOnCustomer, new DateOnly(2026, 12, 8)), (followUp.Status, followUp.SentThere(followUp.Actions[0])));
+        var catalog = (await _catalogs.Get(default)).Issues;
+        Assert.Empty(Notice.ToAnswer(followUp, catalog).Items);
+        Assert.Empty(Notice.Sent(followUp, catalog).Items);
+    }
+
+    [Fact]
     public async Task An_approved_estimate_nobody_linked_becomes_one_new_work_order()
     {
         var followUp = await Submit(Calcium);

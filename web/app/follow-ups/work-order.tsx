@@ -15,6 +15,7 @@ export function WorkOrderPart({ action: a, status, waiting, look, send }: {
 
   if (a.order) return <div className="part"><h3>ION</h3><div>
     <b>{reviewing || status === 'WaitingOnCustomer' ? 'Estimate' : 'Work order'} {a.order}</b>
+    {a.sentThere && <p>Sent to the customer from ION {date(a.sentThere)}</p>}
     {a.canUnlink && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'unlink', actionId: a.id })}>Unlink</button>}
   </div></div>;
   if (a.beingMade) return <div className="part"><h3>ION</h3><span className="hint-inline">Being added to ION</span></div>;
@@ -25,7 +26,7 @@ export function WorkOrderPart({ action: a, status, waiting, look, send }: {
     {found ? <>
       {!found.those.length && <p>{found.possible ? 'What was found is no longer in ION.' : 'ION has no estimates or work orders for this account in the last 12 months.'}</p>}
       <ul>{found.those.map(w => <li key={w.id}>
-        <div><b>{w.work} {w.id}</b><p>{date(w.date)}, {stages[w.stage]}{money(w.total)}</p>
+        <div><b>{w.work} {w.id}</b><p>{date(w.date)}, {stages[w.stage]}{w.sent && `sent to the customer ${date(w.sent)}, `}{money(w.total)}</p>
           {w.about && <p className="about">{w.about}</p>}{w.lines.length > 0 && <p>{w.lines.join(', ')}</p>}</div>
         <button type="button" className="pill gray" disabled={waiting} aria-label={`Link ${w.work} ${w.id}`} onClick={() => send({ kind: 'order', actionId: a.id, orderId: w.id })}>Link</button>
       </li>)}</ul>

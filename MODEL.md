@@ -24,7 +24,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Lookup | View | A live question to another system, asked in our terms. Its results are shown, never saved. |
 | Visit log | View | What the technician recorded at a visit: readings, chemicals, notes and photos. It is read live each time and never saved. |
 | Listed item | View | A part or service on the other system's live list, with its name, part number, price and whether it is taxed. Only what can go on a work order is listed. |
-| Listed work order | View | An estimate or a work order as ION has it now: its date, stage (estimate, scheduled or done), lines and total. In ION an estimate is a work order of the type ESTIMATE. |
+| Listed work order | View | An estimate or a work order as ION has it now: its date, stage (estimate, scheduled or done), lines, total, and the day an estimate was last sent to the customer. In ION an estimate is a work order of the type ESTIMATE. |
 | Possible match | Record | A listed work order the check found for this customer that may already cover an estimate. It waits for the office, which links it or says none of these. One the office answered isn't brought up again. It is worked out from the history, not kept apart. |
 | Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
@@ -48,7 +48,7 @@ The code is `src/Domain`: `Catalogs`, `FollowUps`, `Events` and `ActionLookup`.
 stateDiagram-v2
     [*] --> ToReview: submitted
     [*] --> Resolved: needs no action
-    ToReview --> WaitingOnCustomer: sent
+    ToReview --> WaitingOnCustomer: sent, or linked to an estimate ION already sent
     ToReview --> InProgress: office starts a visit or handles it internally, or customer approves by phone
     ToReview --> InProgress: linked to a work order already scheduled
     ToReview --> Resolved: not an issue, skipped, needs no action, or linked to a work order already done
@@ -59,6 +59,7 @@ stateDiagram-v2
     Resolved --> WaitingOnCustomer: a declined issue is reopened after it was sent
     Resolved --> ToReview: any other declined, dismissed or skipped issue is reopened, or a wrong link is undone
     InProgress --> ToReview: a wrong link is undone
+    WaitingOnCustomer --> ToReview: a wrong link to an estimate ION sent is undone
 ```
 
 These are the stages of one issue. A follow-up is at the earliest stage any of its issues is at.
@@ -146,9 +147,9 @@ Starts on ActionProposed and EstimateEdited, so also when a template fills an es
 
 FindWorkOrders starts when the office opens the possible matches or presses Find in ION, which shows everything from the last 12 months. LinkWorkOrder saves what the office decides:
 
-- It links one. A linked estimate leaves the issue in review, and fills our estimate in if ours is blank. A linked work order that is scheduled moves the issues to in progress, and one that is done resolves them as fixed, so either way the customer isn't asked.
+- It links one. A linked estimate leaves the issue in review, and fills our estimate in if ours is blank. If ION already sent it to the customer, the issues wait on the customer without anything being sent, and our estimate takes its lines, because that is the one they answer. It stays off our email and customer page, and the office records the answer by phone. This is read when it is linked, so an estimate ION sends later is linked again to mark it. A linked work order that is scheduled moves the issues to in progress, and one that is done resolves them as fixed, so either way the customer isn't asked.
 - None of those found is for this estimate.
-- It unlinks a wrong one, until the customer is asked. If the link had moved the issues, they go back to review.
+- It unlinks a wrong one, until we ask the customer or an answer is recorded. If the link had moved the issues, they go back to review.
 - It adds our estimate to ION as an estimate, once it is priced, picked and has no possible match waiting. CarryOutActions makes it.
 
 ### SplitFollowUp

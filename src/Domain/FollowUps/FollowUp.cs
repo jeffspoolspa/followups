@@ -191,13 +191,13 @@ public sealed class FollowUp
         Resolve(Together(issue), Resolution.Fixed, stamp);
     }
 
-    /// <summary>Undoes how an issue ended, for every issue sharing its action. A declined one waits on its customer again if the
-    /// follow-up was sent, so either they or the office can answer. Anything else goes back to review.</summary>
+    /// <summary>Undoes how an issue ended, for every issue sharing its action. A declined one waits on its customer again if they
+    /// were sent it, so they can still answer. Anything else goes back to review.</summary>
     public void ReopenIssue(Issue issue, Stamp stamp)
     {
         Mine([issue]);
         Unless(issue.CanReopen, "Only an issue that was declined, dismissed, skipped, handled internally or visited can be reopened.");
-        var (issues, to) = (Together(issue), issue.Declined && Sent ? IssueStatus.WaitingOnCustomer : IssueStatus.ToReview);
+        var (issues, to) = (Together(issue), issue.Declined && (Sent || SentThere(issue.Action!) is not null) ? IssueStatus.WaitingOnCustomer : IssueStatus.ToReview);
         if (issue.Visited)
         {
             var again = issue.Action!.Copy();   // the visit it had stays in the history
@@ -310,8 +310,8 @@ public sealed class FollowUp
         Raise(new MatchesDismissed(Covered(action), action, possible, stamp));
     }
 
-    /// <summary>The office confirms this one is for the action. An estimate waits for its answer here, and fills ours in if ours is blank.
-    /// Work that is already scheduled or done needs no answer from the customer.</summary>
+    /// <summary>The office confirms this one is for the action. An estimate fills ours in if ours is blank. One the customer was already sent
+    /// replaces ours, because it is the one they answer, and its issues wait on them. Work that is already scheduled or done needs no answer.</summary>
     public void LinkWorkOrder(Action action, ListedWorkOrder found, Stamp stamp)
     {
         var issues = Covered(action);
@@ -321,19 +321,26 @@ public sealed class FollowUp
         Unless(reviewing || action is { Status: ActionStatus.InProgress, Link: null }, $"{action.Chosen.Name} can't be linked now.");
         if (reviewing) NotBeingMade(issues);
         action.Link = null;   // a wrong pick is replaced
-        LinkRecord(action, found.Link, stamp);
+        LinkRecord(action, found.Link, stamp, reviewing ? found.Sent : null);
 
         if (found.Stage == WorkStage.Estimate)
         {
-            if (reviewing && action.Estimate is { IsBlank: true } && found.Lines.Count > 0) EditEstimate(action, found.Lines, stamp);
+            if (!reviewing) return;
+            if (found.Lines.Count > 0 && (action.Estimate!.IsBlank || (found.Sent is not null && !action.Estimate.Lines.SequenceEqual(found.Lines)))) EditEstimate(action, found.Lines, stamp);
+            if (found.Sent is not null) foreach (var issue in issues) issue.Status = IssueStatus.WaitingOnCustomer;
             return;
         }
         Start(issues, action);
         if (found.Stage == WorkStage.Done) FinishRecord(found.Link, cancelled: false, stamp);
     }
 
-    /// <summary>The link came from the office and no answer rests on it, so it can be undone.</summary>
-    public bool CanUnlink(Action action) => action is { Link: not null, Estimate: { Outcome: null } } && Covered(action).All(i => i.Status != IssueStatus.WaitingOnCustomer);
+    /// <summary>The day the customer was sent this estimate from the other system. Null if it is ours to send, or was sent from here.</summary>
+    public DateOnly? SentThere(Action action) =>
+        action.Link is { } link ? Covered(action)[0].History.OfType<RecordLinked>().LastOrDefault(e => e.Link == link)?.Sent : null;
+
+    /// <summary>The link came from the office and no answer rests on it, so it can be undone. Not once we sent the customer the estimate.</summary>
+    public bool CanUnlink(Action action) => action is { Link: not null, Estimate: { Outcome: null } }
+        && (SentThere(action) is not null || Covered(action).All(i => i.Status != IssueStatus.WaitingOnCustomer));
 
     /// <summary>It was the wrong one. If linking it moved the issues, they go back to review.</summary>
     public void UnlinkRecord(Action action, Stamp stamp)
@@ -449,14 +456,14 @@ public sealed class FollowUp
     // ---- Carrying out ----------------------------------------------------------------------------------------------
 
     /// <summary>Ties an action to its work order or task. Doing it again changes nothing.</summary>
-    public void LinkRecord(Action action, LinkedRecord link, Stamp stamp)
+    public void LinkRecord(Action action, LinkedRecord link, Stamp stamp, DateOnly? sent = null)
     {
         var issues = Covered(action);
         if (action.Link == link) return;
         Unless(action.Link is null && (action.Status == ActionStatus.InProgress || issues.All(i => i.Status == IssueStatus.ToReview)), $"{action.Chosen.Name} can't be linked to {link.Kind} {link.Id}.");
         Unless(Actions.All(a => a.Link != link), $"Another action is already linked to {link.Kind} {link.Id}.");
         action.Link = link;
-        Raise(new RecordLinked(issues, action, link, stamp));
+        Raise(new RecordLinked(issues, action, link, stamp, sent));
     }
 
     /// <summary>The linked record is finished in its own system. Doing it again changes nothing.</summary>
@@ -569,9 +576,11 @@ public sealed class FollowUp
         }
     }
 
-    /// <summary>What the customer is asked to approve has a price, can become a work order, and isn't one already as far as the office knows.</summary>
+    /// <summary>What the customer is asked to approve has a price, can become a work order, and isn't one already as far as the office knows.
+    /// One they were sent from the other system is already all that.</summary>
     private void Ready(Action action)
     {
+        if (SentThere(action) is not null) return;
         Unless(action.Estimate is not { NeedsPrice: true }, $"Add a price to the estimate for {action.Chosen.Name} first.");
         Unless(action.Estimate is not { NeedsPicking: true }, $"Pick every line of the estimate for {action.Chosen.Name} from the parts and services list first.");
         Unless(PossibleMatches(action).Count == 0, $"Say whether the possible matches are for {action.Chosen.Name} first.");
