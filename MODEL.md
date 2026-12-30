@@ -20,7 +20,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Tool | Catalog | What carries an action out, with a fixed set of inputs: Create Estimate, Create Quality Control, Update Task Notes or Reschedule Visit. The office picks one for each action. The tools themselves are in the code, because each makes its own call to ION. |
 | Tool input | Record | What the office fills in to start an action, in the shape its tool needs. Create Quality Control takes a day, a technician and what to check. Update Task Notes takes a task, the note it had and the whole new note. Reschedule Visit takes a visit, its new day and its new technician. An estimate is filled in on its own, before it is sent. |
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
-| Estimate template | Catalog | Saved parts and services, each with its quantity, its price and whether it is taxed. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
+| Estimate template | Catalog | Saved parts and services, each picked from the live list, with its quantity, its price and whether it is taxed. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
 | Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
 | Visit | Record | The stop at a customer's pool that a follow-up came from. It is linked once a person confirms the match, and only the link, day and technician are kept. |
 | Lookup | View | A live question to another system, asked in our terms. Its results are shown, never saved. |
@@ -188,7 +188,7 @@ Start when the office starts an action that changes a task's note or moves a vis
 
 ### FindPartsAndServices
 
-Starts when the office types in a line of an estimate or an estimate template. Picking a listed item copies its name, price and tax setting, and keeps the link, so an approved estimate can become a work order without matching names by hand. The office can still change the price. A line can be typed by hand, but an estimate can't be sent until every line is picked from the list, unless it is linked to an ION estimate, which already is the work order it becomes.
+Starts when the office types in a line of an estimate or an estimate template. Picking a listed item copies its name, price and tax setting, and keeps the link, so an approved estimate can become a work order without matching names by hand. The office can still change the price. A template can't be saved until every line is picked from the list, so an estimate that starts from one needs no picking. A line of an estimate can be typed by hand, but the estimate can't be sent until every line is picked, unless it is linked to an ION estimate, which already is the work order it becomes.
 
 ### AddNote
 
