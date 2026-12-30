@@ -334,8 +334,9 @@ public sealed class FollowUp
         if (found.Stage == WorkStage.Done) FinishRecord(found.Link, cancelled: false, stamp);
     }
 
-    /// <summary>Linked and still to review, so the other system may send it.</summary>
-    public IReadOnlyList<Action> LinkedToReview => [.. Actions.Where(a => a is { Link: not null, Estimate: not null } && Covered(a).All(i => i.Status == IssueStatus.ToReview))];
+    /// <summary>Linked and still to review, so the other system may send it. Also one marked sent on Dec 30, 2026, before that had its own event.</summary>
+    public IReadOnlyList<Action> LinkedToReview => [.. Actions.Where(a => a is { Link: not null, Estimate: not null } && Covered(a).All(i => i.Status == IssueStatus.ToReview
+        || (i.Status == IssueStatus.WaitingOnCustomer && !Sent && SentThere(a) is null)))];
 
     /// <summary>Marks a linked estimate the other system sent, whether before or after it was linked. Doing it again changes nothing.</summary>
     /// <param name="now">The linked one, as the other system has it now.</param>

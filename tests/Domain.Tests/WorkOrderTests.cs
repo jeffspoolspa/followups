@@ -2,6 +2,7 @@ using Domain.Catalogs;
 using Domain.Events;
 using Domain.FollowUps;
 using static Domain.Tests.Make;
+using Action = Domain.FollowUps.Action;
 
 namespace Domain.Tests;
 
@@ -98,6 +99,19 @@ public class WorkOrderTests
         Assert.Equal(IssueStatus.WaitingOnCustomer, followUp.Issues[1].Status);
         followUp.RecordOutcome(action, Says(Answer.Approved, Channel.Phone));
         Assert.Equal((IssueStatus.InProgress, "1"), (followUp.Issues[0].Status, action.Link!.Id));
+    }
+
+    [Fact]
+    public void One_marked_sent_before_that_had_its_own_event_gets_it()
+    {
+        Line clean = new("Clean", 1, 50, false, Listed);
+        var found = Found("1", lines: clean) with { Sent = new(2026, 12, 8) };
+        var action = Action.Restore(Guid.NewGuid(), Clean, ActionStatus.Proposed, Estimate.Restore(Guid.NewGuid(), [clean], true, null), found.Link);
+        var issue = Issue.Restore(Guid.NewGuid(), new(Calcium, "", []), IssueStatus.WaitingOnCustomer, [Clean], action, null);
+        var followUp = FollowUp.Restore(Guid.NewGuid(), 1, new("1", "Pat"), null, null, false, null, null, [issue], [new RecordLinked([issue], action, found.Link, Office)]);
+        followUp.NoticeSent(action, found, Office);
+        Assert.Equal((new DateOnly(2026, 12, 8), IssueStatus.WaitingOnCustomer, true), (followUp.SentThere(action), issue.Status, followUp.CanUnlink(action)));
+        Assert.Empty(followUp.LinkedToReview);
     }
 
     [Fact]
