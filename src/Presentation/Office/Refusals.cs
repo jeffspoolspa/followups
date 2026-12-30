@@ -13,7 +13,7 @@ internal static class Refusals
         catch (RuleBroken broken) { return Because(broken, StatusCodes.Status422UnprocessableEntity); }
         catch (Exception moved) when (moved is CatalogMoved or FollowUpMoved) { return Because(moved, StatusCodes.Status409Conflict); }
         catch (NoSuchLink none) { return Because(none, StatusCodes.Status404NotFound); }
-        catch (CantLookUp down) { return Because(down, StatusCodes.Status503ServiceUnavailable); }
+        catch (Exception down) when (down is CantLookUp or NotSentYet) { return Because(down, StatusCodes.Status503ServiceUnavailable); }
     }
 
     private static IResult Because(Exception why, int status) => Results.Json(new { problem = why.Message }, statusCode: status);

@@ -261,6 +261,90 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Equal((IssueStatus.InProgress, Answer.Approved), ((await _followUps.Get(id, default)).Status, Assert.Single((await new OpenLink(_followUps, _catalogs).Run(link)).Items).Answer));
     }
 
+    [Fact]
+    public async Task A_reply_shows_until_it_is_seen_and_an_answer_is_kept_without_its_words()
+    {
+        var submitted = await Submit(Calcium);
+        var id = submitted.Id;
+        var (conversations, talk) = (new ConversationStore(FollowUpsDb.Options(Connection)), new TalkInMemory());
+        var check = new CheckReplies(_followUps, conversations, talk);
+        async Task<bool> Replied() => (await conversations.Of([id], default))[id].Replied;
+
+        await check.Run();
+        Assert.Empty(talk.Asked);   // not sent, so there is nobody to hear from
+        await new SendToCustomer(_followUps, _messages).Run(Now(await _followUps.Get(id, default)), new("pat@example.com", "912-555-0142"), Office);
+        await check.Run();
+        Assert.False(await Replied());
+
+        var at = Office.At.AddMinutes(5);
+        talk.Replies[Way.Text] = new("t1", at, null);
+        talk.Down = Way.Email;
+        await Assert.ThrowsAsync<AggregateException>(() => check.Run());
+        Assert.True(await Replied());   // email being down doesn't hide the text
+
+        var see = new SeeReplies(_followUps, conversations);
+        await see.Run(id, new Dictionary<Way, DateTimeOffset> { [Way.Text] = at.AddMinutes(-1) });
+        Assert.True(await Replied());   // it came after the page was read
+        await see.Run(id, new Dictionary<Way, DateTimeOffset> { [Way.Text] = at });
+        Assert.False(await Replied());
+
+        talk.Down = null;
+        talk.Replies[Way.Email] = new("e1", at.AddMinutes(-2), "Items");
+        await check.Run();
+        Assert.True(await Replied());   // an email that turned up late is still new
+
+        var write = new WriteMessage(_followUps, _messages, talk);
+        var message = Guid.NewGuid();
+        await write.Run(id, message, Way.Email, " Thursday ", Office);
+        await write.Run(id, message, Way.Email, " Thursday ", Office);
+        Assert.Equal((message, Way.Email, "pat@example.com", "Thursday", "e1"), talk.Wrote[0]);
+        Assert.Equal((message, Way.Email, Office), Assert.Single((await _followUps.Get(id, default)).History.OfType<MessageWritten>().Select(e => (e.MessageId, e.Way, e.Stamp))));
+
+        foreach (var ended in new[] { Delivery.Refused, Delivery.Unsure })
+        {
+            talk.Ends = ended;
+            await Assert.ThrowsAsync<RuleBroken>(() => write.Run(id, Guid.NewGuid(), Way.Text, "Hi", Office));
+        }
+        Assert.Single((await _followUps.Get(id, default)).History.OfType<MessageWritten>());
+    }
+
+    [Fact]
+    public async Task A_message_that_went_is_kept_though_someone_saved_meanwhile()
+    {
+        var id = (await Submit(Calcium)).Id;
+        await new SendToCustomer(_followUps, _messages).Run(Now(await _followUps.Get(id, default)), new("pat@example.com"), Office);
+        var talk = new TalkInMemory { Meanwhile = async () => await new AddNote(_followUps).Run(Now(await _followUps.Get(id, default)), "Called", Office) };
+        await new WriteMessage(_followUps, _messages, talk).Run(id, Guid.NewGuid(), Way.Email, "Hi", Office);
+        var history = (await _followUps.Get(id, default)).History;
+        Assert.Single(history.OfType<MessageWritten>());
+        Assert.Single(history.OfType<NoteAdded>());
+    }
+
+    private sealed class TalkInMemory : ITalk
+    {
+        public Dictionary<Way, Reply> Replies { get; } = [];
+        public List<Way> Asked { get; } = [];
+        public List<(Guid, Way, string, string, string?)> Wrote { get; } = [];
+        public Way? Down { get; set; }
+        public Delivery Ends { get; set; } = Delivery.Taken;
+        public Func<Task>? Meanwhile { get; init; }
+
+        public Task<Talk> Read(SendTo with, DateTimeOffset since, CancellationToken cancel) => throw new NotSupportedException();
+
+        public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, CancellationToken cancel)
+        {
+            Asked.Add(way);
+            return way == Down ? throw new HttpRequestException() : Task.FromResult(Replies.GetValueOrDefault(way));
+        }
+
+        public async Task<Delivery> Write(Guid id, Way way, string to, string text, Reply? answers, CancellationToken cancel)
+        {
+            Wrote.Add((id, way, to, text, answers?.Id));
+            if (Meanwhile is not null) await Meanwhile();
+            return Ends;
+        }
+    }
+
     [Theory]
     [InlineData(Delivery.Taken, 0, "The email to pat@example.com didn't go.")]
     [InlineData(Delivery.Refused, 1, "The email to pat@example.com didn't go. The text to (912) 555-0142 didn't go. Call the customer and record their answers here.")]

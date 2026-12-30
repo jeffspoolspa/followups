@@ -163,6 +163,16 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(h => h.EventId).HasColumnName("event_id");
             e.HasOne<EventRow>().WithMany().HasForeignKey(h => h.EventId).OnDelete(DeleteBehavior.Restrict);
         });
+        model.Entity<ConversationRow>(e =>
+        {
+            e.ToTable("conversation");
+            e.HasKey(c => new { c.FollowUpId, c.Way });
+            e.Property(c => c.FollowUpId).HasColumnName("follow_up_id");
+            e.Property(c => c.Way).HasColumnName("way");
+            e.Property(c => c.HeardAt).HasColumnName("heard_at");
+            e.Property(c => c.SeenAt).HasColumnName("seen_at");
+            e.HasOne<FollowUpRow>().WithMany().HasForeignKey(c => c.FollowUpId).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -182,6 +192,9 @@ internal sealed record IssueRow(Guid Id, Guid FollowUpId, int Position, Guid? Ca
 /// <param name="Chosen">The catalog action as it was, for the same reason.</param>
 internal sealed record ActionRow(Guid Id, string Chosen, string Status, Guid? EstimateId, string? Link);
 internal sealed record EstimateRow(Guid Id, string Lines, bool Edited, string? Outcome);
+
+/// <summary>When the customer last replied one way, and how far the office has looked.</summary>
+internal sealed record ConversationRow(Guid FollowUpId, string Way, DateTimeOffset? HeardAt, DateTimeOffset? SeenAt);
 
 /// <summary>Puts an event in the history of a follow-up or an issue.</summary>
 internal sealed record HistoryRow(Guid SubjectId, Guid EventId);
