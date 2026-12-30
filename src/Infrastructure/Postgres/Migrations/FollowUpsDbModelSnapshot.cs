@@ -344,6 +344,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("equipment_off");
 
+                    b.Property<string>("LinkKey")
+                        .HasColumnType("text")
+                        .HasColumnName("link_key");
+
                     b.Property<Guid?>("SplitFrom")
                         .HasColumnType("uuid")
                         .HasColumnName("split_from");
@@ -377,6 +381,9 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnName("visit_technician");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LinkKey")
+                        .IsUnique();
 
                     b.HasIndex("SplitFrom");
 

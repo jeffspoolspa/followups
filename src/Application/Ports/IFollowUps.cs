@@ -8,6 +8,9 @@ public interface IFollowUps
     /// <summary>Throws <see cref="RuleBroken"/> if there is none.</summary>
     Task<FollowUp> Get(Guid id, CancellationToken cancel);
 
+    /// <summary>The one this customer link opens, if any.</summary>
+    Task<FollowUp?> ByLink(string linkKey, CancellationToken cancel);
+
     /// <summary>Which of these ids are already saved.</summary>
     Task<IReadOnlySet<Guid>> Known(IReadOnlyCollection<Guid> ids, CancellationToken cancel);
 

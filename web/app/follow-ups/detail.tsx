@@ -6,13 +6,13 @@ import { Lines } from '@/app/lines';
 import { money, type Book } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
-import { date, day, missing, moment, resolutions, stages, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type VisitLog } from '@/lib/follow-ups';
+import { date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type VisitLog } from '@/lib/follow-ups';
 import { log, preview, visits } from './actions';
 import { IssuePicker } from './issue-picker';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
 
-type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
+type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
 /** One follow-up. Each action is shown once, with the issues it fixes. */
 export function Detail({ followUp: f, book, busy, said, note, write, send, typing, close, closeName }: {
@@ -55,6 +55,8 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   const card = (a: Action) => {
     const issues = f.issues.filter(i => i.actionId === a.id), editing = doing?.kind === 'estimate' && doing.actionId === a.id ? doing : null;
     const stage = issues[0]!;
+    const declined = a.outcome?.approved === false, asking = doing?.kind === 'phone' && doing.actionId === a.id;
+    const canAnswer = a.lines && !a.needsPrice && !a.needsPicking && (!a.outcome || declined);
     const editable = stage.status === 'ToReview' && a.lines;
     return (
       <section key={a.id} className="card">
@@ -77,6 +79,17 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           {editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
             onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines.length ? 'Edit estimate' : 'Add parts and services'}</button>}
         </>}</div></div>}
+        {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
+          {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {a.outcome.byPhone ? 'by phone' : 'online'} {day(a.outcome.at)}</b>}
+          {canAnswer && !splitting && (asking ? <div className="answer">
+            {!declined && <p>If they decline, read them this: “{f.readOut}”</p>}
+            <div className="foot">
+              <button type="button" className="pill dark" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: true })}>{declined ? 'They accept it now' : 'Approved'}</button>
+              {!declined && <button type="button" className="pill gray" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: false })}>Declined</button>}
+              <button type="button" className="text" onClick={() => start()}>Cancel</button>
+            </div></div>
+            : <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'} onClick={() => start({ kind: 'phone', actionId: a.id })}>{declined ? 'Change answer' : 'Record phone answer'}</button>)}
+        </div></div>}
       </section>);
   };
 
@@ -89,7 +102,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   });
   const find = () => ask(visits, setFound);
   const waiting = busy || opening || !!splitting || doing?.kind === 'estimate';
-  if (seen) return <Previewed seen={seen} missing={missing(f)} back={() => setSeen(undefined)} />;
+  if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={to => send({ kind: 'send', to })} back={() => setSeen(undefined)} />;
   if (logs && f.visit) return <LogView visit={f.visit} logs={logs} back={() => setLogs(undefined)} />;
   return <>
     <button type="button" className="back" onClick={close}>{closeName}</button>

@@ -115,6 +115,8 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(f => f.Technician).HasColumnName("technician");
             e.Property(f => f.EquipmentOff).HasColumnName("equipment_off");
             e.Property(f => f.SplitFrom).HasColumnName("split_from");
+            e.Property(f => f.LinkKey).HasColumnName("link_key");
+            e.HasIndex(f => f.LinkKey).IsUnique();
             e.HasOne<FollowUpRow>().WithMany().HasForeignKey(f => f.SplitFrom).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<EstimateRow>(e =>
@@ -170,7 +172,7 @@ internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, st
 internal sealed record CatalogVersionRow(int Id, int Version);
 
 internal sealed record FollowUpRow(Guid Id, int Version, string CustomerId, string CustomerName, string? VisitSystem, string? VisitKind, string? VisitId, DateOnly? VisitDate,
-    string? VisitTechnician, string? Technician, bool EquipmentOff, Guid? SplitFrom);
+    string? VisitTechnician, string? Technician, bool EquipmentOff, Guid? SplitFrom, string? LinkKey);
 
 /// <param name="Matched">The catalog actions as they were when the lookup ran, so a sent follow-up keeps them.</param>
 internal sealed record IssueRow(Guid Id, Guid FollowUpId, int Position, Guid CatalogIssueId, string Note, string Photos, string Status, string? Resolution,

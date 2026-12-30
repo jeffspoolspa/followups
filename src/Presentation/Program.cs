@@ -1,3 +1,4 @@
+using Acl.Comms;
 using Acl.Ion;
 using Application;
 using Application.Catalogs;
@@ -7,6 +8,7 @@ using Infrastructure.Postgres;
 using Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Presentation;
+using Presentation.Customers;
 using Presentation.Office;
 using Presentation.SignIn;
 
@@ -32,6 +34,12 @@ builder.Services.AddSingleton<LinkVisit>();
 builder.Services.AddSingleton<ViewVisitLog>();
 builder.Services.AddSingleton<AddNote>();
 builder.Services.AddSingleton<PreviewFollowUp>();
+builder.Services.AddSingleton<ICustomers>(_ => new IonCustomers(Ionservice()));
+builder.Services.AddSingleton(_ => Messages());
+builder.Services.AddSingleton<SendToCustomer>();
+builder.Services.AddSingleton<EmailNotice>();
+builder.Services.AddSingleton<OpenLink>();
+builder.Services.AddSingleton<RecordOutcome>();
 builder.Services.AddSingleton<ImportCatalog>();
 builder.Services.AddSingleton<ImportFollowUps>();
 builder.Services.AddSingleton<StartsOn>();
@@ -49,6 +57,7 @@ app.MapGet("/health", () => "ok").AllowAnonymous();
 app.MapCatalogApi();
 app.MapFollowUpApi();
 app.MapImportApi();
+app.MapCustomerApi();
 
 if (settings.GetValue("Migrate", true))
 {
@@ -57,6 +66,15 @@ if (settings.GetValue("Migrate", true))
 }
 
 app.Run();
+
+// Nothing goes to a customer until all of these are set
+IMessages Messages() => settings["Comms:Url"] is { Length: > 0 } url && settings["Comms:Key"] is { Length: > 0 } key
+    && settings["Comms:Office"] is { Length: > 0 } office && settings["Comms:Pages"] is { Length: > 0 } pages
+    ? new CommsMessages(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+    {
+        BaseAddress = new(url), Timeout = TimeSpan.FromSeconds(10), DefaultRequestHeaders = { Authorization = new("Bearer", key) },
+    }, new(pages), office, (settings["Comms:OnlyTo"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    : new SendingOff();
 
 HttpClient Ionservice() => new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
 {
