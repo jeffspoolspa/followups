@@ -27,6 +27,23 @@ public class NoticeTests
     }
 
     [Fact]
+    public void An_item_says_the_same_details_once_and_an_issue_without_any_adds_none()
+    {
+        IssueDetails dirty = new("It wears the cell", null, null, null), dark = new("It makes no chlorine", null, null, null);
+        IReadOnlyList<Notice.Detail> Of(IssueDetails? calcium, IssueDetails? light)
+        {
+            var stamp = new Stamp("Alex", DateTimeOffset.UtcNow);
+            var followUp = FollowUp.Submit(new("7", "Pat"), null, "Alex", false, [new(Calcium with { Details = calcium }, "", []), new(Light with { Details = light }, "", [])], stamp);
+            followUp.ProposeActions(Lookup, stamp);
+            return Assert.Single(Notice.ToSend(followUp, Catalog).Items).Details!;
+        }
+        Assert.Equal([new("Calcium build-up, check cell light on", dirty)], Of(dirty, dirty));
+        Assert.Equal([new("Calcium build-up", dirty), new("Check cell light on", dark)], Of(dirty, dark));
+        Assert.Equal([new("Check cell light on", dark)], Of(null, dark));
+        Assert.Empty(Of(null, null));
+    }
+
+    [Fact]
     public void One_item_for_each_estimate_with_every_issue_it_fixes()
     {
         var notice = For("SAMPLE, PAT & LEE", "Alex Stone");

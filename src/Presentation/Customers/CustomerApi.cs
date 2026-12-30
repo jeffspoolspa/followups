@@ -27,7 +27,7 @@ internal static class CustomerApi
         notice.AccountId, notice.VisitDate, notice.Technician, HandlingOne = Notice.Handling(1), HandlingMany = Notice.Handling(2),
         Groups = notice.Groups.Select(g => new
         {
-            g.Type, Items = g.Items.Select(i => new { i.ActionId, i.Name, i.Reported, i.NextStep, i.Price, i.Taxed, Answer = i.Answer?.ToString() }),
+            g.Type, Items = g.Items.Select(i => new { i.ActionId, i.Name, i.Reported, i.NextStep, i.Price, i.Taxed, Answer = i.Answer?.ToString(), i.Details }),
         }),
     };
 }

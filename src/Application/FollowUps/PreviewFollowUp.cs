@@ -30,11 +30,15 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     /// <summary>The items of one type.</summary>
     public sealed record Group(string Type, IReadOnlyList<Item> Items);
 
+    /// <summary>What the catalog says about one or more of the issues.</summary>
+    public sealed record Detail(string Issues, IssueDetails Says);
+
     /// <summary>One estimate to answer, with every issue it fixes.</summary>
     /// <param name="Price">Before tax. Empty while the office still has to price it.</param>
     /// <param name="Taxed">Tax is added to some of it.</param>
     /// <param name="Answer">The customer's, once they have given it.</param>
-    public sealed record Item(Guid ActionId, string Name, string Reported, string NextStep, decimal? Price, bool Taxed, Answer? Answer)
+    /// <param name="Details">Only on the page, for whoever wants to read more.</param>
+    public sealed record Item(Guid ActionId, string Name, string Reported, string NextStep, decimal? Price, bool Taxed, Answer? Answer, IReadOnlyList<Detail>? Details = null)
     {
         /// <summary>As the customer reads it, kept with their answer.</summary>
         public string Words => $"{Name}. Reported: {Reported}. Recommended: {NextStep}, {PriceWords}.";
@@ -81,7 +85,8 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
         var estimate = action.Estimate!;
         return new(action.Id, Sentence(string.Join(", ", issues.Select(i => subtypes[i.Entry!.SubtypeId].Name).Distinct())),
             Sentence(string.Join(", ", issues.Select(i => i.Name))), NextStep(action.Chosen, estimate),
-            estimate.NeedsPrice ? null : estimate.Total, estimate.Lines.Any(l => l.Taxed), estimate.Outcome?.Answer);
+            estimate.NeedsPrice ? null : estimate.Total, estimate.Lines.Any(l => l.Taxed), estimate.Outcome?.Answer,
+            [.. issues.Where(i => i.Entry!.Details is not null).GroupBy(i => i.Entry!.Details!, i => i.Name).Select(g => new Detail(Sentence(string.Join(", ", g.Distinct())), g.Key))]);
     }
 
     /// <summary>An action without a template, such as an equipment replacement, only says what it is in the estimate's lines.</summary>

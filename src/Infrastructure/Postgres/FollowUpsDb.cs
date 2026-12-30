@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Domain.Catalogs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -39,6 +40,8 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(i => i.SubtypeId).HasColumnName("subtype_id");
             e.Property(i => i.Name).HasColumnName("name");
             e.Property(i => i.NeedsAction).HasColumnName("needs_action");
+            e.Property(i => i.Details).HasColumnName("details").HasColumnType("jsonb")
+                .HasConversion(d => JsonSerializer.Serialize(d, EventRow.Json), d => JsonSerializer.Deserialize<IssueDetails>(d, EventRow.Json));
             e.Property(i => i.Retired).HasColumnName("retired");
             e.HasOne<Subtype>().WithMany().HasForeignKey(i => i.SubtypeId).OnDelete(DeleteBehavior.Restrict);
         });

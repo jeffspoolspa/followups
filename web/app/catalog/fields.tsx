@@ -1,5 +1,5 @@
 import { Lines, without } from '@/app/lines';
-import { find, tools, type Book, type Tool } from '@/lib/catalog';
+import { find, sections, tools, type Book, type Tool } from '@/lib/catalog';
 import { newId, type Draft, type Item, type Of, type Tab } from '@/lib/draft';
 import { IconButton } from '@/app/icon-button';
 
@@ -57,6 +57,11 @@ function IssueFields({ book, draft, change }: Props<Of<'issue'>>) {
         {book.actions.filter(a => !ids.includes(a.id)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
     </div>}
+    <div className="told">
+      <h3>Details on the customer’s page</h3>
+      {sections.map(([part, title]) => <label key={part}><span>{title}{part === 'included' && ', one on each line'}</span>
+        <textarea className="f" rows={3} value={draft.details?.[part] ?? ''} onChange={e => change({ ...draft, details: { ...(draft.details ?? { why: null, included: null, separate: null, howOften: null }), [part]: e.target.value } })} /></label>)}
+    </div>
   </>;
 }
 

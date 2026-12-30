@@ -83,12 +83,15 @@ public class CatalogApiTests : IAsyncDisposable
         var book = await Save(web, 1,
             new { kind = "type", id = type, name = "Equipment" },
             new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
-            new { kind = "issue", id = issue, subtypeId = subtype, name = "Calcium", needsAction = true },
+            new { kind = "issue", id = issue, subtypeId = subtype, name = "Calcium", needsAction = true, details = new { why = " It wears the cell ", included = "Acid wash\n\n Inspection ", separate = " " } },
             new { kind = "action", id = action, name = "Clean", tool = "CreateEstimate", templateId = template },
             new { kind = "matches", issueId = issue, actionIds = new[] { action } });
 
         Assert.Equal(2, book.GetProperty("version").GetInt32());
         Assert.Equal(action, book.GetProperty("issues")[0].GetProperty("actionIds")[0].GetGuid());
+        Assert.Equal(new IssueDetails("It wears the cell", "Acid wash\nInspection", null, null), _catalogs.Book.Issues.Issues[0].Details);
+        Assert.Equal("Acid wash\nInspection", book.GetProperty("issues")[0].GetProperty("details").GetProperty("included").GetString());
+        Assert.Null(IssueDetails.From("", " ", null, "\n"));
         Assert.Equal(template, book.GetProperty("actions")[0].GetProperty("templateId").GetGuid());
         Assert.Equal(new Line("Clean", 1, 50.25m, true, new("ION", "item", "7")), Assert.Single(_catalogs.Book.Templates[0].Lines));
         Assert.All(_catalogs.Happened, e => Assert.Equal(Office, e.Stamp.By));

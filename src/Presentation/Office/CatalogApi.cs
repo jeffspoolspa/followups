@@ -54,9 +54,10 @@ internal static class CatalogApi
         public override CatalogEdit In(CatalogBook book) => new SaveSubtype(new(Id, TypeId, Name.Trim(), Retired));
     }
 
-    public sealed record IssueRow(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false) : Change
+    public sealed record IssueRow(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false, IssueDetails? Details = null) : Change
     {
-        public override CatalogEdit In(CatalogBook book) => new SaveIssue(new(Id, SubtypeId, Name.Trim(), NeedsAction, Retired));
+        public override CatalogEdit In(CatalogBook book) => new SaveIssue(new(Id, SubtypeId, Name.Trim(), NeedsAction, Retired,
+            Details is not { } d ? null : IssueDetails.From(d.Why, d.Included, d.Separate, d.HowOften)));
     }
 
     public sealed record ActionRow(Guid Id, string Name, [property: JsonRequired, JsonConverter(typeof(JsonStringEnumConverter<Tool>))] Tool Tool, Guid? TemplateId, bool Retired = false) : Change
@@ -86,7 +87,7 @@ internal static class CatalogApi
             return new(book.Version,
                 types.Select(t => new { t.Id, t.Name }),
                 book.Issues.Subtypes.Where(s => !s.Retired && types.Exists(t => t.Id == s.TypeId)).Select(s => new { s.Id, s.TypeId, s.Name }),
-                book.Issues.Choices.Select(i => new { i.Id, i.SubtypeId, i.Name, i.NeedsAction, ActionIds = lookup.ActionsFor(i).Select(a => a.Id) }),
+                book.Issues.Choices.Select(i => new { i.Id, i.SubtypeId, i.Name, i.NeedsAction, i.Details, ActionIds = lookup.ActionsFor(i).Select(a => a.Id) }),
                 book.Actions.Actions.Where(a => !a.Retired).Select(a => new { a.Id, a.Name, Tool = a.Tool.ToString(), TemplateId = a.Template?.Id }),
                 book.Templates.Where(t => !t.Retired).Select(t => new { t.Id, t.Name, t.Lines }));
         }

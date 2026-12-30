@@ -29,6 +29,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Details")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")

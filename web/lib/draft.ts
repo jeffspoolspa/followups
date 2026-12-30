@@ -1,4 +1,4 @@
-import { find, issuesOf, subtypesOf, type Book, type Edit, type Line, type Listed, type Tool } from './catalog';
+import { find, issuesOf, subtypesOf, type Book, type Details, type Edit, type Line, type Listed, type Tool } from './catalog';
 
 /** The row being edited, as it is typed: numbers stay text until they are saved. */
 export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean; listed: Listed | null };
@@ -7,7 +7,7 @@ export type Item = { id: string; name: string; added?: boolean };
 export type Draft = { id: string; name: string } & (
   | { kind: 'type'; items: Item[] }
   | { kind: 'subtype'; typeId: string; items: Item[] }
-  | { kind: 'issue'; subtypeId: string; needsAction: boolean; actionIds: string[] }
+  | { kind: 'issue'; subtypeId: string; needsAction: boolean; details: Details | null; actionIds: string[] }
   | { kind: 'action'; tool: Tool; templateId: string | null }
   | { kind: 'template'; lines: DraftLine[] });
 export type Kind = Draft['kind'];
@@ -90,12 +90,12 @@ export function edits(book: Book, draft: Draft, retired: boolean): Edit[] {
       return retired ? [subtype] : [
         subtype,
         ...removed(issuesOf(book, id), draft.items)
-          .map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: i.needsAction, retired: true }) as const),
+          .map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: i.needsAction, details: i.details, retired: true }) as const),
         ...added(draft.items).map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: true }) as const),
       ];
     }
     case 'issue': {
-      const issue: Edit = { kind: 'issue', id, subtypeId: draft.subtypeId, name, needsAction: draft.needsAction };
+      const issue: Edit = { kind: 'issue', id, subtypeId: draft.subtypeId, name, needsAction: draft.needsAction, details: draft.details };
       const matches: Edit = { kind: 'matches', issueId: id, actionIds: draft.actionIds };
       return draft.needsAction ? [issue, matches] : [matches, issue];
     }

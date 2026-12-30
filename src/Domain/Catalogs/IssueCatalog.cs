@@ -79,4 +79,21 @@ public sealed record Other(string Label, Guid? TypeId, Guid? SubtypeId);
 
 /// <summary>The issue itself: calcium build-up, check cell light on. It is added to a subtype, and retired to remove it.</summary>
 /// <param name="NeedsAction">False: kept on record, resolved on arrival.</param>
-public sealed record CatalogIssue(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false);
+/// <param name="Details">Null when there is nothing more to tell the customer.</param>
+public sealed record CatalogIssue(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false, IssueDetails? Details = null);
+
+/// <summary>What the customer can open to read about an issue. Any part can be left out.</summary>
+/// <param name="Included">One thing on each line.</param>
+/// <param name="Separate">Why it isn't part of the regular service.</param>
+public sealed record IssueDetails(string? Why, string? Included, string? Separate, string? HowOften)
+{
+    /// <summary>As it was typed. Null if nothing was.</summary>
+    public static IssueDetails? From(string? why, string? included, string? separate, string? howOften)
+    {
+        var typed = new IssueDetails(Text(why), Text(included), Text(separate), Text(howOften));
+        return typed == new IssueDetails(null, null, null, null) ? null : typed;
+    }
+
+    private static string? Text(string? typed) => string.IsNullOrWhiteSpace(typed) ? null
+        : string.Join('\n', typed.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+}

@@ -74,6 +74,7 @@ input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ink)}
 .picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;flex:1}.correct{margin-top:10px}.correct .text{margin-top:6px}
 .found{display:flex;flex-direction:column;gap:10px}.found li{padding:12px;border-radius:18px;background:var(--field);display:grid;gap:8px}.pick{display:flex;gap:6px;align-items:center}
 textarea.f{width:100%;padding:10px 14px;border:0;border-radius:12px;font:inherit;color:inherit;resize:vertical}
+.told h3{margin-bottom:10px}.told label{display:block}.told label+label{margin-top:14px}.told textarea{background:var(--field)}
 .check{display:flex;align-items:center;gap:10px;font-weight:600}
 summary{font-weight:600;cursor:pointer}.history{list-style:none;margin:10px 0 0;padding:0}.history li{display:grid;grid-template-columns:130px 1fr auto;gap:4px 14px;padding:6px 0}.history time,.by{color:var(--soft)}
 .row .top b{color:var(--ink);font-size:15px}.top .bad{flex:none}[aria-label^="Change "] svg{stroke-width:3.5}

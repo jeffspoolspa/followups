@@ -1,4 +1,4 @@
-import type { Line, Named, Tool } from './catalog';
+import type { Details, Line, Named, Tool } from './catalog';
 
 /** Follow-ups as the API gives them (src/Presentation/Office/FollowUpApi.cs). */
 export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
@@ -80,7 +80,7 @@ export type VisitLog = {
 };
 
 /** What the customer reads (src/Presentation/Customers/CustomerApi.cs). An item has an answer once they have given it. */
-export type Item = { actionId: string; name: string; reported: string; nextStep: string; price: number | null; taxed: boolean; answer: 'Approved' | 'Denied' | null };
+export type Item = { actionId: string; name: string; reported: string; nextStep: string; price: number | null; taxed: boolean; answer: 'Approved' | 'Denied' | null; details: { issues: string; says: Details }[] };
 export type Notice = { accountId: string; visitDate: string; technician: string | null; handlingOne: string; handlingMany: string; groups: { type: string; items: Item[] }[] };
 /** `to` and `phone` are the email address and phone number on file, if they could be looked up. */
 export type Preview = { email: { subject: string; html: string }; text: string; page: Notice; to: string | null; phone: string | null };
