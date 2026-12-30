@@ -22,4 +22,7 @@ export type Edit =
 export const find = <T extends Named>(rows: T[], id: string | null | undefined) => rows.find(r => r.id === id);
 export const subtypesOf = (book: Book, typeId: string) => book.subtypes.filter(s => s.typeId === typeId);
 export const issuesOf = (book: Book, subtypeId: string) => book.issues.filter(i => i.subtypeId === subtypeId);
+/** The issues an action is matched to, each with its subtype. */
+export const fixedBy = (book: Book, actionId: string) => book.issues.filter(i => i.actionIds.includes(actionId))
+  .map(i => ({ id: i.id, label: `${find(book.subtypes, i.subtypeId)?.name}: ${i.name}` }));
 export const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });

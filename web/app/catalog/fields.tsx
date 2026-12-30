@@ -1,5 +1,5 @@
 import { Lines, without } from '@/app/lines';
-import { find, type Book } from '@/lib/catalog';
+import { find, fixedBy, type Book } from '@/lib/catalog';
 import { newId, type Draft, type Item, type Of, type Tab } from '@/lib/draft';
 import { IconButton } from '@/app/icon-button';
 
@@ -61,7 +61,7 @@ function IssueFields({ book, draft, change }: Props<Of<'issue'>>) {
 }
 
 function ActionFields({ book, draft, change, go }: Props<Of<'action'>>) {
-  const fixes = book.issues.filter(i => i.actionIds.includes(draft.id)), template = draft.templateId;
+  const fixes = fixedBy(book, draft.id), template = draft.templateId;
   return <>
     <YesNo label="Needs an estimate" value={draft.needsEstimate} onChange={needsEstimate => change({ ...draft, needsEstimate, templateId: needsEstimate ? template : null })} />
     {draft.needsEstimate && <div>
@@ -72,7 +72,7 @@ function ActionFields({ book, draft, change, go }: Props<Of<'action'>>) {
       {template && <div className="links under"><button type="button" onClick={() => go('templates', template)}>Edit template</button></div>}
     </div>}
     {fixes.length > 0 && <div><h3>Issues it fixes</h3><div className="links">{fixes.map(i =>
-      <button key={i.id} type="button" onClick={() => go('issues', i.id)}>{find(book.subtypes, i.subtypeId)?.name}: {i.name}</button>)}</div></div>}
+      <button key={i.id} type="button" onClick={() => go('issues', i.id)}>{i.label}</button>)}</div></div>}
   </>;
 }
 
