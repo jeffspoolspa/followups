@@ -23,7 +23,7 @@ public class NoticeTests
         var followUp = FollowUp.Submit(new("7", customer), null, technician, false, [.. new[] { Calcium, Light, Gauge, Odd }.Select(i => new ReportedIssue(i, "Private", []))], stamp);
         followUp.ProposeActions(Lookup, stamp);
         if (replacement.Length > 0) followUp.EditEstimate(followUp.Actions.Single(a => a.Chosen == Replace), replacement, stamp);
-        return Notice.For(followUp, Catalog);
+        return Notice.ToSend(followUp, Catalog);
     }
 
     [Fact]

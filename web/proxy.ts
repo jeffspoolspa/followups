@@ -2,6 +2,9 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { needed } from './lib/needed';
 
+/** Open without signing in: the sign-in page, and a customer's own page, where the key in the link is what lets them in. */
+const open = (path: string) => path === '/sign-in' || path.startsWith('/r/');
+
 /** Keeps the Supabase session fresh, and sends anyone without one to sign in. The API decides who is office staff. */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -18,7 +21,7 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getClaims();
   // A save (POST) goes through and says so itself, so what was typed isn't lost
-  if (data?.claims || request.nextUrl.pathname === '/sign-in' || request.method !== 'GET') return response;
+  if (data?.claims || open(request.nextUrl.pathname) || request.method !== 'GET') return response;
 
   const away = NextResponse.redirect(new URL('/sign-in', request.url));
   for (const cookie of response.cookies.getAll()) away.cookies.set(cookie);

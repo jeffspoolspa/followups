@@ -4,10 +4,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.10" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.10" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-    <PackageReference Include="Stubble.Core" Version="1.10.8" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Email\notice.html" LogicalName="notice.html" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Application\Application.csproj" />

@@ -95,3 +95,4 @@ summary{font-weight:600;cursor:pointer}.history{list-style:none;margin:10px 0 0;
 .results p{margin:0;padding:10px 12px}.results button{display:flex;justify-content:space-between;align-items:baseline;gap:14px;width:100%;padding:9px 12px;border-radius:10px;text-align:left}.results button:hover,.results [aria-selected=true]{background:var(--field)}
 .results b{display:block;font-weight:600;overflow-wrap:anywhere}.results small{display:block;color:var(--soft);overflow-wrap:anywhere}
 tbody td{vertical-align:top}tbody td.t input{margin-top:12px}tbody .icon{margin-top:4px}
+.sending{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.sending label{width:100%;max-width:420px}.sending p,.answer p{margin:0}.answer{display:flex;flex-direction:column;gap:12px;margin-top:6px}.part div>b+.text{display:block}

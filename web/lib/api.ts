@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import type { Book, Edit, ListedItem } from './catalog';
-import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog } from './follow-ups';
+import type { Change, FollowUp, FoundVisit, New, Notice, Preview, VisitLog } from './follow-ups';
 import { needed } from './needed';
 import { supabase } from './supabase';
 
@@ -20,16 +20,22 @@ export const visitLog = (id: string) => call<VisitLog[]>(`/api/follow-ups/${enco
 export const findItems = (words: string) => call<ListedItem[]>(`/api/parts-and-services?words=${encodeURIComponent(words)}`);
 export const importFile = (file: object) => call<{ added: number; already: number }>('/api/import', file);
 
+/** The customer's page. Nobody is signed in: the key in their link is what the API checks. */
+export const customerLink = (key: string, answers?: { approved: string[]; denied: string[] }) => ask<Notice>(`/api/links/${encodeURIComponent(key)}`, answers);
+
 /** Asks the API as the person signed in. It checks the token and who it belongs to. */
 async function call<T>(path: string, save?: object): Promise<Answer<T>> {
   const { data } = await (await supabase()).auth.getSession();
   if (!data.session) return signedOut(save);
+  return ask<T>(path, save, data.session.access_token);
+}
 
+async function ask<T>(path: string, save?: object, token?: string): Promise<Answer<T>> {
   let answer: Response;
   try {
     answer = await fetch(new URL(path, needed('API_URL')), {
       method: save ? 'POST' : 'GET',
-      headers: { authorization: `Bearer ${data.session.access_token}`, 'content-type': 'application/json' },
+      headers: { ...token && { authorization: `Bearer ${token}` }, 'content-type': 'application/json' },
       body: save && JSON.stringify(save),
       cache: 'no-store',
       signal: AbortSignal.timeout(15_000),

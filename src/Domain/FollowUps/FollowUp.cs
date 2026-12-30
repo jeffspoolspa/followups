@@ -44,6 +44,9 @@ public sealed class FollowUp
 
     public bool Sent => _history.OfType<FollowUpSent>().Any();
 
+    /// <summary>The random end of the customer's link, which is all that opens their page. Empty until it is sent.</summary>
+    public string? LinkKey { get; private set; }
+
     /// <summary>Only ever added to.</summary>
     public IReadOnlyList<FollowUpEvent> History => _history;
 
@@ -73,10 +76,10 @@ public sealed class FollowUp
     }
 
     /// <summary>As the store saved it, with its history and its issues' in the order they happened.</summary>
-    public static FollowUp Restore(Guid id, int version, Customer customer, Visit? visit, string? technician, bool equipmentOff, Guid? splitFrom,
+    public static FollowUp Restore(Guid id, int version, Customer customer, Visit? visit, string? technician, bool equipmentOff, Guid? splitFrom, string? linkKey,
         IReadOnlyList<Issue> issues, IEnumerable<DomainEvent> history)
     {
-        var followUp = new FollowUp(customer, visit, technician, equipmentOff, issues) { Id = id, Version = version, SplitFrom = splitFrom };
+        var followUp = new FollowUp(customer, visit, technician, equipmentOff, issues) { Id = id, Version = version, SplitFrom = splitFrom, LinkKey = linkKey };
         foreach (var happened in history)
             if (happened is FollowUpEvent mine) followUp._history.Add(mine);
             else if (happened is IssueEvent theirs) foreach (var issue in theirs.Issues) issue.Add(theirs);
@@ -220,8 +223,10 @@ public sealed class FollowUp
     // ---- Sending and answering -------------------------------------------------------------------------------------
 
     /// <summary>Everything to review goes to the customer as one link. From then on catalog changes no longer reach it.</summary>
-    public void Send(string to, Stamp stamp)
+    /// <param name="linkKey">Long and random, so it can't be guessed.</param>
+    public void Send(string to, string linkKey, Stamp stamp)
     {
+        Unless(to.Split('@') is [{ Length: > 0 }, { Length: > 0 }] && !to.Any(char.IsWhiteSpace), "That isn't an email address.");
         var sending = _issues.Where(i => i.Status == IssueStatus.ToReview).ToList();
         Unless(sending.Count > 0, "There is nothing here to send.");
         foreach (var issue in sending)
@@ -231,6 +236,7 @@ public sealed class FollowUp
             Ready(issue.Action);
         }
         sending.ForEach(i => i.Status = IssueStatus.WaitingOnCustomer);
+        LinkKey ??= linkKey;
         Raise(new FollowUpSent(Id, to, stamp));
     }
 
