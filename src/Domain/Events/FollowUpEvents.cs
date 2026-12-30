@@ -10,7 +10,7 @@ public sealed record FollowUpSubmitted(Guid FollowUpId, Stamp Stamp) : FollowUpE
 /// <summary>Kept on both follow-ups.</summary>
 public sealed record FollowUpSplit(Guid FollowUpId, Guid NewFollowUpId, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
 
-public sealed record FollowUpSent(Guid FollowUpId, string To, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
+public sealed record FollowUpSent(Guid FollowUpId, SendTo To, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
 
 /// <summary>Someone confirmed which visit it came from.</summary>
 public sealed record VisitLinked(Guid FollowUpId, Visit Visit, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);

@@ -33,7 +33,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Estimate | Record | The parts and services that fulfill one action, with their prices. The customer approves or denies it, and once approved it becomes one work order: the ION estimate it is linked to, or a new one if it isn't linked. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it. A denied one can be reopened and answered again, and the history keeps both. An approval stands. |
 | Linked record | Record | A pointer to a record in another system: an action's estimate or work order in ION, its task, the visit a follow-up came from, or the listed item an estimate line was picked from. |
-| Notice | View | What the customer reads: the visit, and each item with what was reported, the next step and the price. The email and the page its link opens are both made from it, but only the page shows prices. It never holds the technician's or the office's notes. |
+| Notice | View | What the customer reads: the visit, and each item with what was reported, the next step and the price. The email, the text and the page their link opens are all made from it, but only the page shows prices, and the text names no items. It never holds the technician's or the office's notes. |
 | Customer link | Record | The one address that opens a sent follow-up's page. It ends in a long random key, which is all that lets the customer in, so it holds no name or account number. |
 | Handled internally | Record | The office takes care of an issue without asking the customer, so it is left out of the notice. It is in progress until the office marks it done. |
 | Resolution | Record | How an issue ended: fixed, handled by the customer, no action needed, not an issue, or skipped. Skipped means it is real, but nothing will be done about it. |
@@ -73,10 +73,10 @@ in one transaction, and are its history.
 |---|---|---|---|
 | FollowUpSubmitted | Follow-up | SubmitFollowUp | ProposeActions |
 | FollowUpSplit | Follow-up, both of them | SplitFollowUp | Nothing |
-| FollowUpSent | Follow-up | SendToCustomer | EmailNotice |
+| FollowUpSent | Follow-up | SendToCustomer | NotifyCustomer |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | VisitLinked | Follow-up | LinkVisit | Nothing |
-| NoteAdded | Follow-up | AddNote, ImportFollowUps, SyncTickets, EmailNotice when an email didn't go | Nothing |
+| NoteAdded | Follow-up | AddNote, ImportFollowUps, SyncTickets, NotifyCustomer when an email or a text didn't go | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | CheckWorkOrders, and the office reviews |
 | EstimateEdited | Issue | EditEstimate, LinkWorkOrder and CheckSentEstimates when ION's lines replace ours | CheckWorkOrders |
 | WorkOrdersFound | Issue | CheckWorkOrders | Nothing, the office answers |
@@ -183,15 +183,15 @@ Starts when the office writes a note on a follow-up, at any stage. It changes no
 
 ### PreviewFollowUp
 
-Starts when the office opens the preview of a follow-up that is to review. It makes the notice and shows it as the email and the page, with the customer's email address from ION. It changes nothing, so it can be opened before every price is in.
+Starts when the office opens the preview of a follow-up that is to review. It makes the notice and shows it as the email, the text and the page, with the customer's email address and phone number from ION: the mobile number, or the office phone if there is no mobile. It changes nothing, so it can be opened before every price is in.
 
 ### SendToCustomer
 
-Starts when the office presses Send, after checking the address. The whole follow-up goes out as one link, and it can't be unsent. From then on catalog changes no longer reach it.
+Starts when the office presses Send, after checking the address and the phone number. It goes to either or both: clearing one leaves it out. The whole follow-up goes out as one link, the same in both, and it can't be unsent. From then on catalog changes no longer reach it.
 
-### EmailNotice
+### NotifyCustomer
 
-Starts on FollowUpSent, and emails the notice with the customer link. It is tried again until it goes, always with the same key, so the customer never gets a second email. If the address is refused, the office gets an email and a note on the follow-up, and takes the answers by phone.
+Starts on FollowUpSent, and emails and texts the notice with the customer link, to whichever the office chose. Each is tried again until it goes, always with the same key, so the customer never gets it twice. One that is refused, or a text that may not have gone, is noted on the follow-up. A text is refused once the customer has replied STOP. If neither the email nor the text is known to have gone, the office also gets an email, and takes the answers by phone.
 
 ### OpenLink
 

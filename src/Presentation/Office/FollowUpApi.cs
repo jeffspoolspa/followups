@@ -18,6 +18,9 @@ internal static class FollowUpApi
 {
     private const int MostResolved = 200;
 
+    /// <summary>Shown where the link goes in a text.</summary>
+    private const string NoLinkYet = "[their link]";
+
     public static void MapFollowUpApi(this WebApplication app)
     {
         app.MapGet("/api/follow-ups", async (bool? resolved, IFollowUps followUps, ICatalogs catalogs, CancellationToken cancel) =>
@@ -30,7 +33,7 @@ internal static class FollowUpApi
         app.MapGet("/api/follow-ups/{id:guid}/preview", async (Guid id, PreviewFollowUp preview, CancellationToken cancel) =>
         {
             var (notice, to) = await preview.Run(id, cancel);
-            return new { Email = NoticeEmail.For(notice, "#"), Page = CustomerApi.Shown(notice), To = to };   // there is no link until it is sent
+            return new { Email = NoticeEmail.For(notice, "#"), Text = NoticeText.For(notice, NoLinkYet), Page = CustomerApi.Shown(notice), To = to.Email, to.Phone };   // there is no link until it is sent
         }).AddEndpointFilter(Refusals.Say);
 
         app.MapGet("/api/follow-ups/{id:guid}/visits", async (Guid id, FindVisits find, CancellationToken cancel) =>
@@ -198,11 +201,11 @@ internal static class FollowUpApi
         }
     }
 
-    public sealed record Send(string To) : Change
+    public sealed record Send(string? To, string? Phone) : Change
     {
         public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
         {
-            await services.GetRequiredService<SendToCustomer>().Run(opened, To.Trim(), stamp, cancel);
+            await services.GetRequiredService<SendToCustomer>().Run(opened, new(To, Phone), stamp, cancel);
             return opened.FollowUpId;
         }
     }

@@ -390,9 +390,12 @@ public class CatalogApiTests : IAsyncDisposable
         await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "SAMPLE, PAT", equipmentOff = false,
             issues = new[] { new { catalogIssueId = calcium, note = "Private" }, new { catalogIssueId = dead, note = "" } } });
         var shown = await Only(web);
-        Assert.Equal("pat@example.com", (await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/preview")).GetProperty("to").GetString());
+        var preview = await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/preview");
+        Assert.Equal(("pat@example.com", "(912) 555-0142"), (preview.GetProperty("to").GetString(), preview.GetProperty("phone").GetString()));
+        Assert.Contains("[their link]", preview.GetProperty("text").GetString());
         await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "send", to = "not an address" });
-        await Change(web, shown, HttpStatusCode.OK, new { kind = "send", to = " pat@example.com " });
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "send", phone = "555-0142" });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "send", to = " pat@example.com ", phone = "" });
         await Change(web, await Only(web), HttpStatusCode.UnprocessableEntity, new { kind = "send", to = "pat@example.com" });
 
         var link = $"/api/links/{Assert.Single(_messages.Links)}";
@@ -430,15 +433,17 @@ public class CatalogApiTests : IAsyncDisposable
 
     private sealed class CustomersInMemory : ICustomers
     {
-        public Task<string?> EmailOf(Customer customer, CancellationToken cancel) => Task.FromResult<string?>("pat@example.com");
+        public Task<SendTo> ContactOf(Customer customer, CancellationToken cancel) => Task.FromResult(new SendTo("pat@example.com", "(912) 555-0142"));
     }
 
     private sealed class MessagesInMemory : IMessages
     {
         public List<string> Links { get; } = [];
-        public string? WhyNot(string to) => null;
-        public Task<bool> SendNotice(Guid key, string to, Application.FollowUps.Notice notice, string linkKey, CancellationToken cancel) { Links.Add(linkKey); return Task.FromResult(true); }
-        public Task TellOfficeNotSent(Guid key, Customer customer, string to, CancellationToken cancel) => Task.CompletedTask;
+        public string? WhyNot(SendTo to) => null;
+        public Task<Delivery> EmailNotice(Guid key, string email, Application.FollowUps.Notice notice, string linkKey, CancellationToken cancel) => Went(linkKey);
+        public Task<Delivery> TextNotice(Guid key, string phone, Application.FollowUps.Notice notice, string linkKey, CancellationToken cancel) => Went(linkKey);
+        private Task<Delivery> Went(string linkKey) { Links.Add(linkKey); return Task.FromResult(Delivery.Taken); }
+        public Task TellOfficeNotSent(Guid key, Customer customer, SendTo to, CancellationToken cancel) => Task.CompletedTask;
     }
 
     private sealed class ItemsInMemory : IPartsAndServices

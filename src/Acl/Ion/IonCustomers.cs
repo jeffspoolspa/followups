@@ -10,22 +10,25 @@ namespace Acl.Ion;
 /// <param name="ionservice">Has its address and this app's key.</param>
 public sealed class IonCustomers(HttpClient ionservice) : ICustomers
 {
-    public async Task<string?> EmailOf(Customer customer, CancellationToken cancel)
+    public async Task<SendTo> ContactOf(Customer customer, CancellationToken cancel)
     {
         try
         {
             using var answer = await ionservice.GetAsync($"v2/customers/{Uri.EscapeDataString(customer.Id)}", cancel);
-            if (answer.StatusCode == HttpStatusCode.NotFound) return null;
+            if (answer.StatusCode == HttpStatusCode.NotFound) return new(null);
             answer.EnsureSuccessStatusCode();
+            var customerThere = (await answer.Content.ReadFromJsonAsync<Row>(cancel))?.Customer;
             // ION's one field can hold several addresses. The office can change which one it goes to
-            return (await answer.Content.ReadFromJsonAsync<Row>(cancel))?.Customer.Email?.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            return new(customerThere?.Email?.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(),
+                // Most customers have only an office phone there, so that is offered too. The office can change or clear it
+                SendTo.PhoneIn(customerThere?.MobilePhone) ?? SendTo.PhoneIn(customerThere?.OfficePhone));
         }
         catch (Exception failed) when (failed is HttpRequestException or JsonException || (failed is TaskCanceledException && !cancel.IsCancellationRequested))
         {
-            throw new CantLookUp("The customer's email address", failed);
+            throw new CantLookUp("The customer's contact details", failed);
         }
     }
 
     private sealed record Row(Person Customer);
-    private sealed record Person(string? Email);
+    private sealed record Person(string? Email, string? MobilePhone, string? OfficePhone);
 }

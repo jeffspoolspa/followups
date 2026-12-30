@@ -83,7 +83,8 @@ summary{font-weight:600;cursor:pointer}.history{list-style:none;margin:10px 0 0;
 .stages{display:flex;flex-wrap:wrap;gap:4px;padding:12px 4px 10px}.stages button{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 14px;border-radius:20px;font-size:14px;font-weight:600;color:var(--soft);white-space:nowrap}.stages button:hover{background:var(--field)}.stages [aria-pressed=true]{background:var(--ink)!important;color:#fff}
 .count{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#e2e2e2;color:var(--ink);font-size:13px;line-height:1}
 .write{display:flex;align-items:flex-end;gap:10px}.write textarea{flex:1;background:var(--field)}
-.previewing{align-items:center}.previewing .views button{padding:0 20px}.subject{margin:0 0 10px;font-weight:600}.subject span{margin-right:8px}.email{display:block;width:100%;border:0;border-radius:22px;pointer-events:none}
+.previewing{flex-wrap:wrap;align-items:center}.previewing>*{flex:none}.previewing .views button{padding:0 20px}.subject{margin:0 0 10px;font-weight:600}.subject span{margin-right:8px}.email{display:block;width:100%;border:0;border-radius:22px;pointer-events:none}
+.text-message{width:fit-content;max-width:340px;margin:0;padding:14px 18px;border-radius:22px;background:var(--field);white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:820px){.part{grid-template-columns:1fr}}
 .title{align-items:center}.title>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}.title .pill{flex:none;min-width:104px}
 .visits li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}.visits p{margin:2px 0 0;color:var(--soft)}.hint-inline{color:var(--soft)}

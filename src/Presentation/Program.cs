@@ -47,7 +47,7 @@ builder.Services.AddSingleton<PreviewFollowUp>();
 builder.Services.AddSingleton<ICustomers>(_ => new IonCustomers(Ionservice()));
 builder.Services.AddSingleton(_ => Messages());
 builder.Services.AddSingleton<SendToCustomer>();
-builder.Services.AddSingleton<EmailNotice>();
+builder.Services.AddSingleton<NotifyCustomer>();
 builder.Services.AddSingleton<OpenLink>();
 builder.Services.AddSingleton<RecordOutcome>();
 builder.Services.AddSingleton<ImportCatalog>();

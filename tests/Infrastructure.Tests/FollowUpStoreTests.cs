@@ -227,7 +227,7 @@ public class FollowUpStoreTests : IAsyncLifetime
         var id = await new SubmitFollowUp(_followUps, _catalogs).Run(submission, Office);
         await _starts.Run();
         var send = new SendToCustomer(_followUps, _messages);
-        await send.Run(new(id, (await _followUps.Get(id, default)).Version), "pat@example.com", Office);
+        await send.Run(new(id, (await _followUps.Get(id, default)).Version), new("pat@example.com", "912-555-0142"), Office);
 
         _messages.Down = true;
         await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
@@ -235,6 +235,7 @@ public class FollowUpStoreTests : IAsyncLifetime
         await _starts.Run();
         await _starts.Run();
         var (key, to, notice, link) = Assert.Single(_messages.Sent);
+        Assert.Equal((key, "(912) 555-0142", link), Assert.Single(_messages.Texts));   // it went once, though the email was down
         var sent = await _followUps.Get(id, default);
         Assert.Equal((sent.History.OfType<FollowUpSent>().Single().Id, "pat@example.com", sent.LinkKey), (key, to, link));
         Assert.Equal(IssueStatus.WaitingOnCustomer, sent.Status);
@@ -260,17 +261,20 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Equal((IssueStatus.InProgress, Answer.Approved), ((await _followUps.Get(id, default)).Status, Assert.Single((await new OpenLink(_followUps, _catalogs).Run(link)).Items).Answer));
     }
 
-    [Fact]
-    public async Task A_refused_address_is_told_to_the_office_and_noted_once()
+    [Theory]
+    [InlineData(Delivery.Taken, 0, "The email to pat@example.com didn't go.")]
+    [InlineData(Delivery.Refused, 1, "The email to pat@example.com didn't go. The text to (912) 555-0142 didn't go. Call the customer and record their answers here.")]
+    [InlineData(Delivery.Unsure, 1, "The email to pat@example.com didn't go. The text to (912) 555-0142 may not have gone. Call the customer and record their answers here.")]
+    public async Task What_did_not_go_is_noted_once_and_the_office_is_told_if_nothing_did(Delivery text, int told, string noted)
     {
         var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("7", "SAMPLE, PAT"), null, null, false, [new(Calcium.Id, "", [])]), Office);
         await _starts.Run();
-        _messages.Refuse = true;
-        await new SendToCustomer(_followUps, _messages).Run(new(id, (await _followUps.Get(id, default)).Version), "pat@example.com", Office);
+        (_messages.Refuse, _messages.Text) = (true, text);
+        await new SendToCustomer(_followUps, _messages).Run(new(id, (await _followUps.Get(id, default)).Version), new("pat@example.com", "912-555-0142"), Office);
         await _starts.Run();
         await _starts.Run();
-        Assert.Equal(1, _messages.Told);
-        Assert.Contains("didn't go", Assert.Single((await _followUps.Get(id, default)).History.OfType<NoteAdded>()).Text);
+        Assert.Equal(told, _messages.Told);
+        Assert.Equal(noted, Assert.Single((await _followUps.Get(id, default)).History.OfType<NoteAdded>()).Text);
     }
 
     [Fact]
@@ -468,15 +472,25 @@ public class FollowUpStoreTests : IAsyncLifetime
         public bool Down { get; set; }
         public bool Refuse { get; set; }
 
-        public string? WhyNot(string to) => null;
+        public List<(Guid Key, string Phone, string Link)> Texts { get; } = [];
+        public Delivery Text { get; set; } = Delivery.Taken;
 
-        public Task<bool> SendNotice(Guid key, string to, Notice notice, string linkKey, CancellationToken cancel)
+        public string? WhyNot(SendTo to) => null;
+
+        public async Task<Delivery> EmailNotice(Guid key, string to, Notice notice, string linkKey, CancellationToken cancel)
         {
             if (Down) throw new HttpRequestException();
             if (!Refuse) Sent.Add((key, to, notice, linkKey));
-            return Task.FromResult(!Refuse);
+            return Refuse ? Delivery.Refused : Delivery.Taken;
         }
 
-        public Task TellOfficeNotSent(Guid key, Customer customer, string to, CancellationToken cancel) { Told++; return Task.CompletedTask; }
+        /// <summary>The same key never makes a second text, as in commsservice.</summary>
+        public async Task<Delivery> TextNotice(Guid key, string phone, Notice notice, string linkKey, CancellationToken cancel)
+        {
+            if (!Texts.Contains((key, phone, linkKey))) Texts.Add((key, phone, linkKey));
+            return Text;
+        }
+
+        public Task TellOfficeNotSent(Guid key, Customer customer, SendTo to, CancellationToken cancel) { Told++; return Task.CompletedTask; }
     }
 }

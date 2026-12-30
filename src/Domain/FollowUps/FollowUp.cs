@@ -423,9 +423,9 @@ public sealed class FollowUp
 
     /// <summary>Everything to review goes to the customer as one link. From then on catalog changes no longer reach it.</summary>
     /// <param name="linkKey">Long and random, so it can't be guessed.</param>
-    public void Send(string to, string linkKey, Stamp stamp)
+    public void Send(SendTo to, string linkKey, Stamp stamp)
     {
-        Unless(to.Split('@') is [{ Length: > 0 }, { Length: > 0 }] && !to.Any(char.IsWhiteSpace), "That isn't an email address.");
+        to = SendTo.Checked(to.Email, to.Phone);
         var sending = _issues.Where(i => i.Status == IssueStatus.ToReview).ToList();
         Unless(sending.Count > 0, "There is nothing here to send.");
         foreach (var issue in sending)
