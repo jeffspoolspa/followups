@@ -35,9 +35,10 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Linked record | Record | A pointer to a record in another system: an action's estimate or work order in ION, its task, the visit a follow-up came from, or the listed item an estimate line was picked from. |
 | Notice | View | What the customer reads: the visit, and each item with what was reported, the next step and the price. The email, the text and the page their link opens are all made from it, but only the page shows prices, and the text names no items. It never holds the technician's or the office's notes. |
 | Customer link | Record | The one address that opens a sent follow-up's page. It ends in a long random key, which is all that lets the customer in, so it holds no name or account number. |
-| Conversation | Record | One follow-up's messages with its customer, by text and by email, from the moment it is sent. It sits beside the follow-up. It keeps only where the customer is reached, when they last replied and when the office last looked. |
+| Conversation | Record | One follow-up's texts, emails and calls with its customer, from the moment it is sent. It sits beside the follow-up, and keeps only when the customer last replied and how far the office has looked, for texts, emails and calls each. |
 | Message | View | One text or email in a conversation, from the customer or from us. commsservice has them all, so they are read live each time and never saved here. |
-| Reply | View | A message from the customer. It never approves or declines anything and never moves an issue: the office reads it and records the answer. |
+| Call | View | One phone call with the customer, either way: when it was, whether it was answered, how long it took, and commsservice's summary of it if it was recorded. It is only shown. Nobody is called from here. |
+| Reply | View | A message or a call from the customer. It never approves or declines anything and never moves an issue: the office reads it and records the answer. |
 | Handled internally | Record | The office takes care of an issue without asking the customer, so it is left out of the notice. It is in progress until the office marks it done. |
 | Resolution | Record | How an issue ended: fixed, handled by the customer, no action needed, not an issue, or skipped. Skipped means it is real, but nothing will be done about it. |
 | Office note | Event | What the office wrote on a follow-up, such as a call with the customer, with who and when. The technician's own words stay on the issue. |
@@ -199,15 +200,15 @@ Starts on FollowUpSent, and emails and texts the notice with the customer link, 
 
 ### CheckReplies
 
-Runs every five minutes. For each follow-up that was sent and isn't resolved, it asks commsservice what came in from the phone number and the email address it was sent to since the last check. A new reply marks the follow-up as replied, until the office looks. If commsservice doesn't answer, it asks again the next time from the same point, so nothing is missed. It never sends anything.
+Runs every five minutes. For each follow-up that was sent and isn't resolved, it asks commsservice for the latest text, email and call from the phone number and the email address it was sent to. One later than what the office has seen marks the follow-up as replied, until the office opens it. If commsservice doesn't answer, the next check finds the same reply, so nothing is missed. It never sends anything.
 
 ### ReadConversation
 
-Starts when the office opens a follow-up that was sent, resolved ones included. It shows the texts and emails with that number and address since it was sent, oldest first, both ways: also what was typed in RingCentral or Gmail, but not what another app sent, such as an invoice. A reply can't say which follow-up it is about, so a customer with two sent follow-ups shows it on both. If texts or emails can't be read, the page says which. Opening it marks the replies as seen.
+Starts when the office opens a follow-up that was sent, resolved ones included. It shows the texts, emails and calls with that number and address since it was sent, oldest first, both ways: also what was typed in RingCentral or Gmail, but not what another app sent through commsservice, such as an invoice. A reply can't say which follow-up it is about, so a customer with two sent follow-ups shows it on both. If texts, emails or calls can't be read, the page says which. SeeReplies marks what was shown as seen.
 
 ### WriteMessage
 
-Starts when the office writes to the customer from a follow-up that was sent, by text or by email, to where that follow-up went. It goes once, right away. If it is refused, such as after a STOP, the page says so and keeps what was typed, and nothing goes out later by itself. The history keeps that a message was sent, by whom and when. The words stay in commsservice.
+Starts when the office writes to the customer from a follow-up that was sent, by text or by email, to where that follow-up went. An email answers the customer's latest one, so it lands in the same thread. It goes once, right away. If it is refused, such as after a STOP, the page says so and keeps what was typed, and nothing goes out later by itself. The history keeps that a message was sent, by whom and when. The words stay in commsservice.
 
 ### OpenLink
 

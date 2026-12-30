@@ -23,6 +23,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             CatalogChanged e => new { edit = e.Edit.GetType().Name, change = (object)e.Edit },
             FollowUpSplit e => new Facts { FollowUpId = e.FollowUpId, NewFollowUpId = e.NewFollowUpId },
             FollowUpSent e => new Facts { FollowUpId = e.FollowUpId, To = e.To.Email, Phone = e.To.Phone },
+            MessageWritten e => new Facts { FollowUpId = e.FollowUpId, MessageId = e.MessageId, Way = e.Way },
             NoteAdded e => new Facts { FollowUpId = e.FollowUpId, Text = e.Text },
             VisitLinked e => new Facts { FollowUpId = e.FollowUpId, Visit = e.Visit },
             FollowUpEvent e => new Facts { FollowUpId = e.FollowUpId },
@@ -85,6 +86,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             nameof(FollowUpSubmitted) => new FollowUpSubmitted(facts.FollowUpId!.Value, stamp),
             nameof(FollowUpSplit) => new FollowUpSplit(facts.FollowUpId!.Value, facts.NewFollowUpId!.Value, stamp),
             nameof(FollowUpSent) => new FollowUpSent(facts.FollowUpId!.Value, new(facts.To, facts.Phone), stamp),
+            nameof(MessageWritten) => new MessageWritten(facts.FollowUpId!.Value, facts.MessageId!.Value, facts.Way!.Value, stamp),
             nameof(NoteAdded) => new NoteAdded(facts.FollowUpId!.Value, facts.Text!, stamp),
             nameof(VisitLinked) => new VisitLinked(facts.FollowUpId!.Value, facts.Visit!, stamp),
             nameof(FollowUpResolved) => new FollowUpResolved(facts.FollowUpId!.Value, stamp),
@@ -119,6 +121,8 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         public string? To { get; init; }
         public string? Phone { get; init; }
         public string? Text { get; init; }
+        public Guid? MessageId { get; init; }
+        public Way? Way { get; init; }
         public Visit? Visit { get; init; }
         public PlannedVisit? Planned { get; init; }
         public IReadOnlyList<Guid>? IssueIds { get; init; }

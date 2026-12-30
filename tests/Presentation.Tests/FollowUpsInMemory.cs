@@ -41,3 +41,11 @@ internal sealed class WorkOrdersInMemory : IWorkOrders
     public Task<IReadOnlyList<ListedWorkOrder>> Find(Customer customer, DateOnly since, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ListedWorkOrder>>(Has);
     public Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel) => Task.FromResult(new Made(new("ION", "work order", $"{++Made}00"), null));
 }
+
+internal sealed class ConversationsInMemory : IConversations
+{
+    private readonly Dictionary<Guid, Conversation> _saved = [];
+    public Task<IReadOnlyDictionary<Guid, Conversation>> Of(IReadOnlyCollection<Guid> followUpIds, CancellationToken cancel) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, Conversation>>(followUpIds.ToDictionary(id => id, id => _saved.GetValueOrDefault(id) ?? new(id)));
+    public Task Save(Conversation conversation, CancellationToken cancel) { _saved[conversation.FollowUpId] = conversation; return Task.CompletedTask; }
+}

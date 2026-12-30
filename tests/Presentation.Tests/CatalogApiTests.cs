@@ -22,6 +22,7 @@ public class CatalogApiTests : IAsyncDisposable
     private readonly FollowUpsInMemory _followUps = new();
     private readonly VisitsInMemory _visits = new();
     private readonly WorkOrdersInMemory _orders = new();
+    private readonly ConversationsInMemory _conversations = new();
     private MessagesInMemory? _messages;
     private readonly Supabase _supabase = new();
     private readonly WebApplicationFactory<Program> _app;
@@ -41,11 +42,12 @@ public class CatalogApiTests : IAsyncDisposable
             services.AddSingleton<ICatalogs>(_catalogs);
             services.AddSingleton<IFollowUps>(_followUps);
             services.AddSingleton<IEvents>(_followUps);
+            services.AddSingleton<IConversations>(_conversations);
             services.AddSingleton<IVisits>(_visits);
             services.AddSingleton<IWorkOrders>(_orders);
             services.AddSingleton<IPartsAndServices>(new ItemsInMemory());
             services.AddSingleton<ICustomers>(new CustomersInMemory());
-            if (_messages is not null) services.AddSingleton<IMessages>(_messages);
+            if (_messages is not null) services.AddSingleton<IMessages>(_messages).AddSingleton<ITalk>(_messages);
             services.AddHttpClient<SupabaseAccounts>().ConfigurePrimaryHttpMessageHandler(() => _supabase);
         });
     });
@@ -399,6 +401,23 @@ public class CatalogApiTests : IAsyncDisposable
         await Change(web, await Only(web), HttpStatusCode.UnprocessableEntity, new { kind = "send", to = "pat@example.com" });
 
         var link = $"/api/links/{Assert.Single(_messages.Links)}";
+        await _app.Services.GetRequiredService<Application.FollowUps.CheckReplies>().Run();
+        shown = await Only(web);
+        Assert.True(shown.GetProperty("replied").GetBoolean());
+        var at = $"/api/follow-ups/{shown.GetProperty("id").GetGuid()}";
+        var talk = await web.GetFromJsonAsync<JsonElement>($"{at}/conversation");
+        Assert.Equal(["Thursday?", null], talk.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("text").GetString()));
+        Assert.Equal("Missed", talk.GetProperty("messages")[1].GetProperty("call").GetProperty("how").GetString());
+        Assert.Equal("Email", Assert.Single(talk.GetProperty("unread").EnumerateArray()).GetString());
+        Assert.Equal(HttpStatusCode.OK, (await web.PostAsJsonAsync($"{at}/conversation/seen", talk.GetProperty("upTo"))).StatusCode);
+        Assert.False((await Only(web)).GetProperty("replied").GetBoolean());
+        var message = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.OK, (await web.PostAsJsonAsync($"{at}/messages", new { id = message, byEmail = true, text = " Yes " })).StatusCode);
+        Assert.Equal((message, Way.Email, "pat@example.com", "Yes"), Assert.Single(_messages.Wrote));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await web.PostAsJsonAsync($"{at}/messages", new { id = message, byEmail = false, text = "No phone" })).StatusCode);
+        Assert.Contains("Emailed the customer", (await Only(web)).GetProperty("timeline").EnumerateArray().Select(e => e.GetProperty("said").GetString()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync($"{at}/conversation")).StatusCode);
+
         var customer = As(null);
         Assert.Equal(HttpStatusCode.NotFound, (await customer.GetAsync("/api/links/guess")).StatusCode);
         var page = await customer.GetStringAsync(link);
@@ -436,8 +455,16 @@ public class CatalogApiTests : IAsyncDisposable
         public Task<SendTo> ContactOf(Customer customer, CancellationToken cancel) => Task.FromResult(new SendTo("pat@example.com", "(912) 555-0142"));
     }
 
-    private sealed class MessagesInMemory : IMessages
+    private sealed class MessagesInMemory : IMessages, ITalk
     {
+        public static readonly DateTimeOffset RepliedAt = new(2100, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        public List<(Guid Id, Way Way, string To, string Text)> Wrote { get; } = [];
+        public Delivery Ends { get; set; } = Delivery.Taken;
+        public Task<Talk> Read(SendTo with, DateTimeOffset since, CancellationToken cancel) => Task.FromResult(new Talk(
+            [new("t1", Way.Text, RepliedAt, true, "Thursday?", null, null), new("c1", Way.Call, RepliedAt, false, null, null, null, new(CallEnd.Missed, 20))], [Way.Email]));
+        public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, CancellationToken cancel) => Task.FromResult<Reply?>(way == Way.Text ? new("t1", RepliedAt, null) : null);
+        public Task<Delivery> Write(Guid id, Way way, string to, string text, Reply? answers, CancellationToken cancel) { Wrote.Add((id, way, to, text)); return Task.FromResult(Ends); }
+
         public List<string> Links { get; } = [];
         public string? WhyNot(SendTo to) => null;
         public Task<Delivery> EmailNotice(Guid key, string email, Application.FollowUps.Notice notice, string linkKey, CancellationToken cancel) => Went(linkKey);

@@ -237,6 +237,43 @@ public sealed class FollowUp
         Raise(new NoteAdded(Id, text.Trim(), stamp));
     }
 
+    // ---- Talking with the customer ---------------------------------------------------------------------------------
+
+    private const int LongestText = 1000;
+
+    /// <summary>Where it went, which is where the customer replies from. Sent more than once, the latest of each.</summary>
+    public SendTo? SentTo => Sent ? _history.OfType<FollowUpSent>().Select(e => e.To).Aggregate((was, now) => new(now.Email ?? was.Email, now.Phone ?? was.Phone)) : null;
+
+    /// <summary>When it first went, which is where its conversation starts.</summary>
+    public DateTimeOffset? SentAt => _history.OfType<FollowUpSent>().FirstOrDefault()?.Stamp.At;
+
+    /// <summary>Where the office can write to the customer this way.</summary>
+    public string AddressFor(Way way)
+    {
+        Unless(SentTo is not null, "Send the follow-up first.");
+        return way switch
+        {
+            Way.Text => SentTo!.Phone ?? throw new RuleBroken("This follow-up wasn't sent to a phone number."),
+            Way.Email => SentTo!.Email ?? throw new RuleBroken("This follow-up wasn't sent to an email address."),
+            _ => throw new RuleBroken("Calls can't be made from here."),
+        };
+    }
+
+    /// <summary>What the office wrote, as it can go.</summary>
+    public static string Checked(Way way, string text)
+    {
+        text = text.Trim();
+        Unless(text.Length > 0, "Write something first.");
+        Unless(way != Way.Text || text.Length <= LongestText, $"A text can have {LongestText} characters at most. Send this by email.");
+        return text;
+    }
+
+    /// <summary>It went. Doing it again changes nothing.</summary>
+    public void MessageSent(Guid messageId, Way way, Stamp stamp)
+    {
+        if (_history.OfType<MessageWritten>().All(e => e.MessageId != messageId)) Raise(new MessageWritten(Id, messageId, way, stamp));
+    }
+
     // ---- Its visit -------------------------------------------------------------------------------------------------
 
     private static readonly TimeZoneInfo OfficeTime = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
