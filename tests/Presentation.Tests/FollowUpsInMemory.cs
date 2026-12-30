@@ -40,6 +40,7 @@ internal sealed class WorkOrdersInMemory : IWorkOrders
 
     public Task<IReadOnlyList<ListedWorkOrder>> Find(Customer customer, DateOnly since, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ListedWorkOrder>>(Has);
     public Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel) => Task.FromResult(new Made(new("ION", "work order", $"{++Made}00"), null));
+    public Task<Accepted> Accept(Guid key, LinkedRecord estimate, CancellationToken cancel) => Task.FromResult(new Accepted(50, null));
 }
 
 internal sealed class ConversationsInMemory : IConversations

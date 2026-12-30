@@ -77,6 +77,49 @@ public class IonWorkOrdersTests
         await Assert.ThrowsAsync<HttpRequestException>(() => down.Orders.Make(Guid.NewGuid(), New(WorkStage.Scheduled, "4"), default));
     }
 
+    private static readonly LinkedRecord Approved = new("ION", "work order", "5");
+    private const string Plan = """{"seen":"9f2c","changes":[{"field":"typeId","before":"41172 ESTIMATE","after":"35197"}],"totalAfter":50.00}""";
+
+    [Fact]
+    public async Task An_approved_estimate_is_made_a_general_work_order_as_it_was_seen()
+    {
+        using var ion = new Ionservice("""{"state":"Done","ionId":"5"}""") { Preview = Plan };
+        var key = Guid.NewGuid();
+        Assert.Equal(new Accepted(50, null), await ion.Orders.Accept(key, Approved, default));
+        Assert.Equal(["https://ion.test/v2/work-orders/5/changes/preview", "https://ion.test/v2/work-orders/5/changes"], ion.Asked);
+        Assert.Equal(($"{key}:9f2c", """{"seen":"9f2c","typeId":"35197","billingTypeId":"1"}"""), (ion.Key, ion.Body));
+    }
+
+    [Fact]
+    public async Task One_already_changed_is_done_without_asking_again()
+    {
+        using var ion = new Ionservice("{}") { Preview = """{"seen":"9f2c","changes":[],"totalAfter":50.00}""" };
+        Assert.Equal(new Accepted(50, null), await ion.Orders.Accept(Guid.NewGuid(), Approved, default));
+        Assert.Single(ion.Asked);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, """{"state":"Failed","error":"work order 5 changed in ION since the preview"}""", "changed in ION since")]
+    [InlineData(HttpStatusCode.OK, """{"state":"Done","ionId":"5","error":"differs: typeId 41172"}""", "it differs: typeId 41172")]
+    [InlineData(HttpStatusCode.OK, """{"state":"Unknown"}""", "without answering")]
+    [InlineData(HttpStatusCode.Conflict, """{"title":"Writes.Refused","detail":"work order 5 already has invoice 9"}""", "already has invoice 9")]
+    [InlineData(HttpStatusCode.Conflict, """{"title":"Writes.SwitchedOff","detail":"Writes:Execute:WorkOrderEdit is off"}""", "ION couldn't take it.")]
+    public async Task One_ION_would_not_change_says_why(HttpStatusCode status, string answer, string why)
+    {
+        using var ion = new Ionservice(answer, status) { Preview = Plan };
+        var (total, refused) = await ion.Orders.Accept(Guid.NewGuid(), Approved, default);
+        Assert.Null(total);
+        Assert.Contains(why, refused);
+    }
+
+    [Fact]
+    public async Task A_change_not_known_to_be_saved_is_tried_again()
+    {
+        using var waiting = new Ionservice("""{"state":"Pending"}""", HttpStatusCode.Accepted) { Preview = Plan };
+        using var down = new Ionservice("{}", HttpStatusCode.ServiceUnavailable);
+        foreach (var ion in new[] { waiting, down }) await Assert.ThrowsAsync<HttpRequestException>(() => ion.Orders.Accept(Guid.NewGuid(), Approved, default));
+    }
+
     private static NewWorkOrder New(WorkStage stage, string item) =>
         new(Pat, stage, new(2026, 12, 30), "Clean: Calcium", Estimate.Restore(Guid.NewGuid(), [new("Labor", 2, 50, false, new("ION", "item", item))], false, null));
 
@@ -93,7 +136,9 @@ public class IonWorkOrdersTests
         }
 
         private HttpClient Client => new(this, disposeHandler: false) { BaseAddress = new("https://ion.test/") };
-        public IonWorkOrders Orders => new(Client, _items);
+        public IonWorkOrders Orders => new(Client, Client, _items);
+        /// <summary>What a preview is answered with, if not the same.</summary>
+        public string? Preview { get; init; }
         public List<string> Asked { get; } = [];
         public string? Key { get; private set; }
         public string? Body { get; private set; }
@@ -102,7 +147,8 @@ public class IonWorkOrdersTests
         {
             var list = request.RequestUri!.AbsolutePath == "/v2/items";
             Asked.Add(request.RequestUri.ToString());
-            if (request.Content is { } sent) (Body, Key) = (await sent.ReadAsStringAsync(cancel), request.Headers.GetValues("Idempotency-Key").Single());
+            if (Preview is not null && request.RequestUri.AbsolutePath.EndsWith("/preview")) return new(HttpStatusCode.OK) { Content = new StringContent(Preview, System.Text.Encoding.UTF8, "application/json") };
+            if (request.Content is { } sent && request.Headers.Contains("Idempotency-Key")) (Body, Key) = (await sent.ReadAsStringAsync(cancel), request.Headers.GetValues("Idempotency-Key").Single());
             return new(list ? HttpStatusCode.OK : _status) { Content = new StringContent(list ? Items : _answer, System.Text.Encoding.UTF8, "application/json") };
         }
 
