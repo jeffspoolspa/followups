@@ -68,6 +68,12 @@ internal static class FollowUpApi
         app.MapGet("/api/follow-ups/{id:guid}/actions/{actionId:guid}/work-orders", async (Guid id, Guid actionId, FindWorkOrders find, CancellationToken cancel) =>
             (await find.Run(id, actionId, cancel)).Select(c => new { c.Order.Link.Id, c.Order.Date, Stage = c.Order.Stage.ToString(), c.Order.Work, c.Order.About, c.Order.Total, c.Order.Sent, Lines = c.Order.Lines.Select(l => l.Item), c.Possible })).AddEndpointFilter(Refusals.Say);
 
+        app.MapGet("/api/follow-ups/{id:guid}/tasks", async (Guid id, FindTasks find, CancellationToken cancel) =>
+            (await find.Run(id, cancel)).Select(t => new { t.Link.Id, t.Work, t.Repeats, t.Technician, t.Note })).AddEndpointFilter(Refusals.Say);
+
+        app.MapGet("/api/follow-ups/{id:guid}/visits-to-move", async (Guid id, FindVisitsToMove find, CancellationToken cancel) =>
+            (await find.Run(id, cancel)).Select(f => new { f.Visit.Link.Id, f.Visit.Date, f.Visit.Technician, f.Work })).AddEndpointFilter(Refusals.Say);
+
         app.MapGet("/api/technicians", async (StartAction start, CancellationToken cancel) =>
             (await start.Technicians(cancel)).Select(t => new { t.Link.Id, t.Name })).AddEndpointFilter(Refusals.Say);
 
@@ -105,6 +111,8 @@ internal static class FollowUpApi
     [JsonDerivedType(typeof(Internal), "internal")]
     [JsonDerivedType(typeof(Done), "done")]
     [JsonDerivedType(typeof(Started), "start")]
+    [JsonDerivedType(typeof(TaskNote), "tasknote")]
+    [JsonDerivedType(typeof(Move), "move")]
     [JsonDerivedType(typeof(Reopen), "reopen")]
     [JsonDerivedType(typeof(Estimate), "estimate")]
     [JsonDerivedType(typeof(Split), "split")]
@@ -176,12 +184,31 @@ internal static class FollowUpApi
         }
     }
 
-    /// <summary>Sends someone for an action that needs no estimate.</summary>
+    /// <summary>Sends someone on a quality control visit.</summary>
     public sealed record Started(Guid ActionId, DateOnly Date, string TechnicianId, string Check) : Change
     {
         public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
         {
-            await services.GetRequiredService<StartAction>().Run(opened, ActionId, Date, TechnicianId, Check, stamp, cancel);
+            await services.GetRequiredService<StartAction>().QualityControl(opened, ActionId, Date, TechnicianId, Check, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    /// <summary>Replaces the whole note on one of the customer's tasks.</summary>
+    public sealed record TaskNote(Guid ActionId, string TaskId, string Was, string Note) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<StartAction>().TaskNote(opened, ActionId, TaskId, Was, Note, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record Move(Guid ActionId, string VisitId, DateOnly Date, string TechnicianId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<StartAction>().Reschedule(opened, ActionId, VisitId, Date, TechnicianId, stamp, cancel);
             return opened.FollowUpId;
         }
     }
@@ -294,15 +321,23 @@ internal static class FollowUpApi
             i.Id, CatalogIssueId = i.Entry?.Id, i.Name, Within = Within(i, catalog), i.Other?.TypeId, i.Other?.SubtypeId, i.Note, Photos = i.Photos.Select(p => p.Key),
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsLink, i.NeedsMatch, i.CanReopen, i.Internal, i.Visited,
         }),
-        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, SentThere = f.SentThere(a),
+        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, Tool = a.Chosen.Tool.ToString(), a.Estimate?.Lines, a.Estimate?.Total, SentThere = f.SentThere(a),
             NeedsPrice = a.Estimate?.NeedsPrice == true && f.SentThere(a) is null, NeedsPicking = FollowUp.NeedsPicking(a),
             Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null,
             Order = a.Link?.Id, Possible = f.PossibleMatches(a).Count, CanUnlink = f.CanUnlink(a), BeingMade = f.BeingMade(a), NotMade = f.WhyNotMade(a),
-            Visit = f.VisitFor(a.Id) is { } p ? new { p.Visit.Date, Technician = p.Visit.Technician.Name, p.Visit.Check } : null }),
+            Started = Input(f.StartOf(a.Id)?.Input) }),
         ReadOut = Notice.Handling(1),   // the office reads this to a customer who declines
         Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
         Timeline = f.Timeline.Where(e => e is not NoteAdded).Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f),
-            LogOf = e is RecordLinked { Action: { Estimate: null } visited } ? visited.Id : (Guid?)null }),
+            LogOf = e is RecordLinked { Action: { Chosen.Tool: Tool.CreateQualityControl or Tool.RescheduleVisit } visited } ? visited.Id : (Guid?)null }),
+    };
+
+    private static object? Input(ToolInput? input) => input switch
+    {
+        QualityControlInput i => new { i.Date, Technician = i.Technician.Name, i.Check },
+        RescheduleInput i => new { i.Date, Technician = i.Technician.Name, From = new { i.Visit.Date, i.Visit.Technician } },
+        TaskNoteInput i => new { i.Was, i.Note },
+        _ => null,
     };
 
     /// <summary>The subtype an issue is in. For Other, as much of its place as the technician picked.</summary>
@@ -314,6 +349,7 @@ internal static class FollowUpApi
     private static string Said(DomainEvent happened, FollowUp on)
     {
         static string Day(DateOnly date) => date.ToString("MMM d", CultureInfo.InvariantCulture);
+        static string Text(string note) => note.Length > 0 ? $"“{note}”" : "none";
         static string Names(IssueEvent e) => string.Join(" and ", e.Issues.Select(i => i.Name));
         return happened switch
         {
@@ -329,12 +365,14 @@ internal static class FollowUpApi
             IssueChanged e => $"Changed {e.Was!.Name} to {e.Now.Name}",
             EstimateApproved e => $"Approved {e.Action.Chosen.Name}",
             EstimateDenied e => $"Declined {e.Action.Chosen.Name}",
-            ActionStarted e => $"Started {e.Action.Chosen.Name} for {Day(e.Visit.Date)} by {e.Visit.Technician.Name}",
+            ActionStarted { Input: QualityControlInput i } e => $"Started {e.Action.Chosen.Name} for {Day(i.Date)} by {i.Technician.Name}",
+            ActionStarted { Input: RescheduleInput i } e => $"Started {e.Action.Chosen.Name}: from {Day(i.Visit.Date)} by {i.Visit.Technician} to {Day(i.Date)} by {i.Technician.Name}",
+            ActionStarted { Input: TaskNoteInput i } e => $"Started {e.Action.Chosen.Name}. New note: {Text(i.Note)}. Old note: {Text(i.Was)}",
             WorkOrdersFound { Records: [] } => "What may have matched is no longer in ION",
             WorkOrdersFound e => $"Found {e.Records.Count} possible {(e.Records.Count == 1 ? "match" : "matches")} in ION for {e.Action.Chosen.Name}",
             MatchesDismissed e => $"None of those found in ION is for {e.Action.Chosen.Name}",
             WorkOrderAsked e => $"Asked to add the estimate for {e.Action.Chosen.Name} to ION",
-            WorkOrderRefused e => $"{e.Action.Chosen.Name} wasn't added to ION: {e.Why}",
+            WorkOrderRefused e => $"{e.Action.Chosen.Name} didn't go into ION: {e.Why}",
             RecordLinked e => $"Linked ION {e.Link.Kind} {e.Link.Id} to {e.Action.Chosen.Name}",
             LinkedEstimateSent e => $"ION sent the customer estimate {e.Link.Id} on {Day(e.Sent)}",
             RecordUnlinked e => $"Unlinked ION {e.Link.Kind} {e.Link.Id} from {e.Action.Chosen.Name}",

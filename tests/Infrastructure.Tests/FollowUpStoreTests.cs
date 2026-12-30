@@ -39,7 +39,7 @@ public class FollowUpStoreTests : IAsyncLifetime
     public FollowUpStoreTests()
     {
         _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System),
-            new(_followUps, _orders, _visits, TimeProvider.System), new(_followUps, _orders, TimeProvider.System));
+            new(_followUps, _orders, _visits, _visits, TimeProvider.System), new(_followUps, _orders, TimeProvider.System));
         _review = new(_followUps, _catalogs);
     }
 
@@ -377,13 +377,13 @@ public class FollowUpStoreTests : IAsyncLifetime
     [Fact]
     public async Task A_started_visit_is_scheduled_once_and_its_task_kept_on_the_action()
     {
-        var visit = new CatalogAction(Guid.NewGuid(), "Quality control visit", NeedsEstimate: false);
+        var visit = new CatalogAction(Guid.NewGuid(), "Quality control visit", Tool.CreateQualityControl);
         await Edit(new SaveAction(visit), new SetMatches(Calcium.Id, [visit.Id]));
         await _starts.Run();
         var followUp = await Submit(Calcium);
-        var (start, action) = (new StartAction(_followUps, _visits), followUp.Actions[0].Id);
-        await Assert.ThrowsAsync<RuleBroken>(() => start.Run(Now(followUp), action, new(2026, 12, 30), "nobody", "Look at the cell", Office));
-        await start.Run(Now(followUp), action, new(2026, 12, 30), "9", "Look at the cell", Office);
+        var (start, action) = (Start, followUp.Actions[0].Id);
+        await Assert.ThrowsAsync<RuleBroken>(() => start.QualityControl(Now(followUp), action, new(2026, 12, 30), "nobody", "Look at the cell", Office));
+        await start.QualityControl(Now(followUp), action, new(2026, 12, 30), "9", "Look at the cell", Office);
         _visits.Down = true;
         await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
         _visits.Down = false;
@@ -396,7 +396,70 @@ public class FollowUpStoreTests : IAsyncLifetime
         await _review.Reopen(Now(followUp), followUp.Issues[0].Id, Office);
         followUp = await _followUps.Get(followUp.Id, default);
         Assert.Equal((IssueStatus.ToReview, null), (followUp.Status, followUp.Actions[0].Link));
-        Assert.Equal((new PlannedVisit(new(2026, 12, 30), VisitsInMemory.Alex, "Look at the cell"), task), followUp.VisitFor(action));   // its log can still be read
+        Assert.Equal((new QualityControlInput(new(2026, 12, 30), VisitsInMemory.Alex, "Look at the cell"), task), followUp.StartOf(action));   // its log can still be read
+    }
+
+    private StartAction Start => new(_followUps, _visits, _visits, new(_followUps, _visits, new FixedClock()));
+
+    private sealed class FixedClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Office.At; }
+
+    [Fact]
+    public async Task A_new_note_replaces_the_one_the_office_saw_and_finishes_the_action()
+    {
+        var change = new CatalogAction(Guid.NewGuid(), "Change the note", Tool.UpdateTaskNotes);
+        await Edit(new SaveAction(change), new SetMatches(Calcium.Id, [change.Id]));
+        await _starts.Run();
+        var followUp = await Submit(Calcium);
+        var action = followUp.Actions[0].Id;
+        await Assert.ThrowsAsync<RuleBroken>(() => Start.TaskNote(Now(followUp), action, "60", "Older", "New", Office));
+        await Assert.ThrowsAsync<RuleBroken>(() => Start.TaskNote(Now(followUp), action, "61", "Old\nnote", "New", Office));
+        _visits.Refuse = "ION said no";
+        await Start.TaskNote(Now(followUp), action, "60", "Old\nnote", "New", Office);
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal("ION said no", followUp.WhyNotMade(followUp.Actions[0]));
+        _visits.Refuse = null;
+        await Start.TaskNote(Now(followUp), action, "60", "Old\nnote", "New", Office);
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal(("New", Resolution.Fixed), (_visits.Has.Note, followUp.Issues[0].Resolution));
+        Assert.Equal(new TaskNoteInput(_visits.Has.Link, "Old\nnote", "New"), followUp.StartOf(action)!.Value.Input);
+    }
+
+    [Fact]
+    public async Task A_visit_that_is_not_logged_is_moved_and_read_back()
+    {
+        var move = new CatalogAction(Guid.NewGuid(), "Reschedule", Tool.RescheduleVisit);
+        await Edit(new SaveAction(move), new SetMatches(Calcium.Id, [move.Id]));
+        await _starts.Run();
+        var followUp = await Submit(Calcium);
+        var action = followUp.Actions[0].Id;
+        await Assert.ThrowsAsync<RuleBroken>(() => Start.Reschedule(Now(followUp), action, "8", new(2027, 1, 4), "9", Office));
+        await Start.Reschedule(Now(followUp), action, "9", new(2027, 1, 4), "9", Office);
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((new RescheduleInput(Dec28, new(2027, 1, 4), VisitsInMemory.Alex), Dec28.Link), followUp.StartOf(action));
+        Assert.Equal((true, new DateOnly(2027, 1, 4)), (followUp.Issues[0].Visited, followUp.Visit!.Date));
+    }
+
+    [Fact]
+    public async Task Actions_from_before_there_were_tools_get_the_one_they_had()
+    {
+        var visit = new CatalogAction(Guid.NewGuid(), "Quality control visit", Tool.CreateQualityControl);
+        await Edit(new SaveAction(visit), new SetMatches(Calcium.Id, [visit.Id, Clean.Id]));
+        await _starts.Run();
+        var followUp = await Submit(Calcium, Light);
+        await using var db = new FollowUpsDb(FollowUpsDb.Options(Connection));
+        await db.Database.MigrateAsync("20261230181736_Conversations");
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("select count(*)::int as \"Value\" from followups.catalog_action where not needs_estimate").SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("select count(*)::int as \"Value\" from followups.action where not (chosen->>'needsEstimate')::boolean and not chosen ? 'tool'").SingleAsync());
+        await db.Database.MigrateAsync();
+
+        var after = await _followUps.Get(followUp.Id, default);
+        Assert.Equal([visit, Clean], after.Actions.Select(a => a.Chosen), (a, b) => a!.Id == b!.Id && a.Tool == b.Tool);
+        Assert.Equal(followUp.Issues[0].Matched.Select(m => (m.Id, m.Tool)), after.Issues[0].Matched.Select(m => (m.Id, m.Tool)));
+        Assert.Equal(Tool.CreateQualityControl, (await _catalogs.Get(default)).Actions.Actions.Single(a => a.Id == visit.Id).Tool);
+        Assert.False(after.RefreshProposedActions(new((await _catalogs.Get(default)).Actions), Office));   // nothing looks different
     }
 
     [Fact]
@@ -530,21 +593,34 @@ public class FollowUpStoreTests : IAsyncLifetime
         }
     }
 
-    private sealed class VisitsInMemory : IVisits
+    private sealed class VisitsInMemory : IVisits, ITasks
     {
         public static readonly Person Alex = new(new("ION", "user", "9"), "Alex");
         public List<Guid> Asked { get; } = [];
         public bool Down { get; set; }
 
         public Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Person>>([Alex]);
-        public Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel)
+        public Task<Made> Schedule(Guid key, Customer customer, QualityControlInput visit, CancellationToken cancel)
         {
             if (Down) throw new HttpRequestException();
             Asked.Add(key);
             return Task.FromResult(new Made(new("ION", "task", "77"), null));
         }
 
-        public Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel) => throw new NotSupportedException();
+        public ListedTask Has { get; set; } = new(new("ION", "task", "60"), "Pool maintenance", "Monthly", "Sam", "Old\nnote");
+        public string? Refuse { get; set; }
+
+        Task<IReadOnlyList<ListedTask>> ITasks.Find(Customer customer, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ListedTask>>([Has]);
+        public Task<Made> ReplaceNote(Guid key, Customer customer, TaskNoteInput change, CancellationToken cancel)
+        {
+            if (Refuse is not null) return Task.FromResult(new Made(null, Refuse));
+            Has = Has with { Note = change.Note };
+            return Task.FromResult(new Made(change.Task, null));
+        }
+
+        public Task<Made> Move(Guid key, Customer customer, RescheduleInput change, CancellationToken cancel) => Task.FromResult(new Made(change.Visit.Link, null));
+        public Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlyList<FoundVisit>>([new(Dec28, "Pool maintenance"), new(Dec28 with { Link = Dec28.Link with { Id = "8" } }, "Logged", Logged: true)]);
         public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, Visit visit, CancellationToken cancel) => throw new NotSupportedException();
         public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, LinkedRecord task, DateOnly day, CancellationToken cancel) => throw new NotSupportedException();
     }

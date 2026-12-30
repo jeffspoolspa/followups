@@ -44,6 +44,7 @@ public class CatalogApiTests : IAsyncDisposable
             services.AddSingleton<IEvents>(_followUps);
             services.AddSingleton<IConversations>(_conversations);
             services.AddSingleton<IVisits>(_visits);
+            services.AddSingleton<ITasks>(_visits);
             services.AddSingleton<IWorkOrders>(_orders);
             services.AddSingleton<IPartsAndServices>(new ItemsInMemory());
             services.AddSingleton<ICustomers>(new CustomersInMemory());
@@ -83,7 +84,7 @@ public class CatalogApiTests : IAsyncDisposable
             new { kind = "type", id = type, name = "Equipment" },
             new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
             new { kind = "issue", id = issue, subtypeId = subtype, name = "Calcium", needsAction = true },
-            new { kind = "action", id = action, name = "Clean", needsEstimate = true, templateId = template },
+            new { kind = "action", id = action, name = "Clean", tool = "CreateEstimate", templateId = template },
             new { kind = "matches", issueId = issue, actionIds = new[] { action } });
 
         Assert.Equal(2, book.GetProperty("version").GetInt32());
@@ -110,8 +111,8 @@ public class CatalogApiTests : IAsyncDisposable
     {
         var web = As(Office);
         var id = Guid.NewGuid();
-        await Save(web, 0, new { kind = "action", id, name = "Return visit", needsEstimate = false });
-        var book = await Save(web, 1, new { kind = "action", id, name = "Return visit", needsEstimate = false, retired = true });
+        await Save(web, 0, new { kind = "action", id, name = "Return visit", tool = "CreateQualityControl" });
+        var book = await Save(web, 1, new { kind = "action", id, name = "Return visit", tool = "CreateQualityControl", retired = true });
         Assert.Equal(0, book.GetProperty("actions").GetArrayLength());
         Assert.True(Assert.Single(_catalogs.Book.Actions.Actions).Retired);
     }
@@ -173,7 +174,7 @@ public class CatalogApiTests : IAsyncDisposable
         var (type, subtype, calcium, light, action) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
             new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "issue", id = light, subtypeId = subtype, name = "Light on" },
-            new { kind = "action", id = action, name = "Clean", needsEstimate = true, templateId = (Guid?)null },
+            new { kind = "action", id = action, name = "Clean", tool = "CreateEstimate", templateId = (Guid?)null },
             new { kind = "matches", issueId = calcium, actionIds = new[] { action } });
 
         var nobody = await web.PostAsJsonAsync("/api/follow-ups", new { customerId = " ", customerName = "", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
@@ -282,7 +283,7 @@ public class CatalogApiTests : IAsyncDisposable
         var web = As(Office);
         var (type, subtype, calcium, visit) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
-            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "action", id = visit, name = "Quality Control Visit", needsEstimate = false },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "action", id = visit, name = "Quality Control Visit", tool = "CreateQualityControl" },
             new { kind = "matches", issueId = calcium, actionIds = new[] { visit } });
         await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
         var shown = await Only(web);
@@ -291,11 +292,45 @@ public class CatalogApiTests : IAsyncDisposable
         await Change(web, shown, HttpStatusCode.OK, new { kind = "start", actionId, date = "2099-01-01", technicianId = "9", check = "Look" });
         shown = await Only(web);
         var action = shown.GetProperty("actions")[0];
-        Assert.Equal(("77", "Alex"), (action.GetProperty("order").GetString(), action.GetProperty("visit").GetProperty("technician").GetString()));
+        Assert.Equal(("77", "Alex"), (action.GetProperty("order").GetString(), action.GetProperty("started").GetProperty("technician").GetString()));
         Assert.True(shown.GetProperty("issues")[0].GetProperty("visited").GetBoolean());
         Assert.Contains(actionId, shown.GetProperty("timeline").EnumerateArray().Select(e => e.GetProperty("logOf")).Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetGuid()));
         Assert.Equal("Salinity", (await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/visit-log?actionId={actionId}"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
     }
+
+    [Fact]
+    public async Task A_task_note_is_read_edited_and_replaced_and_a_visit_is_moved()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium, light, note, move) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "issue", id = light, subtypeId = subtype, name = "Light" },
+            new { kind = "action", id = note, name = "Change the note", tool = "UpdateTaskNotes" }, new { kind = "action", id = move, name = "Reschedule", tool = "RescheduleVisit" },
+            new { kind = "matches", issueId = calcium, actionIds = new[] { note } }, new { kind = "matches", issueId = light, actionIds = new[] { move } });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" }, new { catalogIssueId = light, note = "" } } });
+        var shown = await Only(web);
+        var at = $"/api/follow-ups/{shown.GetProperty("id").GetGuid()}";
+        Guid Id(int n) => shown.GetProperty("actions")[n].GetProperty("id").GetGuid();
+        Assert.Equal("UpdateTaskNotes", shown.GetProperty("actions")[0].GetProperty("tool").GetString());
+
+        var task = Assert.Single((await web.GetFromJsonAsync<JsonElement>($"{at}/tasks")).EnumerateArray());
+        Assert.Equal(("60", "Old"), (task.GetProperty("id").GetString(), task.GetProperty("note").GetString()));
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "tasknote", actionId = Id(0), taskId = "60", was = "Older", note = "New" });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "tasknote", actionId = Id(0), taskId = "60", was = "Old", note = "New" });
+        shown = await Only(web);
+        Assert.Equal(("New", "Fixed"), (_visits.Note, shown.GetProperty("issues")[0].GetProperty("resolution").GetString()));
+        Assert.Contains("Started Change the note. New note: “New”. Old note: “Old”", shown.GetProperty("timeline").EnumerateArray().Select(e => e.GetProperty("said").GetString()));
+
+        var visit = Assert.Single((await web.GetFromJsonAsync<JsonElement>($"{at}/visits-to-move")).EnumerateArray()).GetProperty("id").GetString();
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "move", actionId = Id(1), visitId = visit, date = "2099-01-01", technicianId = "9" });
+        shown = await Only(web);
+        Assert.Equal("Alex", shown.GetProperty("actions")[1].GetProperty("started").GetProperty("from").GetProperty("technician").GetString());
+        Assert.Equal("pH", (await web.GetFromJsonAsync<JsonElement>($"{at}/visit-log?actionId={Id(1)}"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public async Task An_action_must_say_its_tool() =>
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Office).PostAsJsonAsync("/api/catalog", new { version = 0, edits = new[] { new { kind = "action", id = Guid.NewGuid(), name = "Clean", needsEstimate = false } } })).StatusCode);
 
     [Fact]
     public async Task The_office_confirms_a_visit_and_opens_its_log()
@@ -337,7 +372,7 @@ public class CatalogApiTests : IAsyncDisposable
         var web = As(Office);
         var (type, subtype, calcium, action) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
-            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "action", id = action, name = "Clean", needsEstimate = true, templateId = (Guid?)null },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "action", id = action, name = "Clean", tool = "CreateEstimate", templateId = (Guid?)null },
             new { kind = "matches", issueId = calcium, actionIds = new[] { action } });
         await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
         _orders.Has.Add(new(new("ION", "work order", "5"), DateOnly.FromDateTime(DateTime.UtcNow), WorkStage.Estimate, "Estimate", "Clean the cell", [], 50));
@@ -388,7 +423,7 @@ public class CatalogApiTests : IAsyncDisposable
         await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false, listed = new { system = "ION", kind = "item", id = "7" } } } });
         await Save(web, 1, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
             new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "issue", id = dead, subtypeId = subtype, name = "Dead" },
-            new { kind = "action", id = clean, name = "Clean", needsEstimate = true, templateId = template }, new { kind = "action", id = diagnose, name = "Diagnose", needsEstimate = true, templateId = template },
+            new { kind = "action", id = clean, name = "Clean", tool = "CreateEstimate", templateId = template }, new { kind = "action", id = diagnose, name = "Diagnose", tool = "CreateEstimate", templateId = template },
             new { kind = "matches", issueId = calcium, actionIds = new[] { clean } }, new { kind = "matches", issueId = dead, actionIds = new[] { diagnose } });
         await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "SAMPLE, PAT", equipmentOff = false,
             issues = new[] { new { catalogIssueId = calcium, note = "Private" }, new { catalogIssueId = dead, note = "" } } });
@@ -481,8 +516,14 @@ public class CatalogApiTests : IAsyncDisposable
     }
 
     /// <summary>One visit, on the day it is asked about.</summary>
-    private sealed class VisitsInMemory : IVisits
+    private sealed class VisitsInMemory : IVisits, ITasks
     {
+        public string Note { get; private set; } = "Old";
+
+        Task<IReadOnlyList<ListedTask>> ITasks.Find(Customer customer, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ListedTask>>([new(new("ION", "task", "60"), "Pool maintenance", "Monthly", "Sam", Note)]);
+        public Task<Made> ReplaceNote(Guid key, Customer customer, TaskNoteInput change, CancellationToken cancel) { Note = change.Note; return Task.FromResult(new Made(change.Task, null)); }
+        public Task<Made> Move(Guid key, Customer customer, RescheduleInput change, CancellationToken cancel) => Task.FromResult(new Made(change.Visit.Link, null));
+
         public bool Down { get; set; }
 
         public Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel) =>
@@ -496,7 +537,7 @@ public class CatalogApiTests : IAsyncDisposable
 
         public Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Person>>([new(new("ION", "user", "9"), "Alex")]);
 
-        public Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel) => Task.FromResult(new Made(new("ION", "task", "77"), null));
+        public Task<Made> Schedule(Guid key, Customer customer, QualityControlInput visit, CancellationToken cancel) => Task.FromResult(new Made(new("ION", "task", "77"), null));
     }
 
     [Fact]

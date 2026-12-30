@@ -1,8 +1,8 @@
 'use server';
-import { addFollowUp, changeFollowUp, conversation, findVisits, findWorkOrders, followUps, previewFollowUp, sawConversation, technicians, visitLog, writeMessage, type Answer } from '@/lib/api';
+import { addFollowUp, changeFollowUp, conversation, findVisits, findWorkOrders, followUps, previewFollowUp, sawConversation, findTasks, findVisitsToMove, technicians, visitLog, writeMessage, type Answer } from '@/lib/api';
 import type { Named } from '@/lib/catalog';
 import { photoLinks } from '@/lib/photos';
-import type { Change, Draft, FollowUp, FoundVisit, New, Preview, Talk, VisitLog, WorkOrder } from '@/lib/follow-ups';
+import type { Change, Draft, FollowUp, FoundVisit, New, Preview, Talk, Task, VisitLog, WorkOrder } from '@/lib/follow-ups';
 
 type Then = Answer<{ id: string; list: FollowUp[] }>;
 
@@ -45,6 +45,14 @@ export async function workOrders(id: string, actionId: string): Promise<Answer<W
 
 export async function log(id: string, actionId?: string): Promise<Answer<VisitLog[]>> {
   return visitLog(id, actionId);
+}
+
+export async function tasks(id: string): Promise<Answer<Task[]>> {
+  return findTasks(id);
+}
+
+export async function visitsToMove(id: string): Promise<Answer<FoundVisit[]>> {
+  return findVisitsToMove(id);
 }
 
 export async function people(): Promise<Answer<Named[]>> {

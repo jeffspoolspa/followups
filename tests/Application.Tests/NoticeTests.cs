@@ -13,7 +13,7 @@ public class NoticeTests
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), Cell.Id, "Calcium Build-up"), Light = new(Guid.NewGuid(), Cell.Id, "Check Cell Light On"),
         Gauge = new(Guid.NewGuid(), Filter.Id, "PSI Gauge Broken"), Odd = new(Guid.NewGuid(), Filter.Id, "Odd Noise");
     private static readonly CatalogAction Clean = new(Guid.NewGuid(), "Salt Cell Clean", Template: new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, true)])),
-        Replace = new(Guid.NewGuid(), "Equipment Replacement"), Visit = new(Guid.NewGuid(), "Return Visit", NeedsEstimate: false);
+        Replace = new(Guid.NewGuid(), "Equipment Replacement"), Visit = new(Guid.NewGuid(), "Return Visit", Tool.CreateQualityControl);
     private static readonly IssueCatalog Catalog = new([Equipment], [Cell, Filter], [Calcium, Light, Gauge, Odd]);
     private static readonly ActionLookup Lookup = new(new([Clean, Replace, Visit], [new(Calcium.Id, Clean.Id, 1), new(Light.Id, Clean.Id, 1), new(Gauge.Id, Replace.Id, 1), new(Odd.Id, Visit.Id, 1)]));
 

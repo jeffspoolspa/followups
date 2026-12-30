@@ -45,6 +45,17 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
     return () => removeEventListener('beforeunload', warn);
   }, [unsaved]);
 
+  // What is on its way to ION gets there after the page has come back
+  const onItsWay = !typing && !busy && list.some(f => f.actions.some(a => a.beingMade));
+  useEffect(() => {
+    if (!onItsWay) return;
+    const again = setInterval(async () => {
+      const now = await reload(resolved).catch(() => null);
+      if (now && 'got' in now) setList(now.got);
+    }, 10_000);
+    return () => clearInterval(again);
+  }, [onItsWay, resolved]);
+
   // Someone coming back to the page sees who replied while they were away
   useEffect(() => {
     const back = () => {

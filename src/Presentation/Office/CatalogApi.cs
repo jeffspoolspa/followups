@@ -59,9 +59,9 @@ internal static class CatalogApi
         public override CatalogEdit In(CatalogBook book) => new SaveIssue(new(Id, SubtypeId, Name.Trim(), NeedsAction, Retired));
     }
 
-    public sealed record ActionRow(Guid Id, string Name, bool NeedsEstimate, Guid? TemplateId, bool Retired = false) : Change
+    public sealed record ActionRow(Guid Id, string Name, [property: JsonRequired, JsonConverter(typeof(JsonStringEnumConverter<Tool>))] Tool Tool, Guid? TemplateId, bool Retired = false) : Change
     {
-        public override CatalogEdit In(CatalogBook book) => new SaveAction(new(Id, Name.Trim(), NeedsEstimate,
+        public override CatalogEdit In(CatalogBook book) => new SaveAction(new(Id, Name.Trim(), Tool,
             TemplateId is null ? null : book.Templates.FirstOrDefault(t => t.Id == TemplateId) ?? throw new RuleBroken("That template isn't in the catalog."), Retired));
     }
 
@@ -87,7 +87,7 @@ internal static class CatalogApi
                 types.Select(t => new { t.Id, t.Name }),
                 book.Issues.Subtypes.Where(s => !s.Retired && types.Exists(t => t.Id == s.TypeId)).Select(s => new { s.Id, s.TypeId, s.Name }),
                 book.Issues.Choices.Select(i => new { i.Id, i.SubtypeId, i.Name, i.NeedsAction, ActionIds = lookup.ActionsFor(i).Select(a => a.Id) }),
-                book.Actions.Actions.Where(a => !a.Retired).Select(a => new { a.Id, a.Name, a.NeedsEstimate, TemplateId = a.Template?.Id }),
+                book.Actions.Actions.Where(a => !a.Retired).Select(a => new { a.Id, a.Name, Tool = a.Tool.ToString(), TemplateId = a.Template?.Id }),
                 book.Templates.Where(t => !t.Retired).Select(t => new { t.Id, t.Name, t.Lines }));
         }
     }

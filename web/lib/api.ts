@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import type { Book, Edit, ListedItem, Named } from './catalog';
-import type { Change, Draft, FollowUp, FoundVisit, New, Notice, Preview, Talk, VisitLog, WorkOrder } from './follow-ups';
+import type { Change, Draft, FollowUp, FoundVisit, New, Notice, Preview, Talk, Task, VisitLog, WorkOrder } from './follow-ups';
 import { needed } from './needed';
 import { supabase } from './supabase';
 
@@ -17,6 +17,8 @@ export const changeFollowUp = (id: string, version: number, change: Change) => c
 export const previewFollowUp = (id: string) => call<Preview>(`/api/follow-ups/${encodeURIComponent(id)}/preview`);
 export const findWorkOrders = (id: string, actionId: string) => call<WorkOrder[]>(`/api/follow-ups/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/work-orders`);
 export const findVisits = (id: string) => call<FoundVisit[]>(`/api/follow-ups/${encodeURIComponent(id)}/visits`);
+export const findVisitsToMove = (id: string) => call<FoundVisit[]>(`/api/follow-ups/${encodeURIComponent(id)}/visits-to-move`);
+export const findTasks = (id: string) => call<Task[]>(`/api/follow-ups/${encodeURIComponent(id)}/tasks`);
 /** The linked visit's, or that of the visit an action was started with. */
 export const visitLog = (id: string, actionId?: string) => call<VisitLog[]>(`/api/follow-ups/${encodeURIComponent(id)}/visit-log${actionId ? `?actionId=${encodeURIComponent(actionId)}` : ''}`);
 export const conversation = (id: string) => call<Talk>(`/api/follow-ups/${encodeURIComponent(id)}/conversation`);

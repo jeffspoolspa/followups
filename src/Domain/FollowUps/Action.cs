@@ -12,10 +12,10 @@ public sealed class Action
     public CatalogAction Chosen { get; }
     public ActionStatus Status { get; internal set; } = ActionStatus.Proposed;
 
-    /// <summary>Its own, never shared with another action. Empty when it needs none, such as a return visit.</summary>
+    /// <summary>Its own, never shared with another action. Empty when its tool isn't an estimate, such as a quality control visit.</summary>
     public Estimate? Estimate { get; }
 
-    /// <summary>Its work order or its task. While the estimate waits for an answer, the same estimate in the other system, if there is one.</summary>
+    /// <summary>Its work order, the task made or changed for it, or the visit it moved. While the estimate waits for an answer, the same estimate in the other system, if there is one.</summary>
     public LinkedRecord? Link { get; internal set; }
 
     /// <summary>As the store saved it.</summary>

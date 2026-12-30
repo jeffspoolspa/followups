@@ -12,10 +12,6 @@ public sealed record Visit(LinkedRecord Link, DateOnly Date, string Technician);
 /// <summary>Someone who does visits, as the other system knows them.</summary>
 public sealed record Person(LinkedRecord Link, string Name);
 
-/// <summary>When and by whom an action that needs no estimate is carried out.</summary>
-/// <param name="Check">What the technician is asked to look at.</param>
-public sealed record PlannedVisit(DateOnly Date, Person Technician, string Check);
-
 /// <summary>One submission from a visit. It holds every issue found, and its status is worked out from them.</summary>
 public sealed class FollowUp
 {
@@ -293,6 +289,17 @@ public sealed class FollowUp
         .OrderBy(f => Math.Abs(visit(f).Date.DayNumber - ReportedOn.DayNumber))
         .ThenByDescending(f => Technician is not null && FirstName(visit(f).Technician).Equals(FirstName(Technician), StringComparison.OrdinalIgnoreCase));
 
+    private const int DaysAhead = 60;
+
+    /// <summary>The days a visit to move could be on.</summary>
+    public (DateOnly From, DateOnly To) MoveWindow(DateOnly today) => (Visit is { } its && its.Date < today ? its.Date : today, today.AddDays(DaysAhead));
+
+    /// <summary>The visits that can be moved: its own first, even if its day has passed, then the ones to come.</summary>
+    /// <param name="notLogged">One a technician already logged stays where it is.</param>
+    public IEnumerable<T> ToMove<T>(IEnumerable<T> notLogged, Func<T, Visit> visit, DateOnly today) => notLogged
+        .Where(v => visit(v).Date >= today || visit(v).Link == Visit?.Link)
+        .OrderByDescending(v => visit(v).Link == Visit?.Link).ThenBy(v => visit(v).Date);
+
     private static string FirstName(string name) => name.Split(' ')[0];
 
     /// <summary>A wrong pick is replaced by linking the right one. Linking the same one again changes nothing.</summary>
@@ -495,34 +502,36 @@ public sealed class FollowUp
         else Raise(new EstimateDenied(issues, action, outcome, stamp));
     }
 
-    /// <summary>The office sends someone for an action that needs no estimate, such as a quality control visit. The customer isn't asked.
+    /// <summary>The office starts an action that has no estimate, such as a quality control visit. The customer isn't asked.
     /// One the other system refused can be started again.</summary>
-    public void StartAction(Action action, PlannedVisit visit, Stamp stamp)
+    public void StartAction(Action action, ToolInput input, Stamp stamp)
     {
         var issues = Covered(action);
         Unless(action.Estimate is null, $"{action.Chosen.Name} goes ahead once the customer approves its estimate.");
         Unless(action.Status == ActionStatus.Proposed || WhyNotMade(action) is not null, $"{action.Chosen.Name} has already started.");
-        Unless(visit.Date >= OfficeDay(stamp.At), "Pick today or a later day.");
-        Unless(visit.Check.Trim().Length > 0, "Say what the technician should check.");
-        Raise(new ActionStarted(issues, action, visit with { Check = visit.Check.Trim() }, stamp));
+        Unless(input.For == action.Chosen.Tool, $"{action.Chosen.Name} isn't started that way.");
+        Raise(new ActionStarted(issues, action, input.Checked(OfficeDay(stamp.At)), stamp));
     }
 
-    /// <summary>The visit an action here was last started with, and its task once there is one. Also for one since replaced, so its log can still be read.</summary>
-    public (PlannedVisit Visit, LinkedRecord? Task)? VisitFor(Guid actionId) =>
+    /// <summary>What an action here was last started with, and its record once there is one. Also for one since replaced, so its log can still be read.</summary>
+    public (ToolInput Input, LinkedRecord? Record)? StartOf(Guid actionId) =>
         Timeline.OfType<ActionStarted>().LastOrDefault(e => e.Action.Id == actionId) is { } started
-            ? (started.Visit, Timeline.OfType<RecordLinked>().LastOrDefault(e => e.Action.Id == actionId)?.Link) : null;
+            ? (started.Input, Timeline.OfType<RecordLinked>().LastOrDefault(e => e.Action.Id == actionId)?.Link) : null;
 
     // ---- Carrying out ----------------------------------------------------------------------------------------------
 
-    /// <summary>Ties an action to its work order or task. Doing it again changes nothing.</summary>
+    /// <summary>Ties an action to its work order, task or visit. Doing it again changes nothing. A new note has nothing left to wait for, so that finishes it.</summary>
     public void LinkRecord(Action action, LinkedRecord link, Stamp stamp)
     {
         var issues = Covered(action);
         if (action.Link == link) return;
         Unless(action.Link is null && (action.Status == ActionStatus.InProgress || issues.All(i => i.Status == IssueStatus.ToReview)), $"{action.Chosen.Name} can't be linked to {link.Kind} {link.Id}.");
-        Unless(Actions.All(a => a.Link != link), $"Another action is already linked to {link.Kind} {link.Id}.");
+        Unless(action.Estimate is null || Actions.All(a => a.Link != link), $"Another action is already linked to {link.Kind} {link.Id}.");
         action.Link = link;
         Raise(new RecordLinked(issues, action, link, stamp));
+        if (action.Estimate is not null || StartOf(action.Id)?.Input is not { } input) return;
+        if (input is TaskNoteInput) Raise(new ActionFinished(issues, action, Cancelled: false, stamp));
+        if (input is RescheduleInput moved && Visit?.Link == link) LinkVisit(new(link, moved.Date, moved.Technician.Name), stamp);   // so its log is looked for on the new day
     }
 
     /// <summary>The linked record is finished in its own system. Doing it again changes nothing.</summary>
@@ -564,7 +573,7 @@ public sealed class FollowUp
             issue.Matched = issue.Entry is null ? [] : lookup.ActionsFor(issue.Entry);
             if (issue.Matched is not [var best, ..]) continue;   // no match: the office adds one to the catalog
 
-            issue.Action = best is { NeedsEstimate: true, Template: null } ? null : _issues
+            issue.Action = best is { Tool: Tool.CreateEstimate, Template: null } ? null : _issues
                 .Where(i => i.Status == IssueStatus.ToReview && i.Action?.Chosen == best)
                 .Select(i => i.Action).FirstOrDefault();
             issue.Action ??= new Action(best);

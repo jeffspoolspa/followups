@@ -29,7 +29,8 @@ builder.Services.AddSingleton<ReviewFollowUp>();
 builder.Services.AddSingleton<AddIssueToCatalog>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
-builder.Services.AddSingleton<IVisits>(_ => new IonVisits(Ionservice()));
+builder.Services.AddSingleton<IVisits>(_ => new IonVisits(Ionservice(), Ionservice(120)));
+builder.Services.AddSingleton<ITasks>(services => new IonTasks(Ionservice(), Ionservice(120), services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton(services => new IonItems(Ionservice(), services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<IPartsAndServices>(services => services.GetRequiredService<IonItems>());
 builder.Services.AddSingleton<IWorkOrders>(services => new IonWorkOrders(Ionservice(), services.GetRequiredService<IonItems>()));
@@ -42,6 +43,8 @@ builder.Services.AddSingleton<FindPartsAndServices>();
 builder.Services.AddSingleton<FindVisits>();
 builder.Services.AddSingleton<LinkVisit>();
 builder.Services.AddSingleton<ViewVisitLog>();
+builder.Services.AddSingleton<FindTasks>();
+builder.Services.AddSingleton<FindVisitsToMove>();
 builder.Services.AddSingleton<StartAction>();
 builder.Services.AddSingleton<AddNote>();
 builder.Services.AddSingleton<PreviewFollowUp>();
@@ -99,9 +102,9 @@ HttpClient Commsservice(string url, string key) => new(new SocketsHttpHandler { 
     BaseAddress = new(url), Timeout = TimeSpan.FromSeconds(10), DefaultRequestHeaders = { Authorization = new("Bearer", key) },
 };
 
-HttpClient Ionservice() => new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+HttpClient Ionservice(int seconds = 12) => new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
 {
-    BaseAddress = new(settings.Needed("Ion:Url")), Timeout = TimeSpan.FromSeconds(12),   // the office page waits 15
+    BaseAddress = new(settings.Needed("Ion:Url")), Timeout = TimeSpan.FromSeconds(seconds),   // the office page waits 15
     DefaultRequestHeaders = { Authorization = new("Bearer", settings.Needed("Ion:Key")) },
 };
 

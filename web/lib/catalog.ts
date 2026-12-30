@@ -1,8 +1,12 @@
+/** What carries an action out. Only the first has an estimate. */
+export const tools = { CreateEstimate: 'Create Estimate', CreateQualityControl: 'Create Quality Control', UpdateTaskNotes: 'Update Task Notes', RescheduleVisit: 'Reschedule Visit' };
+export type Tool = keyof typeof tools;
+
 /** The catalogs as the API gives them (src/Presentation/Office/CatalogApi.cs). Only what is in use. */
 export type Named = { id: string; name: string };
 export type Subtype = Named & { typeId: string };
 export type Issue = Named & { subtypeId: string; needsAction: boolean; actionIds: string[] };
-export type Action = Named & { needsEstimate: boolean; templateId: string | null };
+export type Action = Named & { tool: Tool; templateId: string | null };
 export type Line = { item: string; quantity: number; price: number; taxed: boolean; listed: Listed | null };
 /** Which item a line was picked as, in the system that makes the work order. Only passed along. */
 export type Listed = { system: string; kind: string; id: string };

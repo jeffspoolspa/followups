@@ -10,7 +10,7 @@ internal sealed class Make
     public static readonly LinkedRecord Listed = new("ION", "item", "7");
     public static readonly Stamp Office = new("office", new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero));
 
-    public static readonly PlannedVisit Tomorrow = new(new(2026, 12, 30), new(new("ION", "user", "9"), "Alex"), "Look");
+    public static readonly QualityControlInput Tomorrow = new(new(2026, 12, 30), new(new("ION", "user", "9"), "Alex"), "Look");
 
     public static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     public static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell"), Pump = new(Guid.NewGuid(), Equipment.Id, "Pump");
@@ -29,11 +29,13 @@ internal sealed class Make
         Replace = new(Guid.NewGuid(), "Replace the cell"),
         NewBasket = new(Guid.NewGuid(), "Replace the pump basket"),
         Diagnose = new(Guid.NewGuid(), "Diagnose", Template: Diagnosis),
-        Return = new(Guid.NewGuid(), "Return visit", NeedsEstimate: false);
+        Return = new(Guid.NewGuid(), "Return visit", Tool.CreateQualityControl),
+        ChangeNote = new(Guid.NewGuid(), "Change the task note", Tool.UpdateTaskNotes),
+        Reschedule = new(Guid.NewGuid(), "Reschedule the visit", Tool.RescheduleVisit);
 
     public CatalogBook Book { get; } = new(
         new IssueCatalog([Equipment], [SaltCell, Pump], [Calcium, Light, Dead, Basket, Noisy, Unmatched]),
-        new ActionCatalog([Clean, Replace, NewBasket, Diagnose, Return],
+        new ActionCatalog([Clean, Replace, NewBasket, Diagnose, Return, ChangeNote, Reschedule],
         [
             new(Calcium.Id, Clean.Id, 1), new(Calcium.Id, Replace.Id, 2), new(Light.Id, Replace.Id, 2), new(Light.Id, Clean.Id, 1),
             new(Dead.Id, Diagnose.Id, 1), new(Basket.Id, NewBasket.Id, 1),

@@ -242,7 +242,7 @@ public class ReviewTests
         followUp.CorrectIssue(issue, Basket, Office);   // what the log showed
         followUp.ProposeActions(_make.Lookup, Office);
         Assert.Equal((IssueStatus.ToReview, NewBasket), (issue.Status, issue.Action!.Chosen));
-        Assert.Equal((Tomorrow, task), followUp.VisitFor(action.Id));
+        Assert.Equal((Tomorrow, task), followUp.StartOf(action.Id));
     }
 
     [Fact]

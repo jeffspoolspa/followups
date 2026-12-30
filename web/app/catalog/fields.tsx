@@ -1,5 +1,5 @@
 import { Lines, without } from '@/app/lines';
-import { find, type Book } from '@/lib/catalog';
+import { find, tools, type Book, type Tool } from '@/lib/catalog';
 import { newId, type Draft, type Item, type Of, type Tab } from '@/lib/draft';
 import { IconButton } from '@/app/icon-button';
 
@@ -63,8 +63,9 @@ function IssueFields({ book, draft, change }: Props<Of<'issue'>>) {
 function ActionFields({ book, draft, change, go }: Props<Of<'action'>>) {
   const fixes = book.issues.filter(i => i.actionIds.includes(draft.id)), template = draft.templateId;
   return <>
-    <YesNo label="Needs an estimate" value={draft.needsEstimate} onChange={needsEstimate => change({ ...draft, needsEstimate, templateId: needsEstimate ? template : null })} />
-    {draft.needsEstimate && <div>
+    <label><span>Tool</span><select className="f" value={draft.tool} onChange={e => { const tool = e.target.value as Tool; change({ ...draft, tool, templateId: tool === 'CreateEstimate' ? template : null }); }}>
+      {Object.entries(tools).map(([tool, name]) => <option key={tool} value={tool}>{name}</option>)}</select></label>
+    {draft.tool === 'CreateEstimate' && <div>
       <label><span>Default template (optional)</span>
         <select className="f" value={template ?? ''} onChange={e => change({ ...draft, templateId: e.target.value || null })}>
           <option value="">None</option>{book.templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
