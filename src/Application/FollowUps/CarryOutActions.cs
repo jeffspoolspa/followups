@@ -6,7 +6,7 @@ namespace Application.FollowUps;
 
 /// <summary>Starts on ActionStarted, on EstimateApproved, and on WorkOrderAsked when the office adds our estimate before the customer answers. Every try
 /// carries the event's id, so trying again never makes a second one.</summary>
-public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IVisits visits, TimeProvider clock)
+public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IVisits visits, ITasks tasks, TimeProvider clock)
 {
     public async Task Run(Guid followUpId, Guid asked, CancellationToken cancel = default)
     {
@@ -18,7 +18,7 @@ public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IV
         }
         var happened = followUp.Timeline.Single(e => e.Id == asked);
         var issues = string.Join(", ", followUp.Issues.Where(i => i.Action == action).Select(i => i.Name));
-        var made = happened is ActionStarted started ? await visits.Schedule(asked, followUp.Customer, started.Visit, cancel)
+        var made = happened is ActionStarted started ? await Use(started.Input, asked, followUp.Customer, cancel)
             : await orders.Make(asked, new(followUp.Customer, happened is EstimateApproved ? WorkStage.Scheduled : WorkStage.Estimate,
                 FollowUp.OfficeDay(happened.Stamp.At), $"{action.Chosen.Name}: {issues}", action.Estimate!), cancel);
 
@@ -27,6 +27,14 @@ public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IV
         else followUp.RecordIsRefused(asked, made.Refused ?? "It was refused.", Now);
         await followUps.Save([followUp], cancel);
     }
+
+    private Task<Made> Use(ToolInput input, Guid key, Customer customer, CancellationToken cancel) => input switch
+    {
+        QualityControlInput visit => visits.Schedule(key, customer, visit, cancel),
+        TaskNoteInput change => tasks.ReplaceNote(key, customer, change, cancel),
+        RescheduleInput change => visits.Move(key, customer, change, cancel),
+        _ => throw new ArgumentOutOfRangeException(nameof(input), $"{input.GetType().Name} has no tool."),
+    };
 
     /// <summary>An estimate linked before the approval becomes the work order itself. Until that can be asked for, the office does it by hand.</summary>
     private async Task Convert(FollowUp followUp, Guid asked, CancellationToken cancel)

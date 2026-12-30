@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 
 namespace Acl.Ion;
@@ -22,5 +23,18 @@ internal static class IonWrite
         };
     }
 
+    /// <summary>One change to what ION already has (its docs/client-guide.md, "Direct edits"). Gives back why it was refused, or null once it is done. Throws while
+    /// neither is known, or if ION's copy moved, and is then looked up and asked again.</summary>
+    /// <param name="version">Of what was looked up. Part of the key, because a refusal of an older one is remembered with it.</param>
+    public static async Task<string?> Change(HttpClient edits, HttpMethod method, string path, Guid key, int version, object body, CancellationToken cancel)
+    {
+        using var ask = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body), Headers = { { "Idempotency-Key", $"{key}:{version}" }, { "If-Match", $"\"{version}\"" } } };
+        using var answer = await edits.SendAsync(ask, cancel);
+        if ((int)answer.StatusCode is not (400 or 403 or 404 or 422)) { answer.EnsureSuccessStatusCode(); return null; }
+        var why = answer.StatusCode == HttpStatusCode.UnprocessableEntity ? (await answer.Content.ReadFromJsonAsync<Refusal>(cancel))?.Message : null;
+        return string.IsNullOrWhiteSpace(why) ? "ION couldn't take it. Change it in ION." : why.Trim();
+    }
+
+    private sealed record Refusal(string? Message);
     private sealed record Write(string State, string? IonId, string? Error);
 }

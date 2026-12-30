@@ -20,11 +20,15 @@ public interface IVisits
 
     /// <summary>Puts a quality control visit on the technician's day, at no charge. Throws if it isn't known to be there yet, and repeating it is then safe.</summary>
     /// <param name="key">The same for every try, so it is never added twice.</param>
-    Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel);
+    Task<Made> Schedule(Guid key, Customer customer, QualityControlInput visit, CancellationToken cancel);
+
+    /// <summary>Moves one visit to another day and technician. Refused if it was moved or logged since the office picked it. Throws and repeats like the above.</summary>
+    Task<Made> Move(Guid key, Customer customer, RescheduleInput change, CancellationToken cancel);
 }
 
 /// <param name="Work">What it was for, such as pool maintenance or an estimate.</param>
-public sealed record FoundVisit(Visit Visit, string Work);
+/// <param name="Logged">A technician already filled in its log.</param>
+public sealed record FoundVisit(Visit Visit, string Work, bool Logged = false);
 
 /// <summary>What the technician recorded on one pool or spa.</summary>
 /// <param name="NotDone">Why it couldn't be serviced, if it couldn't.</param>

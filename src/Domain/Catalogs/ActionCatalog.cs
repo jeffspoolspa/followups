@@ -11,7 +11,7 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 
     internal void Save(CatalogAction action)
     {
-        RuleBroken.Unless(action.Template is null || action.NeedsEstimate, $"{action.Name} doesn't need an estimate, so it can't have a template.");
+        RuleBroken.Unless(action.Template is null || action.Tool == Tool.CreateEstimate, $"{action.Name} doesn't create an estimate, so it can't have a template.");
         RuleBroken.Unless(action.Retired || action.Template is not { Retired: true }, "That template is retired.");
         IssueCatalog.Named(action.Name, _actions.Where(a => a.Id != action.Id && !a.Retired).Select(a => a.Name), action.Retired);
         IssueCatalog.Put(_actions, action, a => a.Id);
@@ -41,6 +41,9 @@ public sealed class ActionCatalog(IEnumerable<CatalogAction> actions, IEnumerabl
 public sealed record Match(Guid IssueId, Guid ActionId, int Rank);
 
 /// <summary>Something we can do about an issue. It has no price: that is on the estimate it gets.</summary>
-/// <param name="NeedsEstimate">False for one with nothing to charge for, such as a return visit.</param>
+/// <param name="Tool">How it is carried out.</param>
 /// <param name="Template">What its estimate starts with. Without one the estimate starts blank.</param>
-public sealed record CatalogAction(Guid Id, string Name, bool NeedsEstimate = true, EstimateTemplate? Template = null, bool Retired = false);
+public sealed record CatalogAction(Guid Id, string Name, Tool Tool = Tool.CreateEstimate, EstimateTemplate? Template = null, bool Retired = false);
+
+/// <summary>What the app can do for an action. Each but the estimate has its own <see cref="FollowUps.ToolInput"/>, which the office fills in to start it.</summary>
+public enum Tool { CreateEstimate, CreateQualityControl, UpdateTaskNotes, RescheduleVisit }

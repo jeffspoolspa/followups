@@ -25,8 +25,8 @@ public sealed class Estimate
     /// <summary>A line typed by hand can't go on a work order, so it is picked from the list before the estimate is sent.</summary>
     public bool NeedsPicking => Lines.Any(l => l.Listed is null);
 
-    /// <summary>A copy of the action's template, blank if it has none. Null for an action that needs none.</summary>
-    internal static Estimate? For(CatalogAction action) => action.NeedsEstimate ? new(action.Template?.Lines ?? [], edited: false) : null;
+    /// <summary>A copy of the action's template, blank if it has none. Null for an action whose tool is another.</summary>
+    internal static Estimate? For(CatalogAction action) => action.Tool == Tool.CreateEstimate ? new(action.Template?.Lines ?? [], edited: false) : null;
 
     /// <summary>As the store saved it.</summary>
     public static Estimate Restore(Guid id, IReadOnlyList<Line> lines, bool edited, Outcome? outcome) => new(lines, edited) { Id = id, Outcome = outcome };

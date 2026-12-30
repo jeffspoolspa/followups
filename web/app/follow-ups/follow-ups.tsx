@@ -43,6 +43,17 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
     return () => removeEventListener('beforeunload', warn);
   }, [unsaved]);
 
+  // What is on its way to ION gets there after the page has come back
+  const onItsWay = !typing && !busy && list.some(f => f.actions.some(a => a.beingMade));
+  useEffect(() => {
+    if (!onItsWay) return;
+    const again = setInterval(async () => {
+      const now = await reload(resolved).catch(() => null);
+      if (now && 'got' in now) setList(now.got);
+    }, 10_000);
+    return () => clearInterval(again);
+  }, [onItsWay, resolved]);
+
   const mayLeave = () => !busy && (!typing || confirm('Leave without saving your changes?'));
   const mayGo = () => !busy && (!unsaved || confirm('Leave without saving your changes?'));
   function show(id?: string) {

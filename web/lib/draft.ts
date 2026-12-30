@@ -1,4 +1,4 @@
-import { find, issuesOf, subtypesOf, type Book, type Edit, type Line, type Listed } from './catalog';
+import { find, issuesOf, subtypesOf, type Book, type Edit, type Line, type Listed, type Tool } from './catalog';
 
 /** The row being edited, as it is typed: numbers stay text until they are saved. */
 export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean; listed: Listed | null };
@@ -8,7 +8,7 @@ export type Draft = { id: string; name: string } & (
   | { kind: 'type'; items: Item[] }
   | { kind: 'subtype'; typeId: string; items: Item[] }
   | { kind: 'issue'; subtypeId: string; needsAction: boolean; actionIds: string[] }
-  | { kind: 'action'; needsEstimate: boolean; templateId: string | null }
+  | { kind: 'action'; tool: Tool; templateId: string | null }
   | { kind: 'template'; lines: DraftLine[] });
 export type Kind = Draft['kind'];
 export type Of<K extends Kind> = Extract<Draft, { kind: K }>;
@@ -34,7 +34,7 @@ export const total = (lines: { quantity: number | string; price: number | string
 export function blank(kind: Added): Draft {
   const row = { id: newId(), name: '' };
   if (kind === 'type') return { ...row, kind, items: [] };
-  if (kind === 'action') return { ...row, kind, needsEstimate: true, templateId: null };
+  if (kind === 'action') return { ...row, kind, tool: 'CreateEstimate', templateId: null };
   return { ...row, kind, lines: [newLine()] };
 }
 
@@ -100,7 +100,7 @@ export function edits(book: Book, draft: Draft, retired: boolean): Edit[] {
       return draft.needsAction ? [issue, matches] : [matches, issue];
     }
     case 'action':
-      return [{ kind: 'action', id, name, needsEstimate: draft.needsEstimate, templateId: draft.templateId, retired }];
+      return [{ kind: 'action', id, name, tool: draft.tool, templateId: draft.templateId, retired }];
     case 'template':
       return [{
         kind: 'template', id, name, retired,

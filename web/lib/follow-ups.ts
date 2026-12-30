@@ -1,4 +1,4 @@
-import type { Line, Named } from './catalog';
+import type { Line, Named, Tool } from './catalog';
 
 /** Follow-ups as the API gives them (src/Presentation/Office/FollowUpApi.cs). */
 export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
@@ -6,9 +6,10 @@ export type Issue = Named & {
   catalogIssueId: string | null; within: string | null; typeId: string | null; subtypeId: string | null; note: string; photos: string[]; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
   needsLink: boolean; needsMatch: boolean; canReopen: boolean; internal: boolean; visited: boolean;
 };
-export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null;
+export type Action = Named & { tool: Tool; lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null;
   order: string | null; sentThere: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null;
-  visit: { date: string; technician: string; check: string } | null };
+  /** What it was started with, by its tool. */
+  started: { date: string; technician: string; check: string } | { date: string; technician: string; from: { date: string; technician: string } } | { was: string; note: string } | null };
 /** An estimate or work order in ION, read live. `possible` ones were found by the check and wait for an answer. */
 export type WorkOrder = { id: string; date: string; stage: 'Estimate' | 'Scheduled' | 'Done'; work: string; about: string; total: number; sent: string | null; lines: string[]; possible: boolean };
 export type FollowUp = {
@@ -29,6 +30,8 @@ export type Change =
   | { kind: 'dismiss' | 'reopen' | 'done'; issueId: string }
   | { kind: 'skip' | 'internal'; issueIds: string[] }
   | { kind: 'start'; actionId: string; date: string; technicianId: string; check: string }
+  | { kind: 'tasknote'; actionId: string; taskId: string; was: string; note: string }
+  | { kind: 'move'; actionId: string; visitId: string; date: string; technicianId: string }
   | { kind: 'estimate'; actionId: string; lines: Line[] }
   | { kind: 'split'; issueIds: string[] }
   | { kind: 'note'; text: string }
@@ -40,6 +43,8 @@ export type Change =
 
 export type Visit = { id: string; date: string; technician: string };
 export type FoundVisit = Visit & { work: string };
+/** One of the customer’s current tasks in ION, with its whole note. */
+export type Task = { id: string; work: string; repeats: string; technician: string; note: string };
 
 /** What the technician recorded on one pool or spa, read live from ION (src/Application/Ports/IVisits.cs). */
 export type VisitLog = {

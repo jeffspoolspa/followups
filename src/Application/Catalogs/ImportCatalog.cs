@@ -16,7 +16,7 @@ public sealed class ImportCatalog(ICatalogs catalogs)
         foreach (var template in file.Templates.Where(t => Named(book.Templates, x => x.Name, x => x.Retired, t.Name) is null))
             Edit(new SaveTemplate(new(Guid.CreateVersion7(), template.Name, template.Lines)));
         foreach (var action in file.Actions.Where(a => Action(a.Name) is null))
-            Edit(new SaveAction(new(Guid.CreateVersion7(), action.Name, action.NeedsEstimate,
+            Edit(new SaveAction(new(Guid.CreateVersion7(), action.Name, action.NeedsEstimate ? Tool.CreateEstimate : Tool.CreateQualityControl,
                 action.Template is null ? null : Named(book.Templates, x => x.Name, x => x.Retired, action.Template))));
 
         foreach (var row in file.Issues)

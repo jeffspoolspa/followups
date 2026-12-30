@@ -28,7 +28,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             FollowUpEvent e => new Facts { FollowUpId = e.FollowUpId },
             IssueChanged e => Of(e) with { Was = e.Was?.Id, Now = e.Now.Id },
             IssueResolved e => Of(e) with { Resolution = e.Resolution },
-            ActionStarted e => Of(e) with { Planned = e.Visit },
+            ActionStarted e => Of(e) with { Planned = e.Input as QualityControlInput, NewNote = e.Input as TaskNoteInput, Moved = e.Input as RescheduleInput },
             EstimateApproved e => Of(e) with { Outcome = e.Outcome },
             EstimateDenied e => Of(e) with { Outcome = e.Outcome },
             RecordLinked e => Of(e) with { Link = e.Link },
@@ -93,7 +93,7 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             nameof(IssueChanged) => new IssueChanged(on, facts.Was is { } was ? entries[was] : null, entries[facts.Now!.Value], stamp),
             nameof(EstimateApproved) => new EstimateApproved(on, Action(), facts.Outcome!, stamp),
             nameof(EstimateDenied) => new EstimateDenied(on, Action(), facts.Outcome!, stamp),
-            nameof(ActionStarted) => new ActionStarted(on, Action(), facts.Planned!, stamp),
+            nameof(ActionStarted) => new ActionStarted(on, Action(), (ToolInput?)facts.Planned ?? (ToolInput?)facts.NewNote ?? facts.Moved!, stamp),
             nameof(RecordLinked) => new RecordLinked(on, Action(), facts.Link!, stamp),
             nameof(LinkedEstimateSent) => new LinkedEstimateSent(on, Action(), facts.Link!, facts.Sent!.Value, stamp),
             nameof(RecordUnlinked) => new RecordUnlinked(on, Action(), facts.Link!, stamp),
@@ -120,7 +120,10 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         public string? Phone { get; init; }
         public string? Text { get; init; }
         public Visit? Visit { get; init; }
-        public PlannedVisit? Planned { get; init; }
+        /// <summary>What an action was started with: one of these three, by its tool.</summary>
+        public QualityControlInput? Planned { get; init; }
+        public TaskNoteInput? NewNote { get; init; }
+        public RescheduleInput? Moved { get; init; }
         public IReadOnlyList<Guid>? IssueIds { get; init; }
         public Guid? ActionId { get; init; }
         public Guid? Was { get; init; }

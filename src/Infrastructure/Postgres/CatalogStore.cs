@@ -58,13 +58,13 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         return new CatalogBook(
             new IssueCatalog(types, subtypes, issues),
             new ActionCatalog(
-                actions.Select(a => new CatalogAction(a.Id, a.Name, a.NeedsEstimate, templates.Find(t => t.Id == a.TemplateId), a.Retired)),
+                actions.Select(a => new CatalogAction(a.Id, a.Name, a.Tool, templates.Find(t => t.Id == a.TemplateId), a.Retired)),
                 matches),
             templates,
             version.Version);
     }
 
-    private static CatalogActionRow Row(CatalogAction a) => new(a.Id, a.Name, a.NeedsEstimate, a.Template?.Id, a.Retired);
+    private static CatalogActionRow Row(CatalogAction a) => new(a.Id, a.Name, a.Tool, a.Template?.Id, a.Retired);
 
     private static EstimateTemplateRow Row(EstimateTemplate t) => new(t.Id, t.Name, t.Retired);
 

@@ -7,13 +7,13 @@ import { money, type Book } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
 import { called, date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type Visit, type VisitLog } from '@/lib/follow-ups';
-import { log, people, preview, visits, workOrders } from './actions';
+import { log, preview, visits, workOrders } from './actions';
 import { IssuePicker } from './issue-picker';
 import { LinkIssue } from './link-issue';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
 import { Photos } from './photos';
-import { VisitPart } from './planned-visit';
+import { ToolPart } from './tool';
 import { WorkOrderPart } from './work-order';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
@@ -96,7 +96,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           {editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
             onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines.length ? 'Edit estimate' : 'Add parts and services'}</button>}
         </>}</div></div>}
-        {!a.lines && !splitting && <VisitPart key={`${stage.status} ${a.visit?.date}`} action={a} issues={issues} waiting={waiting} technicians={then => ask(() => people(), then)} send={send}
+        {!a.lines && !splitting && <ToolPart key={`${stage.status} ${a.beingMade} ${a.notMade}`} action={a} issues={issues} linked={f.visit} waiting={waiting} look={ask} send={send} typing={typing}
           openLog={() => openLog(a.id)} />}
         {a.lines && !editing && !splitting && <WorkOrderPart action={a} status={stage.status} waiting={waiting} look={then => ask(id => workOrders(id, a.id), then)} send={send} />}
         {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
@@ -123,7 +123,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
     const answer = await what(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
     if ('problem' in answer) setProblem(answer.problem); else then(answer.got);
   });
-  /** The log of the visit an action was started with, also once the issue has moved on to another action. */
+  /** The log of the visit an action made or moved, also once the issue has moved on to another action. */
   const openLog = (actionId: string) => ask(id => log(id, actionId), got => setLogs({ title: 'Visit log', logs: got }));
   const find = () => ask(visits, setFound);
   if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={(to, phone) => send({ kind: 'send', to, phone })} back={() => setSeen(undefined)} />;

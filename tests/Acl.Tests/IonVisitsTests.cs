@@ -21,7 +21,7 @@ public class IonVisitsTests
             {"visit":{"calendarId":"56","customerId":"7","scheduledDate":"2026-12-22","techName":"EST, OUT (BWK)","service":null},"served":false}],"next":null}
             """);
         var found = await ion.Visits.Find(Pat, Day.AddDays(-3), Day.AddDays(3), default);
-        Assert.Equal([new(new(new("ION", "calendar entry", "55"), Day, "Alex B"), "Pool maintenance 60"),
+        Assert.Equal([new(new(new("ION", "calendar entry", "55"), Day, "Alex B"), "Pool maintenance 60", true),
             new(new(new("ION", "calendar entry", "56"), Day.AddDays(-1), "EST, OUT (BWK)"), "")], found);
         Assert.Equal("https://ion.test/v2/customers/7/visits?from=2026-12-20&to=2026-12-26", ion.Asked);
     }
@@ -54,7 +54,7 @@ public class IonVisitsTests
     public async Task A_quality_control_visit_is_a_task_for_one_day_that_tells_the_customer_nothing()
     {
         var ion = new Ionservice("""{"id":3,"state":"Done","ionId":"6191602"}""");
-        var (key, visit) = (Guid.NewGuid(), new PlannedVisit(new(2026, 12, 31), new(new("ION", "user", "9"), "Alex"), "Green walls"));
+        var (key, visit) = (Guid.NewGuid(), new QualityControlInput(new(2026, 12, 31), new(new("ION", "user", "9"), "Alex"), "Green walls"));
         Assert.Equal(new Made(new("ION", "task", "6191602"), null), await ion.Visits.Schedule(key, Pat, visit, default));
         Assert.Equal(("https://ion.test/v2/tasks", key.ToString()), (ion.Asked, ion.Key));
         foreach (var said in new[] { "\"customerId\":\"7\"", "\"day\":\"Thursday\",\"techId\":\"9\"", "\"startsOn\":\"2026-12-31\",\"endsOn\":\"2026-12-31\"", "\"serviceTypeId\":\"1271674\",\"profileId\":\"11395\"",
@@ -99,7 +99,8 @@ public class IonVisitsTests
         public string? Asked { get; private set; }
         public string? Key { get; private set; }
         public string? Body { get; private set; }
-        public IonVisits Visits => new(new(this) { BaseAddress = new("https://ion.test/") });
+        public IonVisits Visits => new(Web, Web);
+        private HttpClient Web => new(this) { BaseAddress = new("https://ion.test/") };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
