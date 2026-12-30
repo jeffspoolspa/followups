@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Infrastructure.Postgres.Migrations
 {
     [DbContext(typeof(FollowUpsDb))]
-    [Migration("20261230154954_OtherIssues")]
+    [Migration("20261230165531_OtherIssues")]
     partial class OtherIssues
     {
         /// <inheritdoc />

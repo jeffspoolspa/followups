@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
-import type { Book, Edit, ListedItem } from './catalog';
-import type { Change, FollowUp, FoundVisit, New, Notice, Preview, VisitLog } from './follow-ups';
+import type { Book, Edit, ListedItem, Named } from './catalog';
+import type { Change, FollowUp, FoundVisit, New, Notice, Preview, VisitLog, WorkOrder } from './follow-ups';
 import { needed } from './needed';
 import { supabase } from './supabase';
 
@@ -15,8 +15,11 @@ export const followUps = (resolved: boolean) => call<FollowUp[]>(`/api/follow-up
 export const addFollowUp = (added: New) => call<{ id: string }>('/api/follow-ups', added);
 export const changeFollowUp = (id: string, version: number, change: Change) => call<{ id: string }>(`/api/follow-ups/${encodeURIComponent(id)}`, { version, change });
 export const previewFollowUp = (id: string) => call<Preview>(`/api/follow-ups/${encodeURIComponent(id)}/preview`);
+export const findWorkOrders = (id: string, actionId: string) => call<WorkOrder[]>(`/api/follow-ups/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/work-orders`);
 export const findVisits = (id: string) => call<FoundVisit[]>(`/api/follow-ups/${encodeURIComponent(id)}/visits`);
-export const visitLog = (id: string) => call<VisitLog[]>(`/api/follow-ups/${encodeURIComponent(id)}/visit-log`);
+/** The linked visit's, or a quality control visit's. */
+export const visitLog = (id: string, qualityVisit?: string) => call<VisitLog[]>(`/api/follow-ups/${encodeURIComponent(id)}/visit-log${qualityVisit ? `?qualityVisit=${encodeURIComponent(qualityVisit)}` : ''}`);
+export const technicians = () => call<Named[]>('/api/technicians');
 export const findItems = (words: string) => call<ListedItem[]>(`/api/parts-and-services?words=${encodeURIComponent(words)}`);
 export const importFile = (file: object) => call<{ added: number; already: number }>('/api/import', file);
 

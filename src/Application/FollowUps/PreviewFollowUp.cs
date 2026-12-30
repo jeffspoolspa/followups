@@ -53,8 +53,8 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     /// <summary>What was sent and has no answer yet.</summary>
     public static Notice ToAnswer(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status == IssueStatus.WaitingOnCustomer);
 
-    /// <summary>All that was sent, answered or not.</summary>
-    public static Notice Sent(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status != IssueStatus.ToReview);
+    /// <summary>All that was sent, answered or not. What the office handles itself was never theirs to answer.</summary>
+    public static Notice Sent(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status != IssueStatus.ToReview && !i.Internal);
 
     public static Notice Whole(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, _ => true);
 

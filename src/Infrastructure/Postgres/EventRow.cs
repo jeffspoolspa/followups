@@ -25,10 +25,19 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             FollowUpSent e => new Facts { FollowUpId = e.FollowUpId, To = e.To },
             NoteAdded e => new Facts { FollowUpId = e.FollowUpId, Text = e.Text },
             VisitLinked e => new Facts { FollowUpId = e.FollowUpId, Visit = e.Visit },
+            QualityVisitAsked e => new Facts { FollowUpId = e.FollowUpId, Date = e.Date, Technician = e.Technician, Text = e.Check },
+            QualityVisitScheduled e => new Facts { FollowUpId = e.FollowUpId, Asked = e.Asked, Link = e.Task },
+            QualityVisitRefused e => new Facts { FollowUpId = e.FollowUpId, Asked = e.Asked, Text = e.Why },
             FollowUpEvent e => new Facts { FollowUpId = e.FollowUpId },
             IssueChanged e => Of(e) with { Was = e.Was?.Id, Now = e.Now.Id },
             IssueResolved e => Of(e) with { Resolution = e.Resolution },
+            EstimateApproved e => Of(e) with { Outcome = e.Outcome },
+            EstimateDenied e => Of(e) with { Outcome = e.Outcome },
             RecordLinked e => Of(e) with { Link = e.Link },
+            RecordUnlinked e => Of(e) with { Link = e.Link },
+            WorkOrdersFound e => Of(e) with { Records = e.Records },
+            MatchesDismissed e => Of(e) with { Records = e.Records },
+            WorkOrderRefused e => Of(e) with { Text = e.Why },
             ActionFinished e => Of(e) with { Cancelled = e.Cancelled },
             IssueEvent e => Of(e),
             _ => throw new ArgumentOutOfRangeException(nameof(happened), $"{happened.GetType().Name} can't be saved."),
@@ -46,6 +55,11 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         EstimateDenied e => e.Action,
         ActionStarted e => e.Action,
         RecordLinked e => e.Action,
+        RecordUnlinked e => e.Action,
+        WorkOrdersFound e => e.Action,
+        MatchesDismissed e => e.Action,
+        WorkOrderAsked e => e.Action,
+        WorkOrderRefused e => e.Action,
         ActionFinished e => e.Action,
         _ => null,
     };
@@ -73,16 +87,25 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
             nameof(FollowUpSent) => new FollowUpSent(facts.FollowUpId!.Value, facts.To!, stamp),
             nameof(NoteAdded) => new NoteAdded(facts.FollowUpId!.Value, facts.Text!, stamp),
             nameof(VisitLinked) => new VisitLinked(facts.FollowUpId!.Value, facts.Visit!, stamp),
+            nameof(QualityVisitAsked) => new QualityVisitAsked(facts.FollowUpId!.Value, facts.Date!.Value, facts.Technician!, facts.Text!, stamp),
+            nameof(QualityVisitScheduled) => new QualityVisitScheduled(facts.FollowUpId!.Value, facts.Asked!.Value, facts.Link!, stamp),
+            nameof(QualityVisitRefused) => new QualityVisitRefused(facts.FollowUpId!.Value, facts.Asked!.Value, facts.Text!, stamp),
             nameof(FollowUpResolved) => new FollowUpResolved(facts.FollowUpId!.Value, stamp),
             nameof(ActionProposed) => new ActionProposed(on, Action(), stamp),
             nameof(EstimateEdited) => new EstimateEdited(on, Action(), stamp),
             nameof(IssueChanged) => new IssueChanged(on, facts.Was is { } was ? entries[was] : null, entries[facts.Now!.Value], stamp),
-            nameof(EstimateApproved) => new EstimateApproved(on, Action(), stamp),
-            nameof(EstimateDenied) => new EstimateDenied(on, Action(), stamp),
+            nameof(EstimateApproved) => new EstimateApproved(on, Action(), facts.Outcome!, stamp),
+            nameof(EstimateDenied) => new EstimateDenied(on, Action(), facts.Outcome!, stamp),
             nameof(ActionStarted) => new ActionStarted(on, Action(), stamp),
             nameof(RecordLinked) => new RecordLinked(on, Action(), facts.Link!, stamp),
+            nameof(RecordUnlinked) => new RecordUnlinked(on, Action(), facts.Link!, stamp),
+            nameof(WorkOrdersFound) => new WorkOrdersFound(on, Action(), facts.Records!, stamp),
+            nameof(MatchesDismissed) => new MatchesDismissed(on, Action(), facts.Records!, stamp),
+            nameof(WorkOrderAsked) => new WorkOrderAsked(on, Action(), stamp),
+            nameof(WorkOrderRefused) => new WorkOrderRefused(on, Action(), facts.Text!, stamp),
             nameof(ActionFinished) => new ActionFinished(on, Action(), facts.Cancelled!.Value, stamp),
             nameof(IssueResolved) => new IssueResolved(on, facts.Resolution!.Value, stamp),
+            nameof(IssueHandledInternally) => new IssueHandledInternally(on, stamp),
             nameof(IssueReopened) => new IssueReopened(on, stamp),
             _ => throw new InvalidOperationException($"{Kind} isn't in a follow-up's history."),
         };
@@ -97,11 +120,16 @@ internal sealed record EventRow(Guid Id, string Kind, DateTimeOffset At, string 
         public string? To { get; init; }
         public string? Text { get; init; }
         public Visit? Visit { get; init; }
+        public DateOnly? Date { get; init; }
+        public Person? Technician { get; init; }
+        public Guid? Asked { get; init; }
         public IReadOnlyList<Guid>? IssueIds { get; init; }
         public Guid? ActionId { get; init; }
         public Guid? Was { get; init; }
         public Guid? Now { get; init; }
         public LinkedRecord? Link { get; init; }
+        public IReadOnlyList<LinkedRecord>? Records { get; init; }
+        public Outcome? Outcome { get; init; }
         public bool? Cancelled { get; init; }
         public Resolution? Resolution { get; init; }
     }

@@ -46,8 +46,13 @@ public sealed class Issue
     /// <summary>To review and not in the catalog yet. Nothing can be proposed for it until the office links it.</summary>
     public bool NeedsLink => Status == IssueStatus.ToReview && Entry is null;
 
-    /// <summary>It was resolved without an answer: dismissed, or only kept on record.</summary>
-    public bool CanReopen => Status == IssueStatus.Resolved && Action is null;
+    /// <summary>The office is taking care of it, or did, without asking the customer.</summary>
+    public bool Internal => _history.FindLast(e => e is IssueHandledInternally or EstimateApproved or ActionStarted or IssueReopened) is IssueHandledInternally;
+
+    /// <summary>It ended without going ahead, or the office took it on: dismissed, skipped, only on record, declined, or handled internally and not done yet.</summary>
+    public bool CanReopen => Status == IssueStatus.Resolved ? !Internal && (Action is null || Declined) : Status == IssueStatus.InProgress && Internal;
+
+    internal bool Declined => Action?.Estimate?.Outcome?.Answer == Answer.Denied;
 
     internal void Add(IssueEvent happened) => _history.Add(happened);
 }
@@ -62,4 +67,4 @@ public sealed record Photo(string Key);
 /// <summary>In order, earliest first: a follow-up is at the earliest stage any of its issues is at.</summary>
 public enum IssueStatus { ToReview, WaitingOnCustomer, InProgress, Resolved }
 
-public enum Resolution { Fixed, CustomerHandling, NoActionNeeded, NotAnIssue, ClosedByOffice }
+public enum Resolution { Fixed, CustomerHandling, NoActionNeeded, NotAnIssue, Skipped }

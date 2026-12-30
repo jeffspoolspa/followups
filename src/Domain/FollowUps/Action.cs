@@ -15,7 +15,7 @@ public sealed class Action
     /// <summary>Its own, never shared with another action. Empty when it needs none, such as a return visit.</summary>
     public Estimate? Estimate { get; }
 
-    /// <summary>The work order its estimate became, or its task. Empty until it is carried out.</summary>
+    /// <summary>Its work order or its task. While the estimate waits for an answer, the same estimate in the other system, if there is one.</summary>
     public LinkedRecord? Link { get; internal set; }
 
     /// <summary>As the store saved it.</summary>
@@ -25,8 +25,8 @@ public sealed class Action
     /// <summary>Proposed again with a fresh, unanswered copy of its estimate.</summary>
     internal Action Copy() => new(Chosen, Estimate?.Copy());
 
-    /// <summary>Proposed again as the catalog has it now, keeping the estimate the office edited.</summary>
-    internal Action With(CatalogAction chosen) => new(chosen, Estimate);
+    /// <summary>Proposed again as the catalog has it now, keeping its estimate and what it is linked to.</summary>
+    internal Action With(CatalogAction chosen) => new(chosen, Estimate) { Link = Link };
 
     /// <summary>Nothing about it is different, its template included.</summary>
     internal bool Same(Action other) => Chosen == other.Chosen && Matches(other);

@@ -6,7 +6,7 @@ Follow-ups from a pool visit, from the issues a technician finds to how each one
 
 Online for the office, beside the live approval page until the switch. So far the office edits the catalogs, adds follow-ups and
 reviews them, looks up visits, parts and services in ION, and sends a follow-up to the customer, who approves or declines
-each item on their own page (`/r/…` in `web`, no sign-in). Nothing is changed in ION yet: the office makes the work orders.
+each item on their own page (`/r/…` in `web`, no sign-in). The only thing made in ION is the task for a quality control visit: the office makes the work orders.
 
 A workflow ends by saving its events. `src/Application/StartsOn.cs` says which workflow each one starts: it runs right after a
 save, and `EventWorker` tries again every half minute for any that failed.

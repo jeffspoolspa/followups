@@ -108,15 +108,18 @@ public class OutcomeTests
     }
 
     [Fact]
-    public void A_declined_action_can_be_accepted_later_without_sending_again()
+    public void A_declined_action_is_reopened_and_answered_again_without_sending_again()
     {
         var followUp = _make.Sent(Calcium, Light);
         var proposed = followUp.Actions[0];
         followUp.RecordOutcome(proposed, Says(Answer.Denied));
         followUp.TakeRaised();
-        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Denied)));
-        Assert.Throws<RuleBroken>(() => followUp.ReopenIssue(followUp.Issues[0], Office));
+        Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone)));
 
+        followUp.ReopenIssue(followUp.Issues[0], Office);
+        Assert.Equal(["IssueReopened"], Raised(followUp));
+        Assert.All(followUp.Issues, i => Assert.Equal((IssueStatus.WaitingOnCustomer, null), (i.Status, i.Resolution)));
+        Assert.Throws<RuleBroken>(() => followUp.ReopenIssue(followUp.Issues[0], Office));
         followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone));
         Assert.Equal(["EstimateApproved"], Raised(followUp));
         Assert.All(followUp.Issues, i => Assert.Equal((IssueStatus.InProgress, null), (i.Status, i.Resolution)));

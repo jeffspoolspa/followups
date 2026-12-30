@@ -9,6 +9,15 @@ public sealed record Customer(string Id, string Name);
 /// <summary>One stop at a customer's pool, confirmed by a person. Its log stays in the other system.</summary>
 public sealed record Visit(LinkedRecord Link, DateOnly Date, string Technician);
 
+/// <summary>Someone who does visits, as the other system knows them.</summary>
+public sealed record Person(LinkedRecord Link, string Name);
+
+/// <summary>A visit to look at something before the office decides what to do about it.</summary>
+/// <param name="Check">What the technician is asked to look at.</param>
+/// <param name="Task">Its task in the other system, empty until it is there.</param>
+/// <param name="Refused">Why it couldn't be scheduled.</param>
+public sealed record QualityVisit(Guid Id, DateOnly Date, Person Technician, string Check, LinkedRecord? Task, string? Refused);
+
 /// <summary>One submission from a visit. It holds every issue found, and its status is worked out from them.</summary>
 public sealed class FollowUp
 {
@@ -126,6 +135,7 @@ public sealed class FollowUp
         var issues = Covered(action);
         var estimate = action.Estimate ?? throw new RuleBroken($"{action.Chosen.Name} doesn't have an estimate.");
         Unless(issues.All(i => i.Status == IssueStatus.ToReview), "An estimate can be edited only while it is to review.");
+        NotBeingMade(issues);
         estimate.Edit(lines);
         Raise(new EstimateEdited(issues, action, stamp));
     }
@@ -156,15 +166,46 @@ public sealed class FollowUp
         Resolve([issue], Resolution.NotAnIssue, stamp);
     }
 
-    /// <summary>Undoes a dismissal, or an issue kept only on record: back to review with the best of its saved matches.
-    /// An answered issue is not reopened. A declined one changes by recording the new answer.</summary>
+    /// <summary>Real, but nothing will be done about it: drops its proposed action and resolves it, so the customer isn't asked.</summary>
+    public void SkipIssues(IReadOnlyList<Issue> issues, Stamp stamp)
+    {
+        InReview(issues);
+        foreach (var issue in issues) issue.Action = null;
+        Resolve(issues, Resolution.Skipped, stamp);
+    }
+
+    /// <summary>The office takes care of these without asking the customer. They stay open until it says they are done.</summary>
+    public void HandleInternally(IReadOnlyList<Issue> issues, Stamp stamp)
+    {
+        InReview(issues);
+        Unshare(issues, _issues.Except(issues));
+        Raise(new IssueHandledInternally(issues, stamp));
+    }
+
+    /// <summary>What the office took care of is done, for every issue sharing its action.</summary>
+    public void FinishInternally(Issue issue, Stamp stamp)
+    {
+        Mine([issue]);
+        Unless(issue is { Status: IssueStatus.InProgress, Internal: true }, "Only an issue the office is handling can be marked done here.");
+        if (issue.Action is { } action) action.Status = ActionStatus.Completed;
+        Resolve(Together(issue), Resolution.Fixed, stamp);
+    }
+
+    /// <summary>Undoes how an issue ended, for every issue sharing its action. A declined one waits on its customer again if the
+    /// follow-up was sent, so either they or the office can answer. Anything else goes back to review.</summary>
     public void ReopenIssue(Issue issue, Stamp stamp)
     {
         Mine([issue]);
-        Unless(issue.CanReopen, "Only an issue resolved without an answer can be reopened.");
-        (issue.Status, issue.Resolution) = (IssueStatus.ToReview, null);
-        issue.Action = issue.Matched is [var best, ..] ? new Action(best) : null;
-        Raise(new IssueReopened([issue], stamp));
+        Unless(issue.CanReopen, "Only an issue that was declined, dismissed, skipped or handled internally can be reopened.");
+        var (issues, to) = (Together(issue), issue.Declined && Sent ? IssueStatus.WaitingOnCustomer : IssueStatus.ToReview);
+        if (issue.Action is { } action)
+        {
+            action.Status = ActionStatus.Proposed;
+            if (action.Estimate is { } estimate) estimate.Outcome = null;   // the history keeps it
+        }
+        else issue.Action = issue.Matched is [var best, ..] ? new Action(best) : null;
+        foreach (var each in issues) (each.Status, each.Resolution) = (to, null);
+        Raise(new IssueReopened(issues, stamp));
     }
 
     /// <summary>Moves issues still to review into a new follow-up for the same visit. If an action was shared across the
@@ -174,11 +215,7 @@ public sealed class FollowUp
         InReview(issues);
         Unless(issues.Count < _issues.Count, "At least one issue has to stay on this follow-up.");
         _issues.RemoveAll(issues.Contains);
-        foreach (var shared in Sharing(issues).Where(s => _issues.Exists(i => i.Action == s.Key)).ToList())
-        {
-            var copy = shared.Key.Copy();
-            foreach (var issue in shared) issue.Action = copy;
-        }
+        Unshare(issues, _issues);
 
         var split = new FollowUp(Customer, Visit, Technician, EquipmentOff, issues) { SplitFrom = Id };
         var happened = new FollowUpSplit(Id, split.Id, stamp);
@@ -201,7 +238,10 @@ public sealed class FollowUp
     private const int DaysAround = 3;
 
     /// <summary>The day it was submitted, where the office is.</summary>
-    public DateOnly ReportedOn => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Timeline[0].Stamp.At, OfficeTime).DateTime);
+    public DateOnly ReportedOn => OfficeDay(Timeline[0].Stamp.At);
+
+    /// <summary>The day it is where the office is.</summary>
+    public static DateOnly OfficeDay(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, OfficeTime).DateTime);
 
     /// <summary>The days its visit could have been on.</summary>
     public (DateOnly From, DateOnly To) VisitWindow => (ReportedOn.AddDays(-DaysAround), ReportedOn.AddDays(DaysAround));
@@ -220,6 +260,160 @@ public sealed class FollowUp
         Visit = visit;
         Raise(new VisitLinked(Id, visit, stamp));
     }
+
+    /// <summary>Visits asked for to look at something first, in the order they were asked for.</summary>
+    public IReadOnlyList<QualityVisit> QualityVisits =>
+    [
+        .. _history.OfType<QualityVisitAsked>().Select(asked => new QualityVisit(asked.Id, asked.Date, asked.Technician, asked.Check,
+            _history.OfType<QualityVisitScheduled>().FirstOrDefault(e => e.Asked == asked.Id)?.Task,
+            _history.OfType<QualityVisitRefused>().FirstOrDefault(e => e.Asked == asked.Id)?.Why)),
+    ];
+
+    /// <summary>Sends someone to look before the office decides. The issues stay where they are.</summary>
+    public void AskQualityVisit(DateOnly date, Person technician, string check, Stamp stamp)
+    {
+        Unless(Status != IssueStatus.Resolved, "Every issue here is resolved. Reopen one first.");
+        Unless(date >= OfficeDay(stamp.At), "Pick today or a later day.");
+        Unless(check.Trim().Length > 0, "Say what the technician should check.");
+        Unless(QualityVisits.All(v => v.Refused is not null || v.Date != date), "There is already a quality control visit that day.");
+        Raise(new QualityVisitAsked(Id, date, technician, check.Trim(), stamp));
+    }
+
+    /// <summary>Its task is in the other system. Doing it again changes nothing.</summary>
+    public void QualityVisitIs(Guid asked, LinkedRecord task, Stamp stamp)
+    {
+        if (Waits(asked)) Raise(new QualityVisitScheduled(Id, asked, task, stamp));
+    }
+
+    public void QualityVisitIsRefused(Guid asked, string why, Stamp stamp)
+    {
+        if (Waits(asked)) Raise(new QualityVisitRefused(Id, asked, why, stamp));
+    }
+
+    private bool Waits(Guid asked) => QualityVisits.Any(v => v.Id == asked && v is { Task: null, Refused: null });
+
+    // ---- Its work orders -------------------------------------------------------------------------------------------
+
+    /// <summary>How long before it was reported a work order can be and still be brought up. An estimate can be older.</summary>
+    private const int DaysBefore = 30;
+
+    /// <summary>How far back to look.</summary>
+    public DateOnly WorkOrdersSince => ReportedOn.AddYears(-1);
+
+    /// <summary>To review and with something on it, but not linked yet, so it may already be in the other system.</summary>
+    public IReadOnlyList<Action> ToCheck => [.. Actions.Where(a => a is { Link: null, Estimate.IsBlank: false } && Covered(a).All(i => i.Status == IssueStatus.ToReview))];
+
+    /// <summary>What was found that the office hasn't answered yet, likeliest first.</summary>
+    public IReadOnlyList<LinkedRecord> PossibleMatches(Action action)
+    {
+        var issues = Covered(action);
+        if (action.Link is not null || issues.Any(i => i.Status != IssueStatus.ToReview)) return [];
+        return [.. issues.SelectMany(i => i.History.OfType<WorkOrdersFound>().LastOrDefault()?.Records ?? []).Distinct().Except(Answered(issues))];
+    }
+
+    /// <summary>Likeliest first: the ones with a part or service this estimate has, then the newest.</summary>
+    public static IEnumerable<ListedWorkOrder> Likeliest(Action action, IEnumerable<ListedWorkOrder> found)
+    {
+        var ours = (action.Estimate?.Lines ?? []).Select(l => l.Listed).OfType<LinkedRecord>().ToHashSet();
+        return found.OrderByDescending(w => w.Lines.Any(l => l.Listed is { } item && ours.Contains(item))).ThenByDescending(w => w.Date);
+    }
+
+    /// <summary>What the other system has for this customer. Only what is new to the office is brought up, and nothing links itself.</summary>
+    public void MatchesFound(Action action, IReadOnlyList<ListedWorkOrder> found, Stamp stamp)
+    {
+        if (!ToCheck.Contains(action)) return;
+        var issues = Covered(action);
+        List<LinkedRecord> now = [.. Likeliest(action, found.Where(w => w.Stage == WorkStage.Estimate || w.Date >= ReportedOn.AddDays(-DaysBefore)))
+            .Select(w => w.Link).Except(Answered(issues))];
+        if (!now.ToHashSet().SetEquals(PossibleMatches(action))) Raise(new WorkOrdersFound(issues, action, now, stamp));
+    }
+
+    /// <summary>None of what was found is for this estimate.</summary>
+    public void DismissMatches(Action action, Stamp stamp)
+    {
+        var possible = PossibleMatches(action);
+        Unless(possible.Count > 0, "There are no possible matches to answer.");
+        Raise(new MatchesDismissed(Covered(action), action, possible, stamp));
+    }
+
+    /// <summary>The office confirms this one is for the action. An estimate waits for its answer here, and fills ours in if ours is blank.
+    /// Work that is already scheduled or done needs no answer from the customer.</summary>
+    public void LinkWorkOrder(Action action, ListedWorkOrder found, Stamp stamp)
+    {
+        var issues = Covered(action);
+        if (action.Link == found.Link) return;
+        var reviewing = issues.All(i => i.Status == IssueStatus.ToReview);
+        Unless(reviewing || action is { Status: ActionStatus.InProgress, Link: null }, $"{action.Chosen.Name} can't be linked now.");
+        if (reviewing) NotBeingMade(issues);
+        action.Link = null;   // a wrong pick is replaced
+        LinkRecord(action, found.Link, stamp);
+
+        if (found.Stage == WorkStage.Estimate)
+        {
+            if (reviewing && action.Estimate is { IsBlank: true } && found.Lines.Count > 0) EditEstimate(action, found.Lines, stamp);
+            return;
+        }
+        Start(issues, action);
+        if (found.Stage == WorkStage.Done) FinishRecord(found.Link, cancelled: false, stamp);
+    }
+
+    /// <summary>The link came from the office and no answer rests on it, so it can be undone.</summary>
+    public bool CanUnlink(Action action) => action is { Link: not null } and not { Estimate.Outcome: not null } && Covered(action).All(i => i.Status != IssueStatus.WaitingOnCustomer);
+
+    /// <summary>It was the wrong one. If linking it moved the issues, they go back to review.</summary>
+    public void UnlinkRecord(Action action, Stamp stamp)
+    {
+        var issues = Covered(action);
+        Unless(CanUnlink(action), $"{action.Chosen.Name} can't be unlinked now.");
+        var link = action.Link!;
+        action.Link = null;
+        if (!issues[0].Internal)
+        {
+            action.Status = ActionStatus.Proposed;
+            foreach (var issue in issues) (issue.Status, issue.Resolution) = (IssueStatus.ToReview, null);
+        }
+        Raise(new RecordUnlinked(issues, action, link, stamp));
+    }
+
+    /// <summary>Puts our estimate in the other system too. Approved, that one becomes the work order instead of a new one.</summary>
+    public void AskWorkOrder(Action action, Stamp stamp)
+    {
+        InReview(Covered(action));
+        Unless(action.Estimate is not null, $"{action.Chosen.Name} doesn't have an estimate.");
+        Unless(action.Link is null, $"{action.Chosen.Name} is already linked.");
+        Ready(action);
+        Raise(new WorkOrderAsked(Covered(action), action, stamp));
+    }
+
+    /// <summary>The action still waiting for the work order this event asked for. Null once it has one, was refused one, or was dropped.</summary>
+    public Action? WaitsFor(Guid asked) => Actions.FirstOrDefault(a => a.Link is null && LastAbout(Covered(a)[0])?.Id == asked);
+
+    /// <summary>Its work order was asked for and there is no answer yet.</summary>
+    public bool BeingMade(Action action) => action.Link is null && LastAbout(Covered(action)[0]) is WorkOrderAsked or EstimateApproved;
+
+    /// <summary>Why the last one asked for wasn't made. Null if it was, or none was asked for.</summary>
+    public string? WhyNotMade(Action action) => action.Link is null && LastAbout(Covered(action)[0]) is WorkOrderRefused refused ? refused.Why : null;
+
+    /// <summary>The work order this event asked for. Doing it again changes nothing.</summary>
+    public void WorkOrderIs(Guid asked, LinkedRecord made, Stamp stamp)
+    {
+        if (WaitsFor(asked) is { } action) LinkRecord(action, made, stamp);
+    }
+
+    public void WorkOrderIsRefused(Guid asked, string why, Stamp stamp)
+    {
+        if (WaitsFor(asked) is { } action) Raise(new WorkOrderRefused(Covered(action), action, why, stamp));
+    }
+
+    private static IssueEvent? LastAbout(Issue issue) => issue.History.LastOrDefault(e =>
+        e is WorkOrderAsked or WorkOrderRefused or RecordLinked or RecordUnlinked or EstimateApproved or IssueReopened or IssueChanged or ActionFinished);
+
+    /// <summary>Dismissed for these issues, or linked to another action here.</summary>
+    private IEnumerable<LinkedRecord> Answered(IReadOnlyList<Issue> issues) =>
+        issues.SelectMany(i => i.History.OfType<MatchesDismissed>()).SelectMany(e => e.Records).Concat(Actions.Select(a => a.Link).OfType<LinkedRecord>());
+
+    private static void NotBeingMade(IReadOnlyList<Issue> issues) =>
+        Unless(!issues.Any(i => i.Action is { Link: null } && LastAbout(i) is WorkOrderAsked), "Its estimate is being added. Try again in a minute.");
 
     // ---- Sending and answering -------------------------------------------------------------------------------------
 
@@ -242,22 +436,22 @@ public sealed class FollowUp
         Raise(new FollowUpSent(Id, to, stamp));
     }
 
-    /// <summary>The customer's answer to an estimate. Approved, its action goes ahead. A denied estimate can still be approved
-    /// later, and the history keeps both answers. An approval stands.</summary>
+    /// <summary>The customer's answer to an estimate. Approved, its action goes ahead, and that stands. A denied one
+    /// can be reopened and answered again, and the history keeps both answers.</summary>
     public void RecordOutcome(Action action, Outcome outcome)
     {
         var issues = Covered(action);
         var estimate = action.Estimate ?? throw new RuleBroken($"{action.Chosen.Name} has no estimate to answer. The office starts it.");
-        var changed = estimate.Outcome?.Answer == Answer.Denied && outcome.Answer == Answer.Approved;
-        Unless(estimate.Outcome is null || changed, $"The estimate for {action.Chosen.Name} already has an answer.");
-        Unless(outcome.How == Channel.Phone || changed || issues.All(i => i.Status == IssueStatus.WaitingOnCustomer),
+        Unless(estimate.Outcome is null, $"The estimate for {action.Chosen.Name} already has an answer.");
+        Unless(issues.All(i => i.Status is IssueStatus.ToReview or IssueStatus.WaitingOnCustomer), $"The office is handling {action.Chosen.Name}, so there is no answer to record.");
+        Unless(outcome.How == Channel.Phone || issues.All(i => i.Status == IssueStatus.WaitingOnCustomer),
             $"The customer can answer {action.Chosen.Name} by link only once it is sent.");
         Ready(action);
 
         estimate.Outcome = outcome;
         var stamp = new Stamp(outcome.By, outcome.At);
-        if (outcome.Answer == Answer.Approved) Raise(new EstimateApproved(issues, action, stamp));
-        else Raise(new EstimateDenied(issues, action, stamp));
+        if (outcome.Answer == Answer.Approved) Raise(new EstimateApproved(issues, action, outcome, stamp));
+        else Raise(new EstimateDenied(issues, action, outcome, stamp));
     }
 
     /// <summary>The office goes ahead with an action that needs no estimate, such as a return visit. The customer isn't asked.</summary>
@@ -265,6 +459,7 @@ public sealed class FollowUp
     {
         var issues = Covered(action);
         Unless(action.Estimate is null, $"{action.Chosen.Name} goes ahead once the customer approves its estimate.");
+        InReview(issues);
         Unless(action.Status == ActionStatus.Proposed, $"{action.Chosen.Name} has already started.");
         Raise(new ActionStarted(issues, action, stamp));
     }
@@ -276,7 +471,7 @@ public sealed class FollowUp
     {
         var issues = Covered(action);
         if (action.Link == link) return;
-        Unless(action is { Status: ActionStatus.InProgress, Link: null }, $"{action.Chosen.Name} can't be linked to {link.Kind} {link.Id}.");
+        Unless(action.Link is null && (action.Status == ActionStatus.InProgress || issues.All(i => i.Status == IssueStatus.ToReview)), $"{action.Chosen.Name} can't be linked to {link.Kind} {link.Id}.");
         Unless(Actions.All(a => a.Link != link), $"Another action is already linked to {link.Kind} {link.Id}.");
         action.Link = link;
         Raise(new RecordLinked(issues, action, link, stamp));
@@ -292,9 +487,9 @@ public sealed class FollowUp
 
     // ---- What each event does to the action and the issues it covers -----------------------------------------------
 
-    private static void Start(IReadOnlyList<Issue> issues, Action action)
+    private static void Start(IReadOnlyList<Issue> issues, Action? action)
     {
-        action.Status = ActionStatus.InProgress;
+        if (action is not null) action.Status = ActionStatus.InProgress;
         foreach (var issue in issues) (issue.Status, issue.Resolution) = (IssueStatus.InProgress, null);
     }
 
@@ -328,13 +523,13 @@ public sealed class FollowUp
         }
     }
 
-    /// <summary>Proposes again from nothing, and returns what each issue had. An estimate the office edited is kept if its
-    /// issues still get that action.</summary>
+    /// <summary>Proposes again from nothing, and returns what each issue had. An estimate the office edited, linked or asked to
+    /// add is kept if its issues still get that action.</summary>
     private Dictionary<Issue, Action?> Repropose(List<Issue> issues, ActionLookup lookup)
     {
         var before = issues.ToDictionary(i => i, i => i.Action);
         issues.ForEach(i => i.Action = null);
-        foreach (var edited in issues.Where(i => before[i]?.Estimate is { Edited: true }).GroupBy(i => before[i]!).ToList())
+        foreach (var edited in issues.Where(i => before[i] is { Estimate.Edited: true } or { Link: not null } || LastAbout(i) is WorkOrderAsked).Where(i => before[i] is not null).GroupBy(i => before[i]!).ToList())
         {
             Action? kept = null;
             foreach (var issue in edited)
@@ -347,6 +542,20 @@ public sealed class FollowUp
 
     private static IEnumerable<IGrouping<Action, Issue>> Sharing(IEnumerable<Issue> issues) =>
         issues.Where(i => i.Action is not null).GroupBy(i => i.Action!);
+
+    /// <summary>Gives these issues their own copy of any action they share with the others.</summary>
+    private static void Unshare(IEnumerable<Issue> issues, IEnumerable<Issue> others)
+    {
+        var theirs = others.Select(i => i.Action).ToHashSet();
+        foreach (var shared in Sharing(issues).Where(s => theirs.Contains(s.Key)).ToList())
+        {
+            var copy = shared.Key.Copy();
+            foreach (var issue in shared) issue.Action = copy;
+        }
+    }
+
+    /// <summary>The issue, with every other one its action covers.</summary>
+    private IReadOnlyList<Issue> Together(Issue issue) => issue.Action is { } action ? Covered(action) : [issue];
 
     private void Resolve(IReadOnlyList<Issue> issues, Resolution resolution, Stamp stamp)
     {
@@ -372,16 +581,19 @@ public sealed class FollowUp
         {
             case EstimateApproved e: Start(e.Issues, e.Action); break;
             case ActionStarted e: Start(e.Issues, e.Action); break;
+            case IssueHandledInternally e: foreach (var issue in e.Issues) Start([issue], issue.Action); break;
             case EstimateDenied e: Resolve(e.Issues, Resolution.CustomerHandling, e.Stamp); break;
             case ActionFinished e: Finish(e); break;
         }
     }
 
-    /// <summary>What the customer is asked to approve has a price and can become a work order.</summary>
-    private static void Ready(Action action)
+    /// <summary>What the customer is asked to approve has a price, can become a work order, and isn't one already as far as the office knows.</summary>
+    private void Ready(Action action)
     {
         Unless(action.Estimate is not { NeedsPrice: true }, $"Add a price to the estimate for {action.Chosen.Name} first.");
         Unless(action.Estimate is not { NeedsPicking: true }, $"Pick every line of the estimate for {action.Chosen.Name} from the parts and services list first.");
+        Unless(PossibleMatches(action).Count == 0, $"Say whether the possible matches are for {action.Chosen.Name} first.");
+        if (Covered(action).All(i => i.Status == IssueStatus.ToReview)) NotBeingMade(Covered(action));
     }
 
     private List<Issue> Covered(Action action)
@@ -401,5 +613,6 @@ public sealed class FollowUp
     {
         Mine(issues);
         Unless(issues.All(i => i.Status == IssueStatus.ToReview), "Only an issue that is to review can be changed.");
+        NotBeingMade(issues);
     }
 }
