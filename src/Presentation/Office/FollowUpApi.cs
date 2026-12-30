@@ -69,6 +69,7 @@ internal static class FollowUpApi
     /// <summary>One thing the office did on the page. Each runs one workflow, and gives back the follow-up to show next.</summary>
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
     [JsonDerivedType(typeof(Correct), "correct")]
+    [JsonDerivedType(typeof(Add), "add")]
     [JsonDerivedType(typeof(Dismiss), "dismiss")]
     [JsonDerivedType(typeof(Skip), "skip")]
     [JsonDerivedType(typeof(Internal), "internal")]
@@ -95,6 +96,16 @@ internal static class FollowUpApi
         public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
         {
             await services.GetRequiredService<ReviewFollowUp>().Correct(opened, IssueId, CatalogIssueId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    /// <summary>For an issue that isn't in the catalog yet. Linking it to one that is there is <see cref="Correct"/>.</summary>
+    public sealed record Add(Guid IssueId, NewEntry Made) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<AddIssueToCatalog>().Run(opened, IssueId, Made, stamp, cancel);
             return opened.FollowUpId;
         }
     }
@@ -249,8 +260,8 @@ internal static class FollowUpApi
         SubmittedAt = f.Timeline[0].Stamp.At,
         Issues = f.Issues.Select(i => new
         {
-            i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note,
-            Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen, i.Internal, i.Visited,
+            i.Id, CatalogIssueId = i.Entry?.Id, i.Name, Within = Within(i, catalog), i.Other?.TypeId, i.Other?.SubtypeId, i.Note, Photos = i.Photos.Select(p => p.Key),
+            Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsLink, i.NeedsMatch, i.CanReopen, i.Internal, i.Visited,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true,
             Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null,
@@ -262,11 +273,16 @@ internal static class FollowUpApi
             LogOf = e is RecordLinked { Action: { Estimate: null } visited } ? visited.Id : (Guid?)null }),
     };
 
+    /// <summary>The subtype an issue is in. For Other, as much of its place as the technician picked.</summary>
+    private static string? Within(Issue issue, IssueCatalog catalog) =>
+        (issue.Entry?.SubtypeId ?? issue.Other?.SubtypeId) is { } subtype ? catalog.Subtypes.Single(s => s.Id == subtype).Name
+        : issue.Other?.TypeId is { } type ? catalog.Types.Single(t => t.Id == type).Name : null;
+
     /// <summary>An event in the office's words.</summary>
     private static string Said(DomainEvent happened, FollowUp on)
     {
         static string Day(DateOnly date) => date.ToString("MMM d", CultureInfo.InvariantCulture);
-        static string Names(IssueEvent e) => string.Join(" and ", e.Issues.Select(i => i.Entry.Name));
+        static string Names(IssueEvent e) => string.Join(" and ", e.Issues.Select(i => i.Name));
         return happened switch
         {
             FollowUpSubmitted => "Submitted",
@@ -276,7 +292,8 @@ internal static class FollowUpApi
             FollowUpResolved => "Every issue resolved",
             ActionProposed e => $"Proposed {e.Action.Chosen.Name} for {Names(e)}",
             EstimateEdited e => $"Edited the estimate for {e.Action.Chosen.Name}",
-            IssueChanged e => $"Changed {e.Was.Name} to {e.Now.Name}",
+            IssueChanged { Was: null } e => $"Linked {e.Issues[0].Other?.Label} to {e.Now.Name}",
+            IssueChanged e => $"Changed {e.Was!.Name} to {e.Now.Name}",
             EstimateApproved e => $"Approved {e.Action.Chosen.Name}",
             EstimateDenied e => $"Declined {e.Action.Chosen.Name}",
             ActionStarted e => $"Started {e.Action.Chosen.Name} for {Day(e.Visit.Date)} by {e.Visit.Technician.Name}",

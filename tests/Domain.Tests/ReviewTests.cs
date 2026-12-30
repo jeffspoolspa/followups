@@ -27,6 +27,54 @@ public class ReviewTests
     }
 
     [Fact]
+    public void An_issue_the_catalog_lacks_goes_by_its_label_and_waits_until_the_office_links_it()
+    {
+        static FollowUp Found(params ReportedIssue[] issues) => Domain.FollowUps.FollowUp.Submit(new Customer("1", "Pat"), null, "Alex", false, issues, Office);
+        var label = _make.Book.Issues.Other(" Cracked housing ", Equipment.Id, SaltCell.Id);
+        Assert.Throws<RuleBroken>(() => Found(new ReportedIssue(null, "Cracked", [])));
+        Assert.Throws<RuleBroken>(() => Found(new ReportedIssue(Calcium, "", [], label)));
+
+        var followUp = Found(new(Dead, "", []), new(null, "", [], label));
+        var other = followUp.Issues[1];
+        followUp.ProposeActions(_make.Lookup, Office);
+        followUp.RefreshProposedActions(_make.Lookup, Office);
+        Assert.Equal((true, false, null, "Cracked housing"), (other.NeedsLink, other.NeedsMatch, other.Action, other.Name));
+        Assert.Contains("Link", Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office)).Message);
+
+        followUp.CorrectIssue(other, Calcium, Office);
+        followUp.ProposeActions(_make.Lookup, Office);
+        Assert.Equal((false, Clean, label), (other.NeedsLink, other.Action!.Chosen, other.Other));
+        Assert.Null(other.History.OfType<IssueChanged>().Single().Was);
+        followUp.Send("pat@example.com", "key", Office);
+    }
+
+    [Fact]
+    public void An_issue_the_catalog_lacks_can_be_left_out_of_what_the_customer_gets()
+    {
+        ReportedIssue Lacking(string label) => new(null, "", [], _make.Book.Issues.Other(label, null, null));
+        var followUp = Domain.FollowUps.FollowUp.Submit(new Customer("1", "Pat"), null, "Alex", false, [new(Calcium, "", []), Lacking("Gate"), Lacking("Dog")], Office);
+        followUp.ProposeActions(_make.Lookup, Office);
+        followUp.SkipIssues([followUp.Issues[1]], Office);
+        followUp.HandleInternally([followUp.Issues[2]], Office);
+        followUp.Send("pat@example.com", "key", Office);
+        followUp.ReopenIssue(followUp.Issues[1], Office);
+        Assert.True(followUp.Issues[1].NeedsLink);
+    }
+
+    [Fact]
+    public void Other_can_be_picked_at_every_level_that_is_still_in_the_catalog()
+    {
+        var issues = _make.Book.Issues;
+        Assert.Equal(new Other("Loose", null, null), issues.Other("Loose", null, null));
+        Assert.Equal(new Other("Loose", Equipment.Id, null), issues.Other("Loose", Equipment.Id, null));
+        Assert.Throws<RuleBroken>(() => issues.Other(" ", Equipment.Id, null));
+        Assert.Throws<RuleBroken>(() => issues.Other("Loose", null, SaltCell.Id));
+        Assert.Throws<RuleBroken>(() => issues.Other("Loose", Guid.NewGuid(), null));
+        _make.Book.Edit(new SaveSubtype(SaltCell with { Retired = true }), Office);
+        Assert.Throws<RuleBroken>(() => issues.Other("Loose", Equipment.Id, SaltCell.Id));
+    }
+
+    [Fact]
     public void Issues_with_the_same_best_action_share_one()
     {
         var followUp = Submitted(Calcium, Light, Dead);

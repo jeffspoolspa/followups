@@ -4,12 +4,12 @@ import { Pages } from '@/app/pages';
 import { signOut } from '@/app/sign-in/actions';
 import type { Answer } from '@/lib/api';
 import type { Book } from '@/lib/catalog';
-import { day, missing, stages, type FollowUp, type Status } from '@/lib/follow-ups';
+import { called, day, missing, stages, type FollowUp, type Status } from '@/lib/follow-ups';
 import { add, change, reload } from './actions';
 import { Detail } from './detail';
 import { NewFollowUp } from './new-follow-up';
 
-const line = (f: FollowUp) => f.issues.map(i => `${i.subtype}: ${i.name}`).join(', ');
+const line = (f: FollowUp) => f.issues.map(called).join(', ');
 
 export function FollowUps({ start, startResolved, startBoard, startStage, book }: { start: FollowUp[]; startResolved: boolean; startBoard: boolean; startStage: Status; book: Book }) {
   const [list, setList] = useState(start);

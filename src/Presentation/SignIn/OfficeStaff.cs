@@ -10,15 +10,18 @@ using Microsoft.Extensions.Options;
 namespace Presentation.SignIn;
 
 /// <summary>The web app sends the Supabase token of whoever is signed in. This asks Supabase whose it is, then lets in only the
-/// emails in Office:Emails, because technicians have accounts there too.</summary>
+/// emails in Office:Emails, because technicians have accounts there too. Only the technicians' form also takes Technicians:Emails.</summary>
 internal static class OfficeStaff
 {
     private const string Scheme = "Supabase";
 
+    /// <summary>The policy of the technicians' form. Everything else is for the office only.</summary>
+    public const string OrTechnicians = "Office or technicians";
+
     public static void AddOfficeStaff(this IServiceCollection services, IConfiguration settings)
     {
-        var emails = settings.Needed("Office:Emails")
-            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var emails = Listed(settings.Needed("Office:Emails"));
+        var technicians = Listed(settings["Technicians:Emails"] ?? "");
         var (url, key) = (settings.Needed("Supabase:Url"), settings.Needed("Supabase:PublishableKey"));
 
         services.AddHttpClient<SupabaseAccounts>(http =>
@@ -29,8 +32,16 @@ internal static class OfficeStaff
         });
         services.AddAuthentication(Scheme).AddScheme<AuthenticationSchemeOptions, TokenHandler>(Scheme, null);
         services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder()
-            .RequireAuthenticatedUser().RequireAssertion(context => emails.Contains(context.User.Email())).Build());
+            .RequireAuthenticatedUser().RequireAssertion(context => emails.Contains(context.User.Email())).Build())
+            .AddPolicy(OrTechnicians, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+                context.User.Email() is var email && (emails.Contains(email) || technicians.Contains(email) || technicians.Contains(Domain(email)))));
     }
+
+    private static HashSet<string> Listed(string emails) =>
+        emails.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>@example.com. Listing it lets in every account there.</summary>
+    private static string Domain(string email) => email[Math.Max(email.LastIndexOf('@'), 0)..];
 
     public static string Email(this ClaimsPrincipal person) => person.FindFirstValue(ClaimTypes.Email) ?? "";
 

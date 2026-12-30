@@ -69,16 +69,17 @@ public sealed class FollowUp
         return raised;
     }
 
-    /// <param name="id">Only an imported one brings its own, so it can't come in twice.</param>
+    /// <param name="id">An imported one, and one from the technicians' form, brings its own, so it can't come in twice.</param>
     public static FollowUp Submit(
         Customer customer, Visit? visit, string? technician, bool equipmentOff, IReadOnlyList<ReportedIssue> reported, Stamp stamp, Guid? id = null)
     {
         Unless(customer.Id.Length > 0 && customer.Name.Length > 0, "A follow-up needs a customer.");
         Unless(reported.Count > 0, "A follow-up needs at least one issue.");
-        Unless(reported.All(r => !r.Entry.Retired), "One of those issues is no longer in the catalog.");
+        Unless(reported.All(r => r.Entry is not { Retired: true }), "One of those issues is no longer in the catalog.");
+        Unless(reported.All(r => r.Entry is null == r.Other is not null), "An issue is picked from the catalog, or is Other.");
         var followUp = new FollowUp(customer, visit, technician, equipmentOff, reported.Select(r => new Issue(r))) { Id = id ?? Guid.CreateVersion7() };
         followUp.Raise(new FollowUpSubmitted(followUp.Id, stamp));
-        followUp.Resolve([.. followUp._issues.Where(i => !i.Entry.NeedsAction)], Resolution.NoActionNeeded, stamp);
+        followUp.Resolve([.. followUp._issues.Where(i => i.Entry is { NeedsAction: false })], Resolution.NoActionNeeded, stamp);
         return followUp;
     }
 
@@ -143,13 +144,14 @@ public sealed class FollowUp
 
     // ---- Reviewing -------------------------------------------------------------------------------------------------
 
-    /// <summary>Sets the right catalog issue, also from what a visit found. IssueChanged then gets it a new proposed action.</summary>
+    /// <summary>Sets the right catalog issue: also from what a visit found, and the first one for an issue that came in as Other.
+    /// IssueChanged then gets it a new proposed action.</summary>
     public void CorrectIssue(Issue issue, CatalogIssue entry, Stamp stamp)
     {
         Mine([issue]);
         if (!issue.Visited) InReview([issue]);
         Unless(!entry.Retired, $"{entry.Name} is no longer in the catalog.");
-        Unless(entry.Id != issue.Entry.Id, $"It is already {entry.Name}.");
+        Unless(entry.Id != issue.Entry?.Id, $"It is already {entry.Name}.");
         var was = issue.Entry;
         (issue.Entry, issue.Status, issue.Action, issue.Matched) = (entry, IssueStatus.ToReview, null, []);
         Raise(new IssueChanged([issue], was, entry, stamp));
@@ -399,7 +401,8 @@ public sealed class FollowUp
         Unless(sending.Count > 0, "There is nothing here to send.");
         foreach (var issue in sending)
         {
-            Unless(issue.Action is not null, $"{issue.Entry.Name} has no proposed action yet.");
+            Unless(issue.Entry is not null, "Link every issue to the catalog first.");
+            Unless(issue.Action is not null, $"{issue.Name} has no proposed action yet.");
             Unless(issue.Action!.Estimate is not null, $"Start {issue.Action.Chosen.Name} first. It has no estimate, so the customer isn't asked.");
             Ready(issue.Action);
         }
@@ -492,7 +495,7 @@ public sealed class FollowUp
     {
         foreach (var issue in issues)
         {
-            issue.Matched = lookup.ActionsFor(issue.Entry);
+            issue.Matched = issue.Entry is null ? [] : lookup.ActionsFor(issue.Entry);
             if (issue.Matched is not [var best, ..]) continue;   // no match: the office adds one to the catalog
 
             issue.Action = best is { NeedsEstimate: true, Template: null } ? null : _issues
@@ -512,7 +515,7 @@ public sealed class FollowUp
         {
             Action? kept = null;
             foreach (var issue in edited)
-                if (lookup.ActionsFor(issue.Entry) is [var best, ..] matched && best.Id == edited.Key.Chosen.Id)
+                if (lookup.ActionsFor(issue.Entry!) is [var best, ..] matched && best.Id == edited.Key.Chosen.Id)
                     (issue.Matched, issue.Action) = (matched, kept ??= edited.Key.With(best));
         }
         Propose(issues.Where(i => i.Action is null), lookup);

@@ -144,6 +144,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(i => i.FollowUpId).HasColumnName("follow_up_id");
             e.Property(i => i.Position).HasColumnName("position");
             e.Property(i => i.CatalogIssueId).HasColumnName("catalog_issue_id");
+            e.Property(i => i.Other).HasColumnName("other").HasColumnType("jsonb");
             e.Property(i => i.Note).HasColumnName("note");
             e.Property(i => i.Photos).HasColumnName("photos").HasColumnType("jsonb");
             e.Property(i => i.Status).HasColumnName("status");
@@ -175,7 +176,7 @@ internal sealed record FollowUpRow(Guid Id, int Version, string CustomerId, stri
     string? VisitTechnician, string? Technician, bool EquipmentOff, Guid? SplitFrom, string? LinkKey);
 
 /// <param name="Matched">The catalog actions as they were when the lookup ran, so a sent follow-up keeps them.</param>
-internal sealed record IssueRow(Guid Id, Guid FollowUpId, int Position, Guid CatalogIssueId, string Note, string Photos, string Status, string? Resolution,
+internal sealed record IssueRow(Guid Id, Guid FollowUpId, int Position, Guid? CatalogIssueId, string? Other, string Note, string Photos, string Status, string? Resolution,
     Guid? ActionId, string Matched);
 
 /// <param name="Chosen">The catalog action as it was, for the same reason.</param>

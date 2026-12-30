@@ -17,7 +17,7 @@ namespace Presentation.Tests;
 /// <summary>The API over its real routes, with the catalogs in memory and Supabase played by <see cref="Supabase"/>.</summary>
 public class CatalogApiTests : IAsyncDisposable
 {
-    private const string Office = "pat@example.com", Technician = "tech@example.com";
+    private const string Office = "pat@example.com", Technician = "tech@example.com", Newcomer = "new@techs.example.com";
     private readonly Memory _catalogs = new();
     private readonly FollowUpsInMemory _followUps = new();
     private readonly VisitsInMemory _visits = new();
@@ -32,6 +32,8 @@ public class CatalogApiTests : IAsyncDisposable
     {
         host.UseSetting("Migrate", "false");
         host.UseSetting("Office:Emails", emails);
+        host.UseSetting("Airtable:SyncKey", "sync-key");
+        host.UseSetting("Technicians:Emails", $"{Technician}, @techs.example.com");
         host.UseSetting("Supabase:Url", "https://supabase.test");
         host.UseSetting("Supabase:PublishableKey", "publishable");
         host.ConfigureTestServices(services =>
@@ -201,6 +203,75 @@ public class CatalogApiTests : IAsyncDisposable
         await Change(web, shown, HttpStatusCode.OK, new { kind = "split", issueIds = new[] { shown.GetProperty("issues")[1].GetProperty("id").GetGuid() } });
         Assert.Equal(2, (await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).GetArrayLength());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/follow-ups")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_technician_reads_the_issues_and_submits_what_they_found_once()
+    {
+        var (office, web) = (As(Office), As(Technician));
+        var (type, subtype, calcium) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(office, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "type", id = Guid.NewGuid(), name = "Empty" },
+            new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" }, new { kind = "subtype", id = Guid.NewGuid(), typeId = type, name = "Nothing yet" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
+
+        var shown = (await web.GetFromJsonAsync<JsonElement>("/api/form/issues")).EnumerateArray().Single(t => t.GetProperty("id").GetGuid() == type);
+        Assert.Equal(calcium, Assert.Single(shown.GetProperty("subtypes").EnumerateArray().SelectMany(s => s.GetProperty("issues").EnumerateArray())).GetProperty("id").GetGuid());
+
+        object Found(Guid id, Guid issue) => new { id, customerId = "7", customerName = "Pat", technician = "Alex Tech", equipmentOff = true,
+            issues = new[] { new { catalogIssueId = issue, note = " White flakes ", photos = new[] { "alex/1.jpg" } } } };
+        var id = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await web.PostAsJsonAsync("/api/form/follow-ups", Found(Guid.NewGuid(), calcium))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await web.PostAsJsonAsync("/api/form/follow-ups", Found(id, Guid.NewGuid()))).StatusCode);
+        foreach (var _ in new[] { "sent", "sent again" })
+        {
+            var answer = await web.PostAsJsonAsync("/api/form/follow-ups", Found(id, calcium));
+            Assert.True(answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
+            Assert.Equal(id, (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+        }
+
+        var saved = await Only(office);
+        Assert.Equal((id, "Alex Tech", true), (saved.GetProperty("id").GetGuid(), saved.GetProperty("technician").GetString(), saved.GetProperty("equipmentOff").GetBoolean()));
+        Assert.Equal(("White flakes", "alex/1.jpg"), (saved.GetProperty("issues")[0].GetProperty("note").GetString(), saved.GetProperty("issues")[0].GetProperty("photos")[0].GetString()));
+        Assert.Equal(Technician, saved.GetProperty("timeline")[0].GetProperty("by").GetString());
+    }
+
+    [Fact]
+    public async Task Other_reaches_the_office_unlinked_and_the_office_links_it_or_adds_it()
+    {
+        var (office, web) = (As(Office), As(Technician));
+        var (type, subtype, calcium) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(office, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
+        object Other(string label, Guid? typeId = null, Guid? subtypeId = null) => new { catalogIssueId = (Guid?)null, typeId, subtypeId, label, note = "", photos = Array.Empty<string>() };
+        Task<HttpResponseMessage> Send(params object[] issues) => web.PostAsJsonAsync("/api/form/follow-ups",
+            new { id = Guid.CreateVersion7(), customerId = "7", customerName = "Pat", technician = "Alex", equipmentOff = false, issues });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(Other(" ", type))).StatusCode);
+        Assert.True((await Send(Other("Cracked", type, subtype), Other("Loose", type), Other("Gate"))).IsSuccessStatusCode);
+
+        async Task<JsonElement[]> Issues() => [.. (await Only(office)).GetProperty("issues").EnumerateArray()];
+        Assert.Equal(["Salt cell", "Equipment", null], (await Issues()).Select(i => i.GetProperty("within").GetString()));
+        Assert.All(await Issues(), i => Assert.True(i.GetProperty("needsLink").GetBoolean()));
+
+        await Change(office, await Only(office), HttpStatusCode.OK, new { kind = "correct", issueId = (await Issues())[0].GetProperty("id").GetGuid(), catalogIssueId = calcium });
+        await Change(office, await Only(office), HttpStatusCode.OK, new { kind = "add", issueId = (await Issues())[1].GetProperty("id").GetGuid(),
+            made = new { type = new { id = (Guid?)type, name = "Equipment" }, subtype = new { id = (Guid?)null, name = "Heater" }, issue = "Loose panel" } });
+        Assert.Equal([("Salt cell", "Calcium", false), ("Heater", "Loose panel", false), (null, "Gate", true)],
+            (await Issues()).Select(i => (i.GetProperty("within").GetString(), i.GetProperty("name").GetString()!, i.GetProperty("needsLink").GetBoolean())));
+        Assert.Contains("Linked Loose to Loose panel", (await Only(office)).GetProperty("timeline").ToString());
+        Assert.Contains("Loose panel", (await web.GetFromJsonAsync<JsonElement>("/api/form/issues")).ToString());
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("stranger@example.com", HttpStatusCode.Forbidden)]
+    [InlineData("x@techs.example.com.evil.test", HttpStatusCode.Forbidden)]
+    [InlineData(Technician, HttpStatusCode.OK)]
+    [InlineData(Newcomer, HttpStatusCode.OK)]
+    [InlineData(Office, HttpStatusCode.OK)]
+    public async Task The_form_is_for_technicians_and_the_office(string? token, HttpStatusCode expected)
+    {
+        Assert.Equal(expected, (await As(token).GetAsync("/api/form/issues")).StatusCode);
+        if (token != Office) Assert.NotEqual(HttpStatusCode.OK, (await As(token).GetAsync("/api/follow-ups")).StatusCode);
     }
 
     [Fact]
@@ -431,6 +502,78 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal(["Lee: Approved", "Sam: Called"], shown.GetProperty("notes").EnumerateArray().Select(n => $"{n.GetProperty("by").GetString()}: {n.GetProperty("text").GetString()}"));
         Assert.DoesNotContain("Called", shown.GetProperty("timeline").ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).PostAsJsonAsync("/api/import", File("Calcium"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_sync_adds_new_tickets_and_notes_and_leaves_the_offices_work_alone()
+    {
+        var office = As(Office);
+        var sync = As(null);
+        sync.DefaultRequestHeaders.Add("X-Sync-Key", "sync-key");
+        object Ticket(int n, string? closed = null, params string[] notes) => new
+        {
+            id = Guid.Parse($"019b0000-0000-7000-8000-00000000000{n}"), customer = new { id = $"{n}", name = $"Pat {n}" }, technician = "Alex", reportedAt = $"2026-10-16T14:0{n}:00Z",
+            equipmentOff = true, label = "Zero Chlorine", note = "None on arrival", photos = new[] { "a/b.jpg" },
+            notes = notes.Select(t => new { by = "Sam", at = "2026-10-16T16:00:00Z", text = t }), closed,
+        };
+        async Task<string> Sync(params object[] tickets)
+        {
+            var answer = await sync.PostAsJsonAsync("/api/sync", tickets);
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            return await answer.Content.ReadAsStringAsync();
+        }
+        async Task<JsonElement> Shown(int n) => (await office.GetFromJsonAsync<JsonElement>("/api/follow-ups")).EnumerateArray().Single(f => f.GetProperty("customer").ToString().Contains($"Pat {n}"));
+        string Status(JsonElement f) => f.GetProperty("issues")[0].GetProperty("status").GetString()!;
+
+        Assert.Equal("""{"added":3,"changed":0,"problems":[]}""", await Sync(Ticket(1, null, "Called"), Ticket(2), Ticket(3), Ticket(4, "Done")));
+        Assert.Equal("""{"added":0,"changed":0,"problems":[]}""", await Sync(Ticket(1, null, "Called"), Ticket(2), Ticket(3), Ticket(4, "Done")));
+        Assert.Contains("Zero Chlorine", (await Shown(1)).ToString());
+
+        Assert.Equal("""{"added":0,"changed":2,"problems":[]}""", await Sync(Ticket(1, null, "Approved", "Called"), Ticket(2, "Scheduled")));
+        Assert.Equal(2, (await Shown(1)).GetProperty("notes").GetArrayLength());
+        Assert.Equal(("ToReview", "InProgress"), (Status(await Shown(1)), Status(await Shown(2))));
+
+        // Reopened here, it stays open however often the ticket comes again
+        var second = await Shown(2);
+        await Change(office, second, HttpStatusCode.OK, new { kind = "reopen", issueId = second.GetProperty("issues")[0].GetProperty("id").GetGuid() });
+        Assert.Equal("""{"added":0,"changed":0,"problems":[]}""", await Sync(Ticket(2, "Scheduled")));
+        Assert.Equal("ToReview", Status(await Shown(2)));
+
+        await Sync(Ticket(3, "Done"));
+        Assert.Contains(await _followUps.Resolved(9, default), f => f.Customer.Name == "Pat 3" && f.Issues[0].Resolution == Resolution.Fixed);
+        Assert.Equal("""{"added":0,"changed":0,"problems":[]}""", await Sync(Ticket(3, "Done")));
+    }
+
+    [Fact]
+    public async Task What_the_office_already_worked_on_only_gets_a_note_when_its_ticket_closes()
+    {
+        var id = Guid.CreateVersion7();
+        var entry = new CatalogIssue(Guid.NewGuid(), Guid.NewGuid(), "Calcium");
+        var worked = FollowUp.Submit(new("1", "Pat"), null, "Alex", false, [new(entry, "Flakes", [])], new("Alex", DateTimeOffset.UtcNow), id);
+        var clean = new CatalogAction(Guid.NewGuid(), "Clean");
+        worked.ProposeActions(new(new ActionCatalog([clean], [new(entry.Id, clean.Id, 0)])), new("Alex", DateTimeOffset.UtcNow));
+        worked.EditEstimate(worked.Actions[0], [new("Clean", 1, 50, false)], new("Pat", DateTimeOffset.UtcNow));
+        await _followUps.Save([worked], default);
+
+        var sync = As(null);
+        sync.DefaultRequestHeaders.Add("X-Sync-Key", "sync-key");
+        await sync.PostAsJsonAsync("/api/sync", new[] { new { id, customer = new { id = "1", name = "Pat" }, technician = "Alex", reportedAt = DateTimeOffset.UtcNow, equipmentOff = false,
+            label = "Equipment Issue", note = "Flakes", photos = Array.Empty<string>(), notes = Array.Empty<object>(), closed = "Done" } });
+        var now = await _followUps.Get(id, default);
+        Assert.Equal((IssueStatus.ToReview, "Marked Done in Airtable."), (now.Status, now.History.OfType<NoteAdded>().Single().Text));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
+    public async Task The_sync_needs_its_key_which_opens_nothing_else(string? key)
+    {
+        var web = As(null);
+        if (key is not null) web.DefaultRequestHeaders.Add("X-Sync-Key", key);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await web.PostAsJsonAsync("/api/sync", Array.Empty<object>())).StatusCode);
+        web.DefaultRequestHeaders.Remove("X-Sync-Key");
+        web.DefaultRequestHeaders.Add("X-Sync-Key", "sync-key");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await web.GetAsync("/api/follow-ups")).StatusCode);
     }
 
     private static async Task<JsonElement> Only(HttpClient web) => Assert.Single((await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).EnumerateArray());

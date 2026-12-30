@@ -3,8 +3,8 @@ import type { Line, Named } from './catalog';
 /** Follow-ups as the API gives them (src/Presentation/Office/FollowUpApi.cs). */
 export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
 export type Issue = Named & {
-  catalogIssueId: string; subtype: string; note: string; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
-  needsMatch: boolean; canReopen: boolean; internal: boolean; visited: boolean;
+  catalogIssueId: string | null; within: string | null; typeId: string | null; subtypeId: string | null; note: string; photos: string[]; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
+  needsLink: boolean; needsMatch: boolean; canReopen: boolean; internal: boolean; visited: boolean;
 };
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null;
   order: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null;
@@ -19,9 +19,13 @@ export type FollowUp = {
 
 export type New = { customerId: string; customerName: string; equipmentOff: boolean; issues: { catalogIssueId: string; note: string }[] };
 
+/** A new issue for the catalog. A type or subtype with no id is new too. */
+export type NewIssue = { type: { id: string | null; name: string }; subtype: { id: string | null; name: string }; issue: string };
+
 /** One thing the office does to a follow-up. */
 export type Change =
   | { kind: 'correct'; issueId: string; catalogIssueId: string }
+  | { kind: 'add'; issueId: string; made: NewIssue }
   | { kind: 'dismiss' | 'reopen' | 'done'; issueId: string }
   | { kind: 'skip' | 'internal'; issueIds: string[] }
   | { kind: 'start'; actionId: string; date: string; technicianId: string; check: string }
@@ -54,11 +58,14 @@ export const resolutions = {
   Fixed: 'Fixed', CustomerHandling: 'Customer is handling it', NoActionNeeded: 'No action needed', NotAnIssue: 'Not an issue', Skipped: 'Skipped',
 };
 
+/** An issue in its subtype. One the catalog lacks is in as much of it as the technician picked. */
+export const called = (i: Issue) => i.within ? `${i.within}: ${i.name}` : i.name;
+
 /** What would go to the customer: not what the office skipped or handles itself. */
 const toSend = (f: FollowUp) => f.actions.filter(a => f.issues.some(i => i.actionId === a.id && i.status === 'ToReview'));
 
 /** What the list says the office still has to do. */
-export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : toSend(f).some(a => a.needsPrice) ? 'Needs a price'
+export const missing = (f: FollowUp) => f.issues.some(i => i.needsLink) ? 'Not in the catalog' : f.issues.some(i => i.needsMatch) ? 'Needs an action' : toSend(f).some(a => a.needsPrice) ? 'Needs a price'
   : toSend(f).some(a => !a.lines) ? 'Needs starting' : toSend(f).some(a => a.possible > 0) ? 'Possible match in ION' : null;
 
 /** Why it can’t go to the customer yet. */

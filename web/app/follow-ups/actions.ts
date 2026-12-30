@@ -1,6 +1,7 @@
 'use server';
 import { addFollowUp, changeFollowUp, findVisits, findWorkOrders, followUps, previewFollowUp, technicians, visitLog, type Answer } from '@/lib/api';
 import type { Named } from '@/lib/catalog';
+import { photoLinks } from '@/lib/photos';
 import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog, WorkOrder } from '@/lib/follow-ups';
 
 type Then = Answer<{ id: string; list: FollowUp[] }>;
@@ -36,6 +37,10 @@ export async function log(id: string, actionId?: string): Promise<Answer<VisitLo
 
 export async function people(): Promise<Answer<Named[]>> {
   return technicians();
+}
+
+export async function photos(keys: string[]): Promise<Record<string, string>> {
+  return photoLinks(keys);
 }
 
 async function then(saved: Answer<{ id: string }>, resolved: boolean): Promise<Then> {

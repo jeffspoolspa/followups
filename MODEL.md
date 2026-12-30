@@ -15,6 +15,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Type | Catalog | The broad group an issue belongs to, such as equipment or chemical refill. The office adds it first, then adds subtypes to it and removes them from it. |
 | Subtype | Catalog | A choice within one type, such as salt cell under equipment or bicarb under chemical refill. The office adds issues to it and removes them from it. |
 | Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It is added to one subtype and stays there, and says whether it needs an action. |
+| Other | Catalog | What a technician picks when the catalog lacks something, at any level: no type fits, no subtype fits, or no issue fits. The technician gives it a label, such as Cracked Housing, separate from their note. It is never a catalog row itself. |
 | Catalog action | Catalog | Something we can do about an issue, such as a salt cell clean. It has no price. It says whether it needs an estimate, and can have a default template for it. One that needs none is a visit, such as a quality control visit: the office starts it, and it becomes a task. |
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
 | Estimate template | Catalog | Saved parts and services, each with its quantity, its price and whether it is taxed. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
@@ -27,7 +28,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Possible match | Record | A listed work order the check found for this customer that may already cover an estimate. It waits for the office, which links it or says none of these. One the office answered isn't brought up again. It is worked out from the history, not kept apart. |
 | Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
-| Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one action at a time, and a status: to review, waiting on customer, in progress or resolved. |
+| Issue | Record | One catalog issue found on one visit. One that came in as Other has no catalog issue until the office links it, and goes by the technician's label. It keeps that label and the type and subtype it was picked under, if any. It has its own note, photos, matches, at most one action at a time, and a status: to review, waiting on customer, in progress or resolved. |
 | Action | Record | What we do about one or more issues, from the action catalog. It goes from proposed to in progress to completed, and holds its estimate and its linked record. The office can't change which action an issue gets. To change it, they edit the catalog. |
 | Estimate | Record | The parts and services that fulfill one action, with their prices. The customer approves or denies it, and once approved it becomes one work order: the ION estimate it is linked to, or a new one if it isn't linked. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it. A denied one can be reopened and answered again, and the history keeps both. An approval stands. |
@@ -74,14 +75,14 @@ in one transaction, and are its history.
 | FollowUpSent | Follow-up | SendToCustomer | EmailNotice |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | VisitLinked | Follow-up | LinkVisit | Nothing |
-| NoteAdded | Follow-up | AddNote, ImportFollowUps, EmailNotice when an email didn't go | Nothing |
+| NoteAdded | Follow-up | AddNote, ImportFollowUps, SyncTickets, EmailNotice when an email didn't go | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | CheckWorkOrders, and the office reviews |
 | EstimateEdited | Issue | EditEstimate, LinkWorkOrder when it fills in a blank one | CheckWorkOrders |
 | WorkOrdersFound | Issue | CheckWorkOrders | Nothing, the office answers |
 | MatchesDismissed | Issue | LinkWorkOrder | Nothing |
 | WorkOrderAsked | Issue | LinkWorkOrder, when the office adds our estimate to ION | CarryOutActions |
 | WorkOrderRefused | Issue | CarryOutActions | Nothing. The office makes a work order in ION and links it, or starts a visit again |
-| IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
+| IssueChanged | Issue | ReviewFollowUp, AddIssueToCatalog | ProposeActions, for that issue |
 | EstimateApproved | Issue | RecordOutcome | Its action and issues move to in progress, and CarryOutActions starts |
 | ActionStarted | Issue | StartAction, for an action with no estimate, with its day, technician and what to check | The same |
 | EstimateDenied | Issue | RecordOutcome | Its issues are resolved |
@@ -91,7 +92,7 @@ in one transaction, and are its history.
 | ActionFinished | Issue | FinishAction | Its issues are resolved, or go back to review if the job was cancelled |
 | IssueResolved | Issue | Whichever workflow ends the issue | Nothing |
 | IssueReopened | Issue | ReviewFollowUp | Nothing |
-| CatalogChanged | Neither | EditCatalog | RefreshProposedActions |
+| CatalogChanged | Neither | EditCatalog, AddIssueToCatalog | RefreshProposedActions |
 
 ## Workflows
 
@@ -99,15 +100,25 @@ Each workflow is one file in the application layer. All but EditCatalog are trac
 
 ### SubmitFollowUp
 
-Starts when a technician submits a visit's issues, or the office adds one. The form reads its choices (type, then subtype, then issue) straight from the issue catalog, leaves out retired rows, and submits catalog issue ids. It saves the follow-up and ends by raising FollowUpSubmitted.
+Starts when a technician submits a visit's issues, or the office adds one. The form reads its choices (type, then subtype, then issue) straight from the issue catalog, leaves out retired rows, and submits catalog issue ids. At each level the technician can pick Other instead and label what they found. It is submitted with that label and the type and subtype they got to. The form brings the follow-up's id, so sending it again after a lost signal adds nothing. It saves the follow-up and ends by raising FollowUpSubmitted.
 
 ### ImportCatalog and ImportFollowUps
 
 Used only for the move from Airtable, and removed after the switch. ImportCatalog adds the catalog rows in a file that aren't there yet, by name, and never changes a row the office already has. ImportFollowUps submits each follow-up in the file with the technician and time it was reported, and adds each dated line of its Airtable notes as an office note. Each has its own id, so running a file twice adds nothing. From there they go through ProposeActions like any other.
 
+### SyncTickets
+
+Used only until the technicians' form is live. Every few minutes it gets the Brunswick tickets from Airtable, one way: nothing goes back.
+
+- An open ticket that isn't here yet is submitted as one follow-up with one issue, which comes in as Other with Airtable's issue as its label. The office links it to the catalog.
+- A note written there since is added here, with who wrote it and the day.
+- A ticket marked Scheduled there is handled internally here, and one marked Done is marked done. If the office already worked on it here (sent it, edited its estimate, or linked it to ION), only a note says so.
+
+It never changes or removes anything the office did here, and a follow-up from the technicians' form is left out.
+
 ### ProposeActions
 
-Starts on FollowUpSubmitted, and on IssueChanged for the one issue that was corrected. Each action that needs an estimate gets it here, from the action's default template or blank. The result is saved, so opening a follow-up never runs the lookup. If an issue has no match, the office adds one in the catalog, and it flows down to the issue.
+Starts on FollowUpSubmitted, and on IssueChanged for the one issue that was corrected or linked. An issue that isn't linked to the catalog yet is left alone. Each action that needs an estimate gets it here, from the action's default template or blank. The result is saved, so opening a follow-up never runs the lookup. If an issue has no match, the office adds one in the catalog, and it flows down to the issue.
 
 ### RefreshProposedActions
 
@@ -115,9 +126,13 @@ Starts on CatalogChanged, for every open follow-up that has not been sent. It re
 
 ### ReviewFollowUp
 
-Starts when the office opens a follow-up that is to review. It shows the actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, skip it, or handle it internally. An action that has no estimate is started with StartAction. Marking it as not an issue or skipping it drops its proposed action and resolves it. Handling it internally keeps the action and leaves it out of the notice, until the office marks it done.
+Starts when the office opens a follow-up that is to review. It shows the actions as saved, and the office can correct an issue (which gets it a new proposed action), link one that came in as Other to a catalog issue in the same way, mark it as not an issue, skip it, or handle it internally. An action that has no estimate is started with StartAction. Marking it as not an issue or skipping it drops its proposed action and resolves it. Handling it internally keeps the action and leaves it out of the notice, until the office marks it done.
 
 The office can reopen an issue that was declined, dismissed, skipped, handled internally or visited, with every issue sharing its action, also once the follow-up is sent. A declined one that was sent waits on the customer again, so they can answer on the same link or the office can record it. Anything else goes back to review. EditEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
+
+### AddIssueToCatalog
+
+Starts when the office decides that an issue that came in as Other should be in the catalog. It starts from the technician's label, which the office can reword. It adds the catalog issue, with its type and subtype if they are new, and links the issue to it. From then on technicians can pick it. A follow-up can't be sent until every issue in it that is to review is linked.
 
 ### EditEstimate
 

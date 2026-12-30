@@ -17,7 +17,7 @@ public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IV
             return;
         }
         var happened = followUp.Timeline.Single(e => e.Id == asked);
-        var issues = string.Join(", ", followUp.Issues.Where(i => i.Action == action).Select(i => i.Entry.Name));
+        var issues = string.Join(", ", followUp.Issues.Where(i => i.Action == action).Select(i => i.Name));
         var made = happened is ActionStarted started ? await visits.Schedule(asked, followUp.Customer, started.Visit, cancel)
             : await orders.Make(asked, new(followUp.Customer, happened is EstimateApproved ? WorkStage.Scheduled : WorkStage.Estimate,
                 FollowUp.OfficeDay(happened.Stamp.At), $"{action.Chosen.Name}: {issues}", action.Estimate!), cancel);

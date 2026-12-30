@@ -38,6 +38,8 @@ It needs these, and makes its tables in the `followups` schema when it starts:
 | `Comms__Pages` | The address customers open their links on. It must open without a Vercel login. Nothing can be sent until these four are set |
 | `Comms__OnlyTo` | While trying it out: the only addresses a follow-up can go to, separated by commas. Leave it out to send to anyone |
 | `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
+| `Airtable__SyncKey` | The key the Airtable sync sends to `/api/sync` (secret). Without it the sync is closed |
+| `Technicians__Emails` | Who else can use the technicians' form (`/api/form`), separated by commas. `@example.com` lets in every account there. Without it, only the office can |
 
 On Railway it is built from `src/Presentation/Dockerfile` (`RAILWAY_DOCKERFILE_PATH`), listens on 8080 and answers `/health`.
 
@@ -50,6 +52,8 @@ cp .env.example .env.local     # fill it in; never commit it
 npm run dev
 npm run build                  # checks the types too
 ```
+
+A technician's photos are in the `follow-ups` bucket of the same Supabase project, and are opened as the person signed in.
 
 It needs the three settings in `web/.env.example`. None of them is sent to the browser.
 

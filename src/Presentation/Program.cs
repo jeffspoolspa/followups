@@ -11,6 +11,7 @@ using Presentation;
 using Presentation.Customers;
 using Presentation.Office;
 using Presentation.SignIn;
+using Presentation.Technicians;
 
 var builder = WebApplication.CreateBuilder(args);
 var settings = builder.Configuration;
@@ -24,6 +25,7 @@ builder.Services.AddSingleton<SubmitFollowUp>();
 builder.Services.AddSingleton<ProposeActions>();
 builder.Services.AddSingleton<RefreshProposedActions>();
 builder.Services.AddSingleton<ReviewFollowUp>();
+builder.Services.AddSingleton<AddIssueToCatalog>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
 builder.Services.AddSingleton<IVisits>(_ => new IonVisits(Ionservice()));
@@ -49,6 +51,7 @@ builder.Services.AddSingleton<OpenLink>();
 builder.Services.AddSingleton<RecordOutcome>();
 builder.Services.AddSingleton<ImportCatalog>();
 builder.Services.AddSingleton<ImportFollowUps>();
+builder.Services.AddSingleton<SyncTickets>();
 builder.Services.AddSingleton<StartsOn>();
 builder.Services.AddSingleton<EventWorker>();
 builder.Services.AddHostedService(services => services.GetRequiredService<EventWorker>());
@@ -64,6 +67,8 @@ app.MapGet("/health", () => "ok").AllowAnonymous();
 app.MapCatalogApi();
 app.MapFollowUpApi();
 app.MapImportApi();
+app.MapSyncApi(settings["Airtable:SyncKey"]);
+app.MapFormApi();
 app.MapCustomerApi();
 
 if (settings.GetValue("Migrate", true))

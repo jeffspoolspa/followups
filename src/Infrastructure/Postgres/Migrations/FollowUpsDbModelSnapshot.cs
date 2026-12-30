@@ -417,7 +417,7 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("action_id");
 
-                    b.Property<Guid>("CatalogIssueId")
+                    b.Property<Guid?>("CatalogIssueId")
                         .HasColumnType("uuid")
                         .HasColumnName("catalog_issue_id");
 
@@ -434,6 +434,10 @@ namespace Infrastructure.Postgres.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("note");
+
+                    b.Property<string>("Other")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("other");
 
                     b.Property<string>("Photos")
                         .IsRequired()
@@ -549,8 +553,7 @@ namespace Infrastructure.Postgres.Migrations
                     b.HasOne("Domain.Catalogs.CatalogIssue", null)
                         .WithMany()
                         .HasForeignKey("CatalogIssueId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Infrastructure.Postgres.FollowUpRow", null)
                         .WithMany()

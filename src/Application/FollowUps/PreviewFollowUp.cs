@@ -66,7 +66,7 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
             from issue in followUp.Issues
             where issue.Action?.Estimate is not null && which(issue)
             group issue by issue.Action! into fixedBy
-            let first = subtypes[fixedBy.First().Entry.SubtypeId]
+            let first = subtypes[fixedBy.First().Entry!.SubtypeId]
             group Shown(fixedBy.Key, [.. fixedBy], subtypes) by types[first.TypeId] into type
             select new Group(Sentence(type.Key), [.. type]);
 
@@ -77,8 +77,8 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     private static Item Shown(Domain.FollowUps.Action action, IReadOnlyList<Issue> issues, Dictionary<Guid, Subtype> subtypes)
     {
         var estimate = action.Estimate!;
-        return new(action.Id, Sentence(string.Join(", ", issues.Select(i => subtypes[i.Entry.SubtypeId].Name).Distinct())),
-            Sentence(string.Join(", ", issues.Select(i => i.Entry.Name))), NextStep(action.Chosen, estimate),
+        return new(action.Id, Sentence(string.Join(", ", issues.Select(i => subtypes[i.Entry!.SubtypeId].Name).Distinct())),
+            Sentence(string.Join(", ", issues.Select(i => i.Name))), NextStep(action.Chosen, estimate),
             estimate.NeedsPrice ? null : estimate.Total, estimate.Lines.Any(l => l.Taxed), estimate.Outcome?.Answer);
     }
 

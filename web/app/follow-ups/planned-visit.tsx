@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { Named } from '@/lib/catalog';
-import { date, officeDay, type Action, type Change, type Issue } from '@/lib/follow-ups';
+import { called, date, officeDay, type Action, type Change, type Issue } from '@/lib/follow-ups';
 
 /** The visit of an action that needs no estimate: start it, then read its log and decide. */
 export function VisitPart({ action: a, issues, waiting, technicians, openLog, send }: {
@@ -30,7 +30,7 @@ function VisitForm({ issues, people, busy, send, cancel }: {
   issues: Issue[]; people: Named[]; busy: boolean; send: (date: string, technicianId: string, check: string) => void; cancel: () => void;
 }) {
   const [on, setOn] = useState(officeDay(1)), [who, setWho] = useState('');
-  const [check, setCheck] = useState(issues.map(i => `${i.subtype}: ${i.name}`).join('\n'));
+  const [check, setCheck] = useState(issues.map(called).join('\n'));
   return (
     <form className="quality" onSubmit={e => { e.preventDefault(); send(on, who, check); }}>
       <div className="two">
