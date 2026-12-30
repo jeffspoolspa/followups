@@ -7,10 +7,11 @@ import { Lines } from '@/app/lines';
 import { money, type Book } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
-import { called, date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type Visit, type VisitLog } from '@/lib/follow-ups';
+import { called, date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type Draft, type FollowUp, type FoundVisit, type Issue, type Preview, type Talk, type Visit, type VisitLog } from '@/lib/follow-ups';
 import { log, preview, visits, workOrders } from './actions';
 import { IssuePicker } from './issue-picker';
 import { LinkIssue } from './link-issue';
+import { Messages } from './messages';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
 import { Photos } from './photos';
@@ -20,8 +21,9 @@ import { WorkOrderPart } from './work-order';
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
 /** One follow-up. Each action is shown once, with the issues it fixes. */
-export function Detail({ followUp: f, book, busy, said, note, write, send, typing, close, closeName }: {
-  followUp: FollowUp; book: Book; busy: boolean; said?: string; note: string; write: (note: string) => void; send: (change: Change) => void; typing: (on: boolean) => void; close: () => void; closeName: string;
+export function Detail({ followUp: f, book, busy, said, note, write, draft, compose, message, opened, saw, send, typing, close, closeName }: {
+  followUp: FollowUp; book: Book; busy: boolean; said?: string; note: string; write: (note: string) => void;
+  draft?: Draft; compose: (draft: Draft) => void; message: (draft: Draft) => void; opened: boolean; saw: (upTo: Talk['upTo']) => void; send: (change: Change) => void; typing: (on: boolean) => void; close: () => void; closeName: string;
 }) {
   const [doing, setDoing] = useState<Doing>();
   const [problem, setProblem] = useState<string | null>(null);
@@ -102,16 +104,16 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           openLog={() => openLog(a.id)} />}
         {a.lines && !editing && !splitting && <WorkOrderPart action={a} status={stage.status} waiting={waiting} look={then => ask(id => workOrders(id, a.id), then)} send={send} />}
         {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
-          {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {a.outcome.byPhone ? 'by phone' : 'online'} {day(a.outcome.at)}</b>}
+          {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {!a.outcome.byPhone && 'online '}{day(a.outcome.at)}</b>}
           {a.outcome && stage.canReopen && !splitting && <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: stage.id })}>Reopen</Button>}
           {canAnswer && !splitting && (phoning ? <div className="answer">
-            <p>If they decline, read them this: “{f.readOut}”</p>
+            <p>If they decline, tell them this: “{f.readOut}”</p>
             <div className="foot">
               <Button type="button" className="pill dark" onClick={() => send({ kind: 'phoned', actionId: a.id, approved: true })}>Approved</Button>
               <Button type="button" className="pill gray" onClick={() => send({ kind: 'phoned', actionId: a.id, approved: false })}>Declined</Button>
               <button type="button" className="text" onClick={() => start()}>Cancel</button>
             </div></div>
-            : <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'} onClick={() => start({ kind: 'phone', actionId: a.id })}>Record phone answer</button>)}
+            : <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'} onClick={() => start({ kind: 'phone', actionId: a.id })}>Record answer</button>)}
         </div></div>}
         {internally(stage)}
         {!editing && instead(issues)}
@@ -180,6 +182,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       <button type="button" className="pill gray" onClick={() => start()}>Cancel</button>
       {splitting.length === f.issues.length && <span className="hint-inline">At least one issue has to stay here.</span>}
     </div>}
+    {f.sentTo && <Messages followUp={f} draft={draft} write={compose} send={message} waiting={doing?.kind === 'estimate'} opened={opened} seen={saw} />}
     {doing?.kind !== 'estimate' && said && <p role="alert" className="bad">{said}</p>}
     <section><h3>Office notes</h3>
       <form className="write" onSubmit={e => { e.preventDefault(); send({ kind: 'note', text: note }); }}>

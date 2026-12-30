@@ -20,6 +20,7 @@ builder.Services.AddSingleton(_ => FollowUpsDb.Options(settings.Needed("Connecti
 builder.Services.AddSingleton<ICatalogs, CatalogStore>();
 builder.Services.AddSingleton<IFollowUps, FollowUpStore>();
 builder.Services.AddSingleton<IEvents, EventStore>();
+builder.Services.AddSingleton<IConversations, ConversationStore>();
 builder.Services.AddSingleton<EditCatalog>();
 builder.Services.AddSingleton<SubmitFollowUp>();
 builder.Services.AddSingleton<ProposeActions>();
@@ -49,6 +50,11 @@ builder.Services.AddSingleton<AddNote>();
 builder.Services.AddSingleton<PreviewFollowUp>();
 builder.Services.AddSingleton<ICustomers>(_ => new IonCustomers(Ionservice()));
 builder.Services.AddSingleton(_ => Messages());
+builder.Services.AddSingleton(_ => Talk());
+builder.Services.AddSingleton<CheckReplies>();
+builder.Services.AddSingleton<ReadConversation>();
+builder.Services.AddSingleton<SeeReplies>();
+builder.Services.AddSingleton<WriteMessage>();
 builder.Services.AddSingleton<SendToCustomer>();
 builder.Services.AddSingleton<NotifyCustomer>();
 builder.Services.AddSingleton<OpenLink>();
@@ -86,11 +92,15 @@ app.Run();
 // Nothing goes to a customer until all of these are set
 IMessages Messages() => settings["Comms:Url"] is { Length: > 0 } url && settings["Comms:Key"] is { Length: > 0 } key
     && settings["Comms:Office"] is { Length: > 0 } office && settings["Comms:Pages"] is { Length: > 0 } pages
-    ? new CommsMessages(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
-    {
-        BaseAddress = new(url), Timeout = TimeSpan.FromSeconds(10), DefaultRequestHeaders = { Authorization = new("Bearer", key) },
-    }, new(pages), office, (settings["Comms:OnlyTo"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    ? new CommsMessages(Commsservice(url, key), new(pages), office, (settings["Comms:OnlyTo"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     : new SendingOff();
+
+ITalk Talk() => settings["Comms:Url"] is { Length: > 0 } url && settings["Comms:Key"] is { Length: > 0 } key ? new CommsTalk(Commsservice(url, key)) : new SendingOff();
+
+HttpClient Commsservice(string url, string key) => new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+{
+    BaseAddress = new(url), Timeout = TimeSpan.FromSeconds(10), DefaultRequestHeaders = { Authorization = new("Bearer", key) },
+};
 
 HttpClient Ionservice(int seconds = 12) => new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
 {

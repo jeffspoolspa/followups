@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace Infrastructure.Workers;
 
 /// <summary>Starts what follows from each saved event: right after a save, and again every half minute for whatever didn't work.
-/// Nothing tells us when the other system sends an estimate, so that is looked up every few minutes.</summary>
-public sealed class EventWorker(StartsOn starts, CheckSentEstimates sent, ILogger<EventWorker> log) : BackgroundService
+/// Nothing tells us when the other system sends an estimate or a customer replies, so those are looked up every few minutes.</summary>
+public sealed class EventWorker(StartsOn starts, CheckSentEstimates sent, CheckReplies replies, ILogger<EventWorker> log) : BackgroundService
 {
     /// <summary>A change in the other system can take longer than anyone should wait for the page. It goes on, and the page says it is on its way.</summary>
     private static readonly TimeSpan PageWaits = TimeSpan.FromSeconds(8);
@@ -26,6 +26,7 @@ public sealed class EventWorker(StartsOn starts, CheckSentEstimates sent, ILogge
             if (DateTimeOffset.UtcNow < next) continue;
             next = DateTimeOffset.UtcNow.AddMinutes(5);
             await Try(() => sent.Run(stopping));
+            await Try(() => replies.Run(stopping));
         }
         while (await timer.WaitForNextTickAsync(stopping));
     }

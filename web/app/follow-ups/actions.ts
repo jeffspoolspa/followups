@@ -1,8 +1,8 @@
 'use server';
-import { addFollowUp, changeFollowUp, findVisits, findWorkOrders, followUps, previewFollowUp, findTasks, findVisitsToMove, technicians, visitLog, type Answer } from '@/lib/api';
+import { addFollowUp, changeFollowUp, conversation, findVisits, findWorkOrders, followUps, previewFollowUp, sawConversation, findTasks, findVisitsToMove, technicians, visitLog, writeMessage, type Answer } from '@/lib/api';
 import type { Named } from '@/lib/catalog';
 import { photoLinks } from '@/lib/photos';
-import type { Change, FollowUp, FoundVisit, New, Preview, Task, VisitLog, WorkOrder } from '@/lib/follow-ups';
+import type { Change, Draft, FollowUp, FoundVisit, New, Preview, Talk, Task, VisitLog, WorkOrder } from '@/lib/follow-ups';
 
 type Then = Answer<{ id: string; list: FollowUp[] }>;
 
@@ -13,6 +13,18 @@ export async function add(added: New): Promise<Then> {
 
 export async function change(id: string, version: number, what: Change, resolved: boolean): Promise<Then> {
   return then(await changeFollowUp(id, version, what), resolved);
+}
+
+export async function message(id: string, draft: Draft, resolved: boolean): Promise<Then> {
+  return then(await writeMessage(id, draft), resolved);
+}
+
+export async function talk(id: string): Promise<Answer<Talk>> {
+  return conversation(id);
+}
+
+export async function saw(id: string, upTo: Talk['upTo']): Promise<Answer<{ id: string }>> {
+  return sawConversation(id, upTo);
 }
 
 export async function reload(resolved: boolean): Promise<Answer<FollowUp[]>> {

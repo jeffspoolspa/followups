@@ -207,6 +207,29 @@ namespace Infrastructure.Postgres.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Infrastructure.Postgres.ConversationRow", b =>
+                {
+                    b.Property<Guid>("FollowUpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("follow_up_id");
+
+                    b.Property<string>("Way")
+                        .HasColumnType("text")
+                        .HasColumnName("way");
+
+                    b.Property<DateTimeOffset?>("HeardAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("heard_at");
+
+                    b.Property<DateTimeOffset?>("SeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seen_at");
+
+                    b.HasKey("FollowUpId", "Way");
+
+                    b.ToTable("conversation", "followups");
+                });
+
             modelBuilder.Entity("Infrastructure.Postgres.EstimateRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -516,6 +539,15 @@ namespace Infrastructure.Postgres.Migrations
                         .WithMany()
                         .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.ConversationRow", b =>
+                {
+                    b.HasOne("Infrastructure.Postgres.FollowUpRow", null)
+                        .WithMany()
+                        .HasForeignKey("FollowUpId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Infrastructure.Postgres.EstimateTemplateLineRow", b =>

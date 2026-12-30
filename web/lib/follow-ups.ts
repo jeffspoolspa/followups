@@ -14,6 +14,8 @@ export type Action = Named & { tool: Tool; lines: Line[] | null; total: number |
 export type WorkOrder = { id: string; date: string; stage: 'Estimate' | 'Scheduled' | 'Done'; work: string; about: string; total: number; sent: string | null; lines: string[]; possible: boolean };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
+  /** Where it went. Null until it is sent. */
+  sentTo: { email: string | null; phone: string | null } | null; replied: boolean;
   issues: Issue[]; actions: Action[]; readOut: string; notes: { id: string; at: string; by: string; text: string }[];
   timeline: { id: string; at: string; by: string; said: string; logOf: string | null }[];
 };
@@ -40,6 +42,31 @@ export type Change =
   | { kind: 'order'; actionId: string; orderId: string }
   | { kind: 'nomatch' | 'unlink' | 'addorder'; actionId: string }
   | { kind: 'phoned'; actionId: string; approved: boolean };
+
+/** One text, email or call since the follow-up was sent, read live. A call's text is its summary, if it has one. */
+export type Said = {
+  id: string; way: 'Text' | 'Email' | 'Call'; at: string; fromCustomer: boolean; text: string | null; subject: string | null; went: 'Taken' | 'Refused' | 'Unsure' | null;
+  call: { how: 'Answered' | 'Missed' | 'Voicemail'; seconds: number | null } | null;
+};
+/** `upTo` goes back as it is, to say that all of this was seen. */
+export type Talk = { messages: Said[]; unread: Said['way'][]; cut: boolean; upTo: Record<string, string> };
+/** A message being written. The id stays the same when the very same message is sent again. */
+export type Draft = { id: string; byEmail: boolean; text: string };
+
+/** The way the customer last wrote, or by text if the follow-up went to a phone. */
+export const firstWay = (f: FollowUp, talk?: Talk) => {
+  const { email, phone } = f.sentTo!, last = talk?.messages.findLast(m => m.fromCustomer && m.way !== 'Call')?.way;
+  return !phone || (!!email && last === 'Email');
+};
+
+const lasted = (seconds: number | null) => !seconds ? '' : seconds < 60 ? `, ${seconds} sec` : `, ${Math.round(seconds / 60)} min`;
+/** A call in the office's words. */
+export const spoken = ({ call, fromCustomer }: Said) => {
+  const { how, seconds } = call!;
+  if (how === 'Missed') return fromCustomer ? 'Missed call' : 'We called, no answer';
+  if (how === 'Voicemail') return (fromCustomer ? 'Voicemail' : 'We called, voicemail') + lasted(seconds);
+  return (fromCustomer ? 'They called' : 'We called') + lasted(seconds);
+};
 
 export type Visit = { id: string; date: string; technician: string };
 export type FoundVisit = Visit & { work: string };

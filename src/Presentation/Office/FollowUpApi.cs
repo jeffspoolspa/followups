@@ -23,12 +23,36 @@ internal static class FollowUpApi
 
     public static void MapFollowUpApi(this WebApplication app)
     {
-        app.MapGet("/api/follow-ups", async (bool? resolved, IFollowUps followUps, ICatalogs catalogs, CancellationToken cancel) =>
+        app.MapGet("/api/follow-ups", async (bool? resolved, IFollowUps followUps, IConversations conversations, ICatalogs catalogs, CancellationToken cancel) =>
         {
             var issues = (await catalogs.Get(cancel)).Issues;
             var found = resolved == true ? await followUps.Resolved(MostResolved, cancel) : await followUps.Open(cancel);
-            return found.Select(f => Shown(f, issues));
+            var talks = await conversations.Of([.. found.Select(f => f.Id)], cancel);
+            return found.Select(f => Shown(f, issues, f.Status != IssueStatus.Resolved && talks[f.Id].Replied));
         });
+
+        app.MapGet("/api/follow-ups/{id:guid}/conversation", async (Guid id, ReadConversation read, CancellationToken cancel) =>
+        {
+            var talk = await read.Run(id, cancel);
+            return new
+            {
+                Messages = talk.Said.Select(m => new { m.Id, Way = $"{m.Way}", m.At, m.FromCustomer, m.Text, m.Subject, Went = m.Went?.ToString(), Call = m.Call is { } c ? new { How = $"{c.How}", c.Seconds } : null }),
+                Unread = talk.Unread.Select(w => $"{w}"), talk.Cut,
+                UpTo = talk.Said.Where(m => m.FromCustomer).GroupBy(m => m.Way).ToDictionary(g => $"{g.Key}", g => g.Max(m => m.At)),
+            };
+        }).AddEndpointFilter(Refusals.Say);
+
+        app.MapPost("/api/follow-ups/{id:guid}/conversation/seen", async (Guid id, Dictionary<Way, DateTimeOffset> upTo, SeeReplies see, CancellationToken cancel) =>
+        {
+            await see.Run(id, upTo, cancel);
+            return new { id };
+        }).AddEndpointFilter(Refusals.Say);
+
+        app.MapPost("/api/follow-ups/{id:guid}/messages", async (Guid id, Writing writing, WriteMessage write, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
+        {
+            await write.Run(id, writing.Id, writing.ByEmail ? Way.Email : Way.Text, writing.Text, new Stamp(person.Email(), clock.GetUtcNow()), cancel);
+            return new { id };
+        }).AddEndpointFilter(Refusals.Say);
 
         app.MapGet("/api/follow-ups/{id:guid}/preview", async (Guid id, PreviewFollowUp preview, CancellationToken cancel) =>
         {
@@ -72,6 +96,9 @@ internal static class FollowUpApi
 
     public sealed record New(string CustomerId, string CustomerName, bool EquipmentOff, IReadOnlyList<NewIssue> Issues);
     public sealed record NewIssue(Guid CatalogIssueId, string Note);
+
+    /// <param name="Id">Made by the page for each message, and kept when it is tried again.</param>
+    public sealed record Writing(Guid Id, bool ByEmail, string Text);
 
     public sealed record Changed(int Version, Change Change);
 
@@ -284,9 +311,10 @@ internal static class FollowUpApi
         }
     }
 
-    private static object Shown(FollowUp f, IssueCatalog catalog) => new
+    private static object Shown(FollowUp f, IssueCatalog catalog, bool replied) => new
     {
         f.Id, f.Version, f.Customer, Visit = f.Visit is { } v ? new { v.Link.Id, v.Date, v.Technician } : null, f.Technician, f.EquipmentOff, Status = f.Status.ToString(),
+        SentTo = f.SentTo is { } to ? new { to.Email, to.Phone } : null, Replied = replied,
         SubmittedAt = f.Timeline[0].Stamp.At,
         Issues = f.Issues.Select(i => new
         {
@@ -298,7 +326,7 @@ internal static class FollowUpApi
             Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null,
             Order = a.Link?.Id, Possible = f.PossibleMatches(a).Count, CanUnlink = f.CanUnlink(a), BeingMade = f.BeingMade(a), NotMade = f.WhyNotMade(a),
             Started = Input(f.StartOf(a.Id)?.Input) }),
-        ReadOut = Notice.Handling(1),   // the office reads this to a customer who declines by phone
+        ReadOut = Notice.Handling(1),   // the office reads this to a customer who declines
         Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
         Timeline = f.Timeline.Where(e => e is not NoteAdded).Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f),
             LogOf = e is RecordLinked { Action: { Chosen.Tool: Tool.CreateQualityControl or Tool.RescheduleVisit } visited } ? visited.Id : (Guid?)null }),
@@ -328,6 +356,7 @@ internal static class FollowUpApi
             FollowUpSubmitted => "Submitted",
             FollowUpSplit e => e.FollowUpId == on.Id ? "Split issues into their own follow-up" : "Split off from another follow-up",
             FollowUpSent e => $"Sent to {e.To}",
+            MessageWritten e => e.Way == Way.Text ? "Texted the customer" : "Emailed the customer",
             VisitLinked e => $"Linked the visit on {Day(e.Visit.Date)} by {e.Visit.Technician}",
             FollowUpResolved => "Every issue resolved",
             ActionProposed e => $"Proposed {e.Action.Chosen.Name} for {Names(e)}",

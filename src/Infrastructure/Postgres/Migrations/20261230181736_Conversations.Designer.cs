@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Infrastructure.Postgres.Migrations
 {
     [DbContext(typeof(FollowUpsDb))]
-    [Migration("20261230183821_ActionTools")]
-    partial class ActionTools
+    [Migration("20261230181736_Conversations")]
+    partial class Conversations
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -165,6 +165,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<bool>("NeedsEstimate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_estimate");
+
                     b.Property<bool>("Retired")
                         .HasColumnType("boolean")
                         .HasColumnName("retired");
@@ -172,11 +176,6 @@ namespace Infrastructure.Postgres.Migrations
                     b.Property<Guid?>("TemplateId")
                         .HasColumnType("uuid")
                         .HasColumnName("template_id");
-
-                    b.Property<string>("Tool")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("tool");
 
                     b.HasKey("Id");
 
@@ -208,6 +207,29 @@ namespace Infrastructure.Postgres.Migrations
                             Id = 1,
                             Version = 0
                         });
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.ConversationRow", b =>
+                {
+                    b.Property<Guid>("FollowUpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("follow_up_id");
+
+                    b.Property<string>("Way")
+                        .HasColumnType("text")
+                        .HasColumnName("way");
+
+                    b.Property<DateTimeOffset?>("HeardAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("heard_at");
+
+                    b.Property<DateTimeOffset?>("SeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seen_at");
+
+                    b.HasKey("FollowUpId", "Way");
+
+                    b.ToTable("conversation", "followups");
                 });
 
             modelBuilder.Entity("Infrastructure.Postgres.EstimateRow", b =>
@@ -519,6 +541,15 @@ namespace Infrastructure.Postgres.Migrations
                         .WithMany()
                         .HasForeignKey("TemplateId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Infrastructure.Postgres.ConversationRow", b =>
+                {
+                    b.HasOne("Infrastructure.Postgres.FollowUpRow", null)
+                        .WithMany()
+                        .HasForeignKey("FollowUpId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Infrastructure.Postgres.EstimateTemplateLineRow", b =>
