@@ -1,4 +1,4 @@
-import { find, issuesOf, subtypesOf, type Book, type Details, type Edit, type Line, type Listed, type Tool } from './catalog';
+import { find, issuesOf, sections, subtypesOf, type About, type Book, type Edit, type Line, type Listed, type Section, type Tool } from './catalog';
 
 /** The row being edited, as it is typed: numbers stay text until they are saved. */
 export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean; listed: Listed | null };
@@ -7,20 +7,25 @@ export type Item = { id: string; name: string; added?: boolean };
 export type Draft = { id: string; name: string } & (
   | { kind: 'type'; items: Item[] }
   | { kind: 'subtype'; typeId: string; items: Item[] }
-  | { kind: 'issue'; subtypeId: string; needsAction: boolean; details: Details | null; actionIds: string[] }
+  | { kind: 'issue'; subtypeId: string; needsAction: boolean; detailsId: string | null; actionIds: string[] }
   | { kind: 'action'; tool: Tool; templateId: string | null }
-  | { kind: 'template'; lines: DraftLine[] });
+  | { kind: 'template'; lines: DraftLine[] }
+  | { kind: 'details'; sections: Section[] });
 export type Kind = Draft['kind'];
 export type Of<K extends Kind> = Extract<Draft, { kind: K }>;
 
 type Added = Exclude<Kind, 'subtype' | 'issue'>; // those two are added inside a type and a subtype
 
-export type Tab = 'issues' | 'actions' | 'templates';
+export type Tab = 'issues' | 'actions' | 'templates' | 'details';
 export const tabs: Record<Tab, { name: string; adds: Added }> = {
   issues: { name: 'Issues', adds: 'type' },
   actions: { name: 'Actions', adds: 'action' },
   templates: { name: 'Estimate templates', adds: 'template' },
+  details: { name: 'Details templates', adds: 'details' },
 };
+
+/** What the buttons call each kind. */
+export const called = (kind: Kind) => kind === 'details' ? 'template' : kind;
 
 export const newId = () => crypto.randomUUID();
 export const newLine = (): DraftLine => ({ key: newId(), item: '', quantity: '1', price: '', taxed: true, listed: null });
@@ -35,6 +40,7 @@ export function blank(kind: Added): Draft {
   const row = { id: newId(), name: '' };
   if (kind === 'type') return { ...row, kind, items: [] };
   if (kind === 'action') return { ...row, kind, tool: 'CreateEstimate', templateId: null };
+  if (kind === 'details') return { ...row, kind, sections: (Object.keys(sections) as About[]).map(about => ({ about, text: '' })) };
   return { ...row, kind, lines: [newLine()] };
 }
 
@@ -50,6 +56,10 @@ export function open(book: Book, tab: Tab, id?: string): Draft | null {
   if (tab === 'actions') {
     const action = find(book.actions, id) ?? book.actions[0];
     return action ? { kind: 'action', ...action } : null;
+  }
+  if (tab === 'details') {
+    const details = find(book.details, id) ?? book.details[0];
+    return details ? { kind: 'details', ...details } : null;
   }
   const template = find(book.templates, id) ?? book.templates[0];
   return template ? {
@@ -90,17 +100,19 @@ export function edits(book: Book, draft: Draft, retired: boolean): Edit[] {
       return retired ? [subtype] : [
         subtype,
         ...removed(issuesOf(book, id), draft.items)
-          .map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: i.needsAction, details: i.details, retired: true }) as const),
+          .map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: i.needsAction, detailsId: i.detailsId, retired: true }) as const),
         ...added(draft.items).map(i => ({ kind: 'issue', id: i.id, subtypeId: id, name: i.name, needsAction: true }) as const),
       ];
     }
     case 'issue': {
-      const issue: Edit = { kind: 'issue', id, subtypeId: draft.subtypeId, name, needsAction: draft.needsAction, details: draft.details };
+      const issue: Edit = { kind: 'issue', id, subtypeId: draft.subtypeId, name, needsAction: draft.needsAction, detailsId: draft.detailsId };
       const matches: Edit = { kind: 'matches', issueId: id, actionIds: draft.actionIds };
       return draft.needsAction ? [issue, matches] : [matches, issue];
     }
     case 'action':
       return [{ kind: 'action', id, name, tool: draft.tool, templateId: draft.templateId, retired }];
+    case 'details':
+      return [{ kind: 'details', id, name, sections: draft.sections, retired }];
     case 'template':
       return [{
         kind: 'template', id, name, retired,

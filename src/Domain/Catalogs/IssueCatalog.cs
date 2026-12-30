@@ -2,20 +2,26 @@ namespace Domain.Catalogs;
 
 /// <summary>Everything a technician can report. The follow-up form reads it directly.
 /// Rows are retired, never deleted, so old issues still read right.</summary>
-public sealed class IssueCatalog(IEnumerable<IssueType> types, IEnumerable<Subtype> subtypes, IEnumerable<CatalogIssue> issues)
+public sealed class IssueCatalog(IEnumerable<IssueType> types, IEnumerable<Subtype> subtypes, IEnumerable<CatalogIssue> issues,
+    IEnumerable<DetailsTemplate> details)
 {
     private readonly List<IssueType> _types = [.. types];
     private readonly List<Subtype> _subtypes = [.. subtypes];
     private readonly List<CatalogIssue> _issues = [.. issues];
+    private readonly List<DetailsTemplate> _details = [.. details];
 
     public IReadOnlyList<IssueType> Types => _types;
     public IReadOnlyList<Subtype> Subtypes => _subtypes;
     public IReadOnlyList<CatalogIssue> Issues => _issues;
+    public IReadOnlyList<DetailsTemplate> Details => _details;
 
     /// <summary>What a technician can still pick: the issue, its subtype and its type are all in use.</summary>
     public IReadOnlyList<CatalogIssue> Choices => [.. _issues.Where(InUse)];
 
     public CatalogIssue Issue(Guid id) => _issues.Find(i => i.Id == id) ?? throw new RuleBroken("That issue isn't in the catalog.");
+
+    /// <summary>What there is to read about an issue, if anything.</summary>
+    public DetailsTemplate? DetailsOf(CatalogIssue issue) => _details.Find(d => d.Id == issue.DetailsId);
 
     /// <summary>An issue the catalog doesn't have, under as much of it as the technician got to: a subtype, a type, or neither.</summary>
     public Other Other(string label, Guid? typeId, Guid? subtypeId)
@@ -45,7 +51,16 @@ public sealed class IssueCatalog(IEnumerable<IssueType> types, IEnumerable<Subty
         RuleBroken.Unless(_subtypes.Exists(s => s.Id == issue.SubtypeId), "An issue belongs to a subtype in the catalog.");
         RuleBroken.Unless(!_issues.Exists(i => i.Id == issue.Id && i.SubtypeId != issue.SubtypeId), "An issue stays in its subtype. Remove it there and add it to the other one.");
         Named(issue.Name, _issues.Where(i => i.Id != issue.Id && i.SubtypeId == issue.SubtypeId && !i.Retired).Select(i => i.Name), issue.Retired);
+        RuleBroken.Unless(issue.DetailsId is null || issue.Retired || DetailsOf(issue) is { Retired: false }, "That details template isn't in the catalog.");
         Put(_issues, issue, i => i.Id);
+    }
+
+    internal void Save(DetailsTemplate details)
+    {
+        details.Check(_details);
+        var used = Choices.FirstOrDefault(i => i.DetailsId == details.Id);
+        RuleBroken.Unless(!details.Retired || used is null, $"{used?.Name} uses this template. Change that issue first.");
+        Put(_details, details, d => d.Id);
     }
 
     private bool InUse(CatalogIssue issue)
@@ -79,21 +94,5 @@ public sealed record Other(string Label, Guid? TypeId, Guid? SubtypeId);
 
 /// <summary>The issue itself: calcium build-up, check cell light on. It is added to a subtype, and retired to remove it.</summary>
 /// <param name="NeedsAction">False: kept on record, resolved on arrival.</param>
-/// <param name="Details">Null when there is nothing more to tell the customer.</param>
-public sealed record CatalogIssue(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false, IssueDetails? Details = null);
-
-/// <summary>What the customer can open to read about an issue. Any part can be left out.</summary>
-/// <param name="Included">One thing on each line.</param>
-/// <param name="Separate">Why it isn't part of the regular service.</param>
-public sealed record IssueDetails(string? Why, string? Included, string? Separate, string? HowOften)
-{
-    /// <summary>As it was typed. Null if nothing was.</summary>
-    public static IssueDetails? From(string? why, string? included, string? separate, string? howOften)
-    {
-        var typed = new IssueDetails(Text(why), Text(included), Text(separate), Text(howOften));
-        return typed == new IssueDetails(null, null, null, null) ? null : typed;
-    }
-
-    private static string? Text(string? typed) => string.IsNullOrWhiteSpace(typed) ? null
-        : string.Join('\n', typed.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-}
+/// <param name="DetailsId">The details template the customer can open. Null when there is nothing more to tell them.</param>
+public sealed record CatalogIssue(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false, Guid? DetailsId = null);

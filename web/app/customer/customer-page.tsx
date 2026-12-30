@@ -2,8 +2,9 @@
 import { useRef, useState, useTransition } from 'react';
 import { flushSync } from 'react-dom';
 import type { Answer } from '@/lib/api';
-import { money, sections } from '@/lib/catalog';
+import { money } from '@/lib/catalog';
 import type { Item, Notice } from '@/lib/follow-ups';
+import { Sections } from './details';
 import css from './customer-page.module.css';
 
 const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
@@ -56,8 +57,7 @@ export function CustomerPage({ notice: start, answer }: { notice: Notice; answer
             <button id="close" type="button" aria-label="Close details" onClick={() => show(read.actionId, false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg></button></div>
           {read.details.map(({ issues, says }) => <div key={issues}>
             {read.details.length > 1 && <h4>{issues}</h4>}
-            {sections.map(([part, title]) => says[part] && <section key={part}><h5>{title}</h5>
-              {part === 'included' ? <ul>{says[part].split('\n').map(line => <li key={line}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.3 3.3L13 4.5" /></svg>{line}</li>)}</ul> : <p>{says[part]}</p>}</section>)}
+            <Sections of={says} />
           </div>)}
         </section> : <section className={css.card}>
           <h3>Issues reported</h3>

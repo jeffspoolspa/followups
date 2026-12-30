@@ -31,7 +31,7 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     public sealed record Group(string Type, IReadOnlyList<Item> Items);
 
     /// <summary>What the catalog says about one or more of the issues.</summary>
-    public sealed record Detail(string Issues, IssueDetails Says);
+    public sealed record Detail(string Issues, IReadOnlyList<DetailsSection> Says);
 
     /// <summary>One estimate to answer, with every issue it fixes.</summary>
     /// <param name="Price">Before tax. Empty while the office still has to price it.</param>
@@ -73,20 +73,21 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
             where issue.Action?.Estimate is not null && which(issue)
             group issue by issue.Action! into fixedBy
             let first = subtypes[fixedBy.First().Entry!.SubtypeId]
-            group Shown(fixedBy.Key, [.. fixedBy], subtypes) by types[first.TypeId] into type
+            group Shown(fixedBy.Key, [.. fixedBy], subtypes, catalog) by types[first.TypeId] into type
             select new Group(Sentence(type.Key), [.. type]);
 
         return new(followUp.Customer.Id, FirstNameIn(followUp.Customer.Name), followUp.Visit?.Date ?? followUp.ReportedOn,
             followUp.Technician?.Split(' ')[0], [.. groups]);
     }
 
-    private static Item Shown(Domain.FollowUps.Action action, IReadOnlyList<Issue> issues, Dictionary<Guid, Subtype> subtypes)
+    private static Item Shown(Domain.FollowUps.Action action, IReadOnlyList<Issue> issues, Dictionary<Guid, Subtype> subtypes, IssueCatalog catalog)
     {
         var estimate = action.Estimate!;
         return new(action.Id, Sentence(string.Join(", ", issues.Select(i => subtypes[i.Entry!.SubtypeId].Name).Distinct())),
             Sentence(string.Join(", ", issues.Select(i => i.Name))), NextStep(action.Chosen, estimate),
             estimate.NeedsPrice ? null : estimate.Total, estimate.Lines.Any(l => l.Taxed), estimate.Outcome?.Answer,
-            [.. issues.Where(i => i.Entry!.Details is not null).GroupBy(i => i.Entry!.Details!, i => i.Name).Select(g => new Detail(Sentence(string.Join(", ", g.Distinct())), g.Key))]);
+            [.. issues.GroupBy(i => catalog.DetailsOf(i.Entry!)?.Id).Where(g => g.Key is not null)
+                .Select(g => new Detail(Sentence(string.Join(", ", g.Select(i => i.Name).Distinct())), catalog.DetailsOf(g.First().Entry!)!.Sections))]);
     }
 
     /// <summary>An action without a template, such as an equipment replacement, only says what it is in the estimate's lines.</summary>

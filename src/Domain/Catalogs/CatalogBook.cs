@@ -33,6 +33,7 @@ public sealed class CatalogBook(IssueCatalog issues, ActionCatalog actions, IEnu
                 Actions.Use(e.Template);
                 IssueCatalog.Put(_templates, e.Template, t => t.Id);
                 break;
+            case SaveDetails e: Issues.Save(e.Details); break;
             case SetMatches e: Actions.Match(Issues.Issue(e.IssueId), e.ActionIds); break;
             default: throw new ArgumentOutOfRangeException(nameof(edit));
         }
@@ -47,4 +48,5 @@ public sealed record SaveSubtype(Subtype Subtype) : CatalogEdit;
 public sealed record SaveIssue(CatalogIssue Issue) : CatalogEdit;
 public sealed record SaveAction(CatalogAction Action) : CatalogEdit;
 public sealed record SaveTemplate(EstimateTemplate Template) : CatalogEdit;
+public sealed record SaveDetails(DetailsTemplate Details) : CatalogEdit;
 public sealed record SetMatches(Guid IssueId, IReadOnlyList<Guid> ActionIds) : CatalogEdit;

@@ -38,6 +38,7 @@ internal static class CatalogApi
     [JsonDerivedType(typeof(IssueRow), "issue")]
     [JsonDerivedType(typeof(ActionRow), "action")]
     [JsonDerivedType(typeof(TemplateRow), "template")]
+    [JsonDerivedType(typeof(DetailsRow), "details")]
     [JsonDerivedType(typeof(MatchesRow), "matches")]
     public abstract record Change
     {
@@ -54,10 +55,9 @@ internal static class CatalogApi
         public override CatalogEdit In(CatalogBook book) => new SaveSubtype(new(Id, TypeId, Name.Trim(), Retired));
     }
 
-    public sealed record IssueRow(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false, IssueDetails? Details = null) : Change
+    public sealed record IssueRow(Guid Id, Guid SubtypeId, string Name, bool NeedsAction = true, bool Retired = false, Guid? DetailsId = null) : Change
     {
-        public override CatalogEdit In(CatalogBook book) => new SaveIssue(new(Id, SubtypeId, Name.Trim(), NeedsAction, Retired,
-            Details is not { } d ? null : IssueDetails.From(d.Why, d.Included, d.Separate, d.HowOften)));
+        public override CatalogEdit In(CatalogBook book) => new SaveIssue(new(Id, SubtypeId, Name.Trim(), NeedsAction, Retired, DetailsId));
     }
 
     public sealed record ActionRow(Guid Id, string Name, [property: JsonRequired, JsonConverter(typeof(JsonStringEnumConverter<Tool>))] Tool Tool, Guid? TemplateId, bool Retired = false) : Change
@@ -71,6 +71,13 @@ internal static class CatalogApi
         public override CatalogEdit In(CatalogBook book) => new SaveTemplate(new(Id, Name.Trim(), [.. Lines.Select(l => l with { Item = l.Item.Trim() })], Retired));
     }
 
+    public sealed record DetailsRow(Guid Id, string Name, IReadOnlyList<SectionRow> Sections, bool Retired = false) : Change
+    {
+        public override CatalogEdit In(CatalogBook book) => new SaveDetails(new(Id, Name.Trim(), [.. Sections.Select(s => new DetailsSection(s.About, s.Text))], Retired));
+    }
+
+    public sealed record SectionRow([property: JsonRequired, JsonConverter(typeof(JsonStringEnumConverter<Section>))] Section About, string Text);
+
     public sealed record MatchesRow(Guid IssueId, IReadOnlyList<Guid> ActionIds) : Change
     {
         public override CatalogEdit In(CatalogBook book) => new SetMatches(IssueId, ActionIds);
@@ -78,7 +85,7 @@ internal static class CatalogApi
 
     /// <summary>What the page shows. Retired rows stay in the database and off the page.</summary>
     public sealed record Shown(int Version, IEnumerable<object> Types, IEnumerable<object> Subtypes, IEnumerable<object> Issues,
-        IEnumerable<object> Actions, IEnumerable<object> Templates)
+        IEnumerable<object> Actions, IEnumerable<object> Templates, IEnumerable<object> Details)
     {
         public static Shown From(CatalogBook book)
         {
@@ -87,9 +94,10 @@ internal static class CatalogApi
             return new(book.Version,
                 types.Select(t => new { t.Id, t.Name }),
                 book.Issues.Subtypes.Where(s => !s.Retired && types.Exists(t => t.Id == s.TypeId)).Select(s => new { s.Id, s.TypeId, s.Name }),
-                book.Issues.Choices.Select(i => new { i.Id, i.SubtypeId, i.Name, i.NeedsAction, i.Details, ActionIds = lookup.ActionsFor(i).Select(a => a.Id) }),
+                book.Issues.Choices.Select(i => new { i.Id, i.SubtypeId, i.Name, i.NeedsAction, i.DetailsId, ActionIds = lookup.ActionsFor(i).Select(a => a.Id) }),
                 book.Actions.Actions.Where(a => !a.Retired).Select(a => new { a.Id, a.Name, Tool = a.Tool.ToString(), TemplateId = a.Template?.Id }),
-                book.Templates.Where(t => !t.Retired).Select(t => new { t.Id, t.Name, t.Lines }));
+                book.Templates.Where(t => !t.Retired).Select(t => new { t.Id, t.Name, t.Lines }),
+                book.Issues.Details.Where(d => !d.Retired).Select(d => new { d.Id, d.Name, Sections = d.Sections.Select(s => new { About = s.About.ToString(), s.Text }) }));
         }
     }
 }

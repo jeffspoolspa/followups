@@ -1,5 +1,7 @@
+import { useState } from 'react';
+import { DetailsPreview } from '@/app/customer/details';
 import { Lines, without } from '@/app/lines';
-import { find, sections, tools, type Book, type Tool } from '@/lib/catalog';
+import { find, sections, tools, type About, type Book, type Section, type Tool } from '@/lib/catalog';
 import { newId, type Draft, type Item, type Of, type Tab } from '@/lib/draft';
 import { IconButton } from '@/app/icon-button';
 
@@ -12,6 +14,7 @@ export function Fields({ draft, isNew, ...rest }: Props<Draft> & { isNew: boolea
     case 'subtype': return <Items title="Issues" one="issue" items={draft.items} change={items => rest.change({ ...draft, items })} go={rest.go} />;
     case 'issue': return <IssueFields {...rest} draft={draft} />;
     case 'action': return <ActionFields {...rest} draft={draft} />;
+    case 'details': return <DetailsFields {...rest} draft={draft} />;
     case 'template': return <TemplateFields {...rest} draft={draft} />;
   }
 }
@@ -36,7 +39,7 @@ function Items({ title, one, items, change, go }: { title: string; one: string; 
     </div>);
 }
 
-function IssueFields({ book, draft, change }: Props<Of<'issue'>>) {
+function IssueFields({ book, draft, change, go }: Props<Of<'issue'>>) {
   const ids = draft.actionIds, set = (actionIds: string[]) => change({ ...draft, actionIds });
   const swap = (n: number) => set(ids.map((id, at) => at === n ? ids[n + 1]! : at === n + 1 ? ids[n]! : id));
   const row = (id: string, n: number) => (
@@ -57,10 +60,12 @@ function IssueFields({ book, draft, change }: Props<Of<'issue'>>) {
         {book.actions.filter(a => !ids.includes(a.id)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
     </div>}
-    <div className="told">
-      <h3>Details on the customer’s page</h3>
-      {sections.map(([part, title]) => <label key={part}><span>{title}{part === 'included' && ', one on each line'}</span>
-        <textarea className="f" rows={3} value={draft.details?.[part] ?? ''} onChange={e => change({ ...draft, details: { ...(draft.details ?? { why: null, included: null, separate: null, howOften: null }), [part]: e.target.value } })} /></label>)}
+    <div>
+      <label><span>Details on the customer’s page (optional)</span>
+        <select className="f" value={draft.detailsId ?? ''} onChange={e => change({ ...draft, detailsId: e.target.value || null })}>
+          <option value="">None</option>{book.details.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select></label>
+      {draft.detailsId && <div className="links under"><button type="button" onClick={() => go('details', draft.detailsId!)}>Edit template</button></div>}
     </div>
   </>;
 }
@@ -88,5 +93,32 @@ function TemplateFields({ book, draft, change, go }: Props<Of<'template'>>) {
     <Lines lines={draft.lines} change={lines => change({ ...draft, lines })} />
     {used.length > 0 && <div><h3>Actions that start from it</h3><div className="links">{used.map(a =>
       <button key={a.id} type="button" onClick={() => go('actions', a.id)}>{a.name}</button>)}</div></div>}
+  </>;
+}
+
+/** Builds a details template from the sections there are, and shows it as the customer will read it. */
+function DetailsFields({ book, draft, change, go }: Props<Of<'details'>>) {
+  const [previewing, setPreviewing] = useState(false);
+  const rows = draft.sections, set = (sections: Section[]) => change({ ...draft, sections });
+  const swap = (n: number) => set(rows.map((row, at) => at === n ? rows[n + 1]! : at === n + 1 ? rows[n]! : row));
+  const left = (Object.keys(sections) as About[]).filter(about => !rows.some(r => r.about === about));
+  const used = book.issues.filter(i => i.detailsId === draft.id);
+  return <>
+    <div className="views alone">{[false, true].map(to => <button key={String(to)} type="button" aria-pressed={previewing === to} onClick={() => setPreviewing(to)}>{to ? 'Preview' : 'Edit'}</button>)}</div>
+    {previewing ? <DetailsPreview sections={rows.filter(r => r.text.trim())} /> : <div>
+      <ul className="acts sections">{rows.map((row, n) => <li key={row.about}>
+        <h3 id={row.about}>{sections[row.about]}</h3>
+        <IconButton icon="up" label="Move up" disabled={n === 0} onClick={() => swap(n - 1)} />
+        <IconButton icon="down" label="Move down" disabled={n === rows.length - 1} onClick={() => swap(n)} />
+        <IconButton icon="remove" label={`Remove ${sections[row.about]}`} onClick={() => set(without(rows, n))} />
+        <textarea className="f" rows={3} aria-labelledby={row.about} placeholder={row.about === 'WhatsIncluded' ? 'One on each line' : undefined}
+          value={row.text} onChange={e => set(rows.map(r => r === row ? { ...r, text: e.target.value } : r))} />
+      </li>)}</ul>
+      {left.length > 0 && <select className="f more" aria-label="Add a section" value="" onChange={e => set([...rows, { about: e.target.value as About, text: '' }])}>
+        <option value="">Add a section</option>{left.map(about => <option key={about} value={about}>{sections[about]}</option>)}
+      </select>}
+    </div>}
+    {used.length > 0 && <div><h3>Issues that use it</h3><div className="links">{used.map(i =>
+      <button key={i.id} type="button" onClick={() => go('issues', i.id)}>{find(book.subtypes, i.subtypeId)?.name}: {i.name}</button>)}</div></div>}
   </>;
 }

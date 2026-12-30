@@ -22,7 +22,7 @@ public class StartsOnTests
         public Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel) { Refreshed++; return Task.FromResult<IReadOnlyList<FollowUp>>([]); }
         public Task<IReadOnlyList<FollowUp>> Resolved(int most, CancellationToken cancel) => throw new NotSupportedException();
         public Task Save(IReadOnlyList<FollowUp> followUps, CancellationToken cancel) => Task.CompletedTask;
-        Task<CatalogBook> ICatalogs.Get(CancellationToken cancel) => Task.FromResult(new CatalogBook(new([], [], []), new([], []), [], 0));
+        Task<CatalogBook> ICatalogs.Get(CancellationToken cancel) => Task.FromResult(new CatalogBook(new([], [], [], []), new([], []), [], 0));
         Task ICatalogs.Save(CatalogBook book, IReadOnlyList<Domain.Events.DomainEvent> happened, CancellationToken cancel) => throw new NotSupportedException();
     }
 

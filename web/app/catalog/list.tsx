@@ -19,6 +19,7 @@ export function List({ book, tab, chosen, search, choose }: { book: Book; tab: T
         return inside.length || hit(t.name) ? [row(t, 'Edit', 'type'), ...inside] : [];
       })
     : tab === 'actions' ? book.actions.filter(a => hit(a.name)).map(a => row(a, find(book.templates, a.templateId)?.name))
+    : tab === 'details' ? book.details.filter(d => hit(d.name)).map(d => row(d))
     : book.templates.filter(t => hit(t.name)).map(t => row(t, money(total(t.lines))));
 
   return <section className="panel" id="list">

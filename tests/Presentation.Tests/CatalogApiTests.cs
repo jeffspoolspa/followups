@@ -78,24 +78,24 @@ public class CatalogApiTests : IAsyncDisposable
     public async Task One_press_of_save_is_saved_together_under_who_did_it_and_comes_back()
     {
         var web = As(Office);
-        var (type, subtype, issue, action, template) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (type, subtype, issue, action, template, details) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = " Clean ", quantity = 1, price = 50.25, taxed = true, listed = new { system = "ION", kind = "item", id = "7" } } } });
         var book = await Save(web, 1,
             new { kind = "type", id = type, name = "Equipment" },
             new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
-            new { kind = "issue", id = issue, subtypeId = subtype, name = "Calcium", needsAction = true, details = new { why = " It wears the cell ", included = "Acid wash\n\n Inspection ", separate = " " } },
+            new { kind = "details", id = details, name = "Clean", sections = new[] { new { about = "WhatsIncluded", text = "Acid wash\n\n Inspection " } } },
+            new { kind = "issue", id = issue, subtypeId = subtype, name = "Calcium", needsAction = true, detailsId = details },
             new { kind = "action", id = action, name = "Clean", tool = "CreateEstimate", templateId = template },
             new { kind = "matches", issueId = issue, actionIds = new[] { action } });
 
         Assert.Equal(2, book.GetProperty("version").GetInt32());
         Assert.Equal(action, book.GetProperty("issues")[0].GetProperty("actionIds")[0].GetGuid());
-        Assert.Equal(new IssueDetails("It wears the cell", "Acid wash\nInspection", null, null), _catalogs.Book.Issues.Issues[0].Details);
-        Assert.Equal("Acid wash\nInspection", book.GetProperty("issues")[0].GetProperty("details").GetProperty("included").GetString());
-        Assert.Null(IssueDetails.From("", " ", null, "\n"));
+        Assert.Equal(details, book.GetProperty("issues")[0].GetProperty("detailsId").GetGuid());
+        Assert.Equal("""{"about":"WhatsIncluded","text":"Acid wash\nInspection"}""", book.GetProperty("details")[0].GetProperty("sections")[0].GetRawText());
         Assert.Equal(template, book.GetProperty("actions")[0].GetProperty("templateId").GetGuid());
         Assert.Equal(new Line("Clean", 1, 50.25m, true, new("ION", "item", "7")), Assert.Single(_catalogs.Book.Templates[0].Lines));
         Assert.All(_catalogs.Happened, e => Assert.Equal(Office, e.Stamp.By));
-        Assert.Equal(6, _catalogs.Happened.Count);
+        Assert.Equal(7, _catalogs.Happened.Count);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class CatalogApiTests : IAsyncDisposable
     /// <summary>Hands out a fresh book each time, as the store does, so an edit that isn't saved leaves nothing behind.</summary>
     private sealed class Memory : ICatalogs
     {
-        public CatalogBook Book { get; private set; } = new(new([], [], []), new([], []), [], 0);
+        public CatalogBook Book { get; private set; } = new(new([], [], [], []), new([], []), [], 0);
         public List<DomainEvent> Happened { get; } = [];
 
         public Task<CatalogBook> Get(CancellationToken cancel) => Task.FromResult(Copy(Book, Book.Version));
@@ -167,7 +167,7 @@ public class CatalogApiTests : IAsyncDisposable
         }
 
         private static CatalogBook Copy(CatalogBook b, int version) =>
-            new(new(b.Issues.Types, b.Issues.Subtypes, b.Issues.Issues), new(b.Actions.Actions, b.Actions.Matches), b.Templates, version);
+            new(new(b.Issues.Types, b.Issues.Subtypes, b.Issues.Issues, b.Issues.Details), new(b.Actions.Actions, b.Actions.Matches), b.Templates, version);
     }
 
     [Fact]

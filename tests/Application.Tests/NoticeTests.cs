@@ -14,7 +14,7 @@ public class NoticeTests
         Gauge = new(Guid.NewGuid(), Filter.Id, "PSI Gauge Broken"), Odd = new(Guid.NewGuid(), Filter.Id, "Odd Noise");
     private static readonly CatalogAction Clean = new(Guid.NewGuid(), "Salt Cell Clean", Template: new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, true)])),
         Replace = new(Guid.NewGuid(), "Equipment Replacement"), Visit = new(Guid.NewGuid(), "Return Visit", Tool.CreateQualityControl);
-    private static readonly IssueCatalog Catalog = new([Equipment], [Cell, Filter], [Calcium, Light, Gauge, Odd]);
+    private static readonly IssueCatalog Catalog = new([Equipment], [Cell, Filter], [Calcium, Light, Gauge, Odd], []);
     private static readonly ActionLookup Lookup = new(new([Clean, Replace, Visit], [new(Calcium.Id, Clean.Id, 1), new(Light.Id, Clean.Id, 1), new(Gauge.Id, Replace.Id, 1), new(Odd.Id, Visit.Id, 1)]));
 
     private static Notice For(string customer, string? technician, params Line[] replacement)
@@ -29,17 +29,18 @@ public class NoticeTests
     [Fact]
     public void An_item_says_the_same_details_once_and_an_issue_without_any_adds_none()
     {
-        IssueDetails dirty = new("It wears the cell", null, null, null), dark = new("It makes no chlorine", null, null, null);
-        IReadOnlyList<Notice.Detail> Of(IssueDetails? calcium, IssueDetails? light)
+        DetailsTemplate dirty = new(Guid.NewGuid(), "Dirty", [new(Section.WhyItMatters, "It wears the cell")]), dark = new(Guid.NewGuid(), "Dark", [new(Section.HowOften, "Every 3 months")]);
+        var catalog = new IssueCatalog(Catalog.Types, Catalog.Subtypes, Catalog.Issues, [dirty, dark]);
+        IEnumerable<(string, IReadOnlyList<DetailsSection>)> Of(DetailsTemplate? calcium, DetailsTemplate? light)
         {
             var stamp = new Stamp("Alex", DateTimeOffset.UtcNow);
-            var followUp = FollowUp.Submit(new("7", "Pat"), null, "Alex", false, [new(Calcium with { Details = calcium }, "", []), new(Light with { Details = light }, "", [])], stamp);
+            var followUp = FollowUp.Submit(new("7", "Pat"), null, "Alex", false, [new(Calcium with { DetailsId = calcium?.Id }, "", []), new(Light with { DetailsId = light?.Id }, "", [])], stamp);
             followUp.ProposeActions(Lookup, stamp);
-            return Assert.Single(Notice.ToSend(followUp, Catalog).Items).Details!;
+            return Assert.Single(Notice.ToSend(followUp, catalog).Items).Details!.Select(d => (d.Issues, d.Says));
         }
-        Assert.Equal([new("Calcium build-up, check cell light on", dirty)], Of(dirty, dirty));
-        Assert.Equal([new("Calcium build-up", dirty), new("Check cell light on", dark)], Of(dirty, dark));
-        Assert.Equal([new("Check cell light on", dark)], Of(null, dark));
+        Assert.Equal([("Calcium build-up, check cell light on", dirty.Sections)], Of(dirty, dirty));
+        Assert.Equal([("Calcium build-up", dirty.Sections), ("Check cell light on", dark.Sections)], Of(dirty, dark));
+        Assert.Equal([("Check cell light on", dark.Sections)], Of(null, dark));
         Assert.Empty(Of(null, null));
     }
 
