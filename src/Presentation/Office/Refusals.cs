@@ -11,6 +11,7 @@ internal static class Refusals
         try { return await next(context); }
         catch (RuleBroken broken) { return Because(broken, StatusCodes.Status422UnprocessableEntity); }
         catch (Exception moved) when (moved is CatalogMoved or FollowUpMoved) { return Because(moved, StatusCodes.Status409Conflict); }
+        catch (CantLookUp down) { return Because(down, StatusCodes.Status503ServiceUnavailable); }
     }
 
     private static IResult Because(Exception why, int status) => Results.Json(new { problem = why.Message }, statusCode: status);

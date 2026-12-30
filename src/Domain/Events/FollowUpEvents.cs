@@ -1,3 +1,5 @@
+using Domain.FollowUps;
+
 namespace Domain.Events;
 
 /// <summary>To the submission as a whole.</summary>
@@ -9,6 +11,9 @@ public sealed record FollowUpSubmitted(Guid FollowUpId, Stamp Stamp) : FollowUpE
 public sealed record FollowUpSplit(Guid FollowUpId, Guid NewFollowUpId, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
 
 public sealed record FollowUpSent(Guid FollowUpId, string To, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
+
+/// <summary>Someone confirmed which visit it came from.</summary>
+public sealed record VisitLinked(Guid FollowUpId, Visit Visit, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);
 
 /// <summary>What the office wrote down, such as a call with the customer. Changes nothing else.</summary>
 public sealed record NoteAdded(Guid FollowUpId, string Text, Stamp Stamp) : FollowUpEvent(FollowUpId, Stamp);

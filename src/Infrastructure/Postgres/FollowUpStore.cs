@@ -34,9 +34,12 @@ public sealed class FollowUpStore(DbContextOptions<FollowUpsDb> options) : IFoll
         foreach (var followUp in followUps)
         {
             if (followUp.Version == 0) { db.Add(Row(followUp)); continue; }
-            // Only the version ever changes. It takes the row's lock, so a second save waits here and then finds it has moved
+            // Only the version and the visit ever change. It takes the row's lock, so a second save waits here and then finds it has moved
+            var now = Row(followUp);
             var moved = await db.Set<FollowUpRow>().Where(f => f.Id == followUp.Id && f.Version == followUp.Version)
-                .ExecuteUpdateAsync(set => set.SetProperty(f => f.Version, f => f.Version + 1), cancel);
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.Version, now.Version)
+                    .SetProperty(f => f.VisitSystem, now.VisitSystem).SetProperty(f => f.VisitKind, now.VisitKind).SetProperty(f => f.VisitId, now.VisitId)
+                    .SetProperty(f => f.VisitDate, now.VisitDate).SetProperty(f => f.VisitTechnician, now.VisitTechnician), cancel);
             if (moved == 0) throw new FollowUpMoved();
         }
 
@@ -102,7 +105,8 @@ public sealed class FollowUpStore(DbContextOptions<FollowUpsDb> options) : IFoll
                 var (row, facts) = events[id];
                 return row.Event(facts, [.. issues.Where(i => facts.IssueIds?.Contains(i.Id) == true)], actions, entries);
             });
-            return FollowUp.Restore(f.Id, f.Version, new(f.CustomerId, f.CustomerName), f.VisitId is null ? null : new(f.VisitId, f.VisitDate!.Value),
+            return FollowUp.Restore(f.Id, f.Version, new(f.CustomerId, f.CustomerName), 
+                f.VisitId is null ? null : new(new(f.VisitSystem!, f.VisitKind!, f.VisitId), f.VisitDate!.Value, f.VisitTechnician!),
                 f.Technician, f.EquipmentOff, f.SplitFrom, issues, history);
         });
     }
@@ -110,7 +114,8 @@ public sealed class FollowUpStore(DbContextOptions<FollowUpsDb> options) : IFoll
     // ---- Rows ------------------------------------------------------------------------------------------------------
 
     private static FollowUpRow Row(FollowUp f) =>
-        new(f.Id, f.Version + 1, f.Customer.Id, f.Customer.Name, f.Visit?.Id, f.Visit?.Date, f.Technician, f.EquipmentOff, f.SplitFrom);
+        new(f.Id, f.Version + 1, f.Customer.Id, f.Customer.Name, f.Visit?.Link.System, f.Visit?.Link.Kind, f.Visit?.Link.Id, f.Visit?.Date,
+            f.Visit?.Technician, f.Technician, f.EquipmentOff, f.SplitFrom);
 
     private static IssueRow Row(FollowUp f, Issue i, int at) =>
         new(i.Id, f.Id, at, i.Entry.Id, i.Note, To(i.Photos), i.Status.ToString(), i.Resolution?.ToString(), i.Action?.Id, To(i.Matched));

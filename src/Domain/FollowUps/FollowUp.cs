@@ -6,8 +6,8 @@ namespace Domain.FollowUps;
 
 public sealed record Customer(string Id, string Name);
 
-/// <summary>One stop at a customer's pool.</summary>
-public sealed record Visit(string Id, DateOnly Date);
+/// <summary>One stop at a customer's pool, confirmed by a person. Its log stays in the other system.</summary>
+public sealed record Visit(LinkedRecord Link, DateOnly Date, string Technician);
 
 /// <summary>One submission from a visit. It holds every issue found, and its status is worked out from them.</summary>
 public sealed class FollowUp
@@ -25,8 +25,10 @@ public sealed class FollowUp
     public int Version { get; private init; }
     public Customer Customer { get; }
 
-    /// <summary>Empty, like the technician, when the office starts one itself.</summary>
-    public Visit? Visit { get; }
+    /// <summary>Empty until someone confirms which visit it came from.</summary>
+    public Visit? Visit { get; private set; }
+
+    /// <summary>Who submitted it. Empty when the office starts one itself.</summary>
     public string? Technician { get; }
     public bool EquipmentOff { get; }
     public IReadOnlyList<Issue> Issues => _issues;
@@ -187,6 +189,32 @@ public sealed class FollowUp
     {
         Unless(text.Trim().Length > 0, "Write something in the note.");
         Raise(new NoteAdded(Id, text.Trim(), stamp));
+    }
+
+    // ---- Its visit -------------------------------------------------------------------------------------------------
+
+    private static readonly TimeZoneInfo OfficeTime = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+    private const int DaysAround = 3;
+
+    /// <summary>The day it was submitted, where the office is.</summary>
+    public DateOnly ReportedOn => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Timeline[0].Stamp.At, OfficeTime).DateTime);
+
+    /// <summary>The days its visit could have been on.</summary>
+    public (DateOnly From, DateOnly To) VisitWindow => (ReportedOn.AddDays(-DaysAround), ReportedOn.AddDays(DaysAround));
+
+    /// <summary>The likeliest visit first: nearest the day it was reported, then by the technician who reported it.</summary>
+    public IEnumerable<T> Closest<T>(IEnumerable<T> found, Func<T, Visit> visit) => found
+        .OrderBy(f => Math.Abs(visit(f).Date.DayNumber - ReportedOn.DayNumber))
+        .ThenByDescending(f => Technician is not null && FirstName(visit(f).Technician).Equals(FirstName(Technician), StringComparison.OrdinalIgnoreCase));
+
+    private static string FirstName(string name) => name.Split(' ')[0];
+
+    /// <summary>A wrong pick is replaced by linking the right one. Linking the same one again changes nothing.</summary>
+    public void LinkVisit(Visit visit, Stamp stamp)
+    {
+        if (Visit == visit) return;
+        Visit = visit;
+        Raise(new VisitLinked(Id, visit, stamp));
     }
 
     // ---- Sending and answering -------------------------------------------------------------------------------------

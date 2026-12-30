@@ -25,8 +25,6 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     /// <param name="Taxed">Tax is added to some of it.</param>
     public sealed record Item(Guid ActionId, string Name, string Reported, string NextStep, decimal? Price, bool Taxed);
 
-    private static readonly TimeZoneInfo OfficeTime = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
-
     public static Notice For(FollowUp followUp, IssueCatalog catalog)
     {
         var subtypes = catalog.Subtypes.ToDictionary(s => s.Id);
@@ -39,8 +37,7 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
             group Shown(fixedBy.Key, [.. fixedBy], subtypes) by types[first.TypeId] into type
             select new Group(Sentence(type.Key), [.. type]);
 
-        var submitted = TimeZoneInfo.ConvertTime(followUp.Timeline[0].Stamp.At, OfficeTime);
-        return new(followUp.Customer.Id, FirstNameIn(followUp.Customer.Name), followUp.Visit?.Date ?? DateOnly.FromDateTime(submitted.DateTime),
+        return new(followUp.Customer.Id, FirstNameIn(followUp.Customer.Name), followUp.Visit?.Date ?? followUp.ReportedOn,
             followUp.Technician?.Split(' ')[0], [.. groups]);
     }
 

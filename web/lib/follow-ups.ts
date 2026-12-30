@@ -8,7 +8,7 @@ export type Issue = Named & {
 };
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean };
 export type FollowUp = {
-  id: string; version: number; customer: Named; visitDate: string | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
+  id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
   issues: Issue[]; actions: Action[]; notes: { id: string; at: string; by: string; text: string }[];
   timeline: { id: string; at: string; by: string; said: string }[];
 };
@@ -21,7 +21,17 @@ export type Change =
   | { kind: 'dismiss' | 'reopen'; issueId: string }
   | { kind: 'estimate'; actionId: string; lines: Line[] }
   | { kind: 'split'; issueIds: string[] }
-  | { kind: 'note'; text: string };
+  | { kind: 'note'; text: string }
+  | { kind: 'visit'; visitId: string };
+
+export type Visit = { id: string; date: string; technician: string };
+export type FoundVisit = Visit & { work: string };
+
+/** What the technician recorded on one pool or spa, read live from ION (src/Application/Ports/IVisits.cs). */
+export type VisitLog = {
+  body: string; technician: string; in: string | null; out: string | null; notDone: string | null; note: string | null;
+  readings: { label: string; value: string }[]; chemicals: { name: string; quantity: number }[]; photos: { url: string; thumbnail: string }[];
+};
 
 /** What the customer would be sent (src/Application/FollowUps/PreviewFollowUp.cs). */
 export type Item = { actionId: string; name: string; reported: string; nextStep: string; price: number | null; taxed: boolean };
@@ -42,4 +52,8 @@ export const who = (by: string) => by.includes('@') ? by[0]!.toUpperCase() + by.
 // The office's own time, so the server and the browser write the same day
 const zone = { timeZone: 'America/New_York' };
 export const day = (at: string) => new Date(at).toLocaleDateString('en-US', { ...zone, month: 'short', day: 'numeric' });
+/** A date with no time, such as a visit's. */
+export const date = (on: string) => day(`${on}T12:00:00Z`);
+/** 14:06:00 as 2:06 PM. */
+export const clock = (at: string) => new Date(`2000-01-01T${at}Z`).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
 export const moment = (at: string) => new Date(at).toLocaleString('en-US', { ...zone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Application.Ports;
 using Domain.Catalogs;
 using Domain.Events;
+using Domain.FollowUps;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -18,6 +19,7 @@ public class CatalogApiTests : IAsyncDisposable
     private const string Office = "pat@example.com", Technician = "tech@example.com";
     private readonly Memory _catalogs = new();
     private readonly FollowUpsInMemory _followUps = new();
+    private readonly VisitsInMemory _visits = new();
     private readonly Supabase _supabase = new();
     private readonly WebApplicationFactory<Program> _app;
 
@@ -34,6 +36,7 @@ public class CatalogApiTests : IAsyncDisposable
             services.AddSingleton<ICatalogs>(_catalogs);
             services.AddSingleton<IFollowUps>(_followUps);
             services.AddSingleton<IEvents>(_followUps);
+            services.AddSingleton<IVisits>(_visits);
             services.AddHttpClient<SupabaseAccounts>().ConfigurePrimaryHttpMessageHandler(() => _supabase);
         });
     });
@@ -191,6 +194,47 @@ public class CatalogApiTests : IAsyncDisposable
         await Change(web, shown, HttpStatusCode.OK, new { kind = "split", issueIds = new[] { shown.GetProperty("issues")[1].GetProperty("id").GetGuid() } });
         Assert.Equal(2, (await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).GetArrayLength());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/follow-ups")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_office_confirms_a_visit_and_opens_its_log()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
+        var shown = await Only(web);
+        var at = $"/api/follow-ups/{shown.GetProperty("id").GetGuid()}";
+        Assert.Equal(JsonValueKind.Null, shown.GetProperty("visit").ValueKind);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await web.GetAsync($"{at}/visit-log")).StatusCode);
+
+        var found = Assert.Single((await web.GetFromJsonAsync<JsonElement>($"{at}/visits")).EnumerateArray());
+        Assert.Equal(("55", "Alex", "Pool maintenance"), (found.GetProperty("id").GetString(), found.GetProperty("technician").GetString(), found.GetProperty("work").GetString()));
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "visit", visitId = "made up" });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "visit", visitId = "55" });
+        shown = await Only(web);
+        Assert.Equal("55", shown.GetProperty("visit").GetProperty("id").GetString());
+        Assert.Contains("Linked the visit on", shown.GetProperty("timeline").ToString());
+        Assert.Equal("pH", (await web.GetFromJsonAsync<JsonElement>($"{at}/visit-log"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
+
+        _visits.Down = true;
+        var down = await web.GetAsync($"{at}/visits");
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, "Visits can't be looked up right now. Try again in a minute."), (down.StatusCode, await Problem(down)));
+        Assert.Equal(HttpStatusCode.OK, (await web.GetAsync("/api/follow-ups")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync($"{at}/visits")).StatusCode);
+    }
+
+    /// <summary>One visit, on the day it is asked about.</summary>
+    private sealed class VisitsInMemory : IVisits
+    {
+        public bool Down { get; set; }
+
+        public Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel) =>
+            Down ? throw new CantLookUp("Visits") : Task.FromResult<IReadOnlyList<FoundVisit>>([new(new(new("ION", "calendar entry", "55"), from.AddDays(3), "Alex"), "Pool maintenance")]);
+
+        public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, Visit visit, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlyList<VisitLog>>([new("Pool", "Alex", new(9, 0), new(9, 30), null, "Added acid", [new("pH", "8")], [], [])]);
     }
 
     [Fact]

@@ -360,6 +360,18 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("visit_id");
 
+                    b.Property<string>("VisitKind")
+                        .HasColumnType("text")
+                        .HasColumnName("visit_kind");
+
+                    b.Property<string>("VisitSystem")
+                        .HasColumnType("text")
+                        .HasColumnName("visit_system");
+
+                    b.Property<string>("VisitTechnician")
+                        .HasColumnType("text")
+                        .HasColumnName("visit_technician");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SplitFrom");

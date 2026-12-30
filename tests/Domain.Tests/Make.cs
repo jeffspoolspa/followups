@@ -56,7 +56,7 @@ internal sealed class Make
     }
 
     public static FollowUp Submitted(params CatalogIssue[] issues) => Domain.FollowUps.FollowUp.Submit(
-        new Customer("1", "Pat"), new Visit("9", new DateOnly(2026, 12, 28)), "Alex", false, [.. issues.Select(i => new ReportedIssue(i, "", []))], Office);
+        new Customer("1", "Pat"), null, "Alex", false, [.. issues.Select(i => new ReportedIssue(i, "", []))], Office);
 
     public static Outcome Says(Answer answer, Channel how = Channel.Link) => new(answer, "Pat", Office.At, how, "Salt cell clean, $50");
 }
