@@ -73,6 +73,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           {a.needsPrice && <strong className="bad">Needs a price</strong>}
           {a.lines.map((l, n) => <div key={n} className="top"><span>{l.item}{l.quantity > 1 && ` × ${l.quantity}`}</span><b>{money(l.quantity * l.price)}{l.taxed && ' plus tax'}</b></div>)}
           {a.lines.length > 1 && a.total !== null && <div className="top"><span>Total before tax</span><b>{money(a.total)}</b></div>}
+          {editable && a.needsPicking && <p className="hint">Pick every line from the parts and services list before this is sent.</p>}
           {editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
             onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines.length ? 'Edit estimate' : 'Add parts and services'}</button>}
         </>}</div></div>}

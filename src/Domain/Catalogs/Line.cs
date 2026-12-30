@@ -3,7 +3,8 @@ namespace Domain.Catalogs;
 /// <param name="Item">A part number or a service.</param>
 /// <param name="Price">Dollars for each one.</param>
 /// <param name="Taxed">Parts are, services such as a salt cell clean are not.</param>
-public sealed record Line(string Item, int Quantity, decimal Price, bool Taxed)
+/// <param name="Listed">The item it was picked from in the system that makes the work order. Null when it was typed by hand.</param>
+public sealed record Line(string Item, int Quantity, decimal Price, bool Taxed, LinkedRecord? Listed = null)
 {
     internal static void Check(IReadOnlyList<Line> lines)
     {

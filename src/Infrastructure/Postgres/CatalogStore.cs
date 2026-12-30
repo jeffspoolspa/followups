@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Application.Ports;
+using Domain;
 using Domain.Catalogs;
 using Domain.Events;
 using Microsoft.EntityFrameworkCore;
@@ -51,7 +53,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
         var matches = await db.Set<Match>().AsNoTracking().OrderBy(m => m.Rank).ToListAsync(cancel);
         var templateLines = (await db.Set<EstimateTemplateLineRow>().AsNoTracking().OrderBy(l => l.Position).ToListAsync(cancel)).ToLookup(l => l.TemplateId);
         var templates = (await db.Set<EstimateTemplateRow>().AsNoTracking().OrderBy(t => t.Name).ToListAsync(cancel))
-            .ConvertAll(t => new EstimateTemplate(t.Id, t.Name, [.. templateLines[t.Id].Select(l => new Line(l.Item, l.Quantity, l.Price, l.Taxed))], t.Retired));
+            .ConvertAll(t => new EstimateTemplate(t.Id, t.Name, [.. templateLines[t.Id].Select(l => new Line(l.Item, l.Quantity, l.Price, l.Taxed, l.Listed is null ? null : JsonSerializer.Deserialize<LinkedRecord>(l.Listed, EventRow.Json)))], t.Retired));
 
         return new CatalogBook(
             new IssueCatalog(types, subtypes, issues),
@@ -67,7 +69,7 @@ public sealed class CatalogStore(DbContextOptions<FollowUpsDb> options) : ICatal
     private static EstimateTemplateRow Row(EstimateTemplate t) => new(t.Id, t.Name, t.Retired);
 
     private static IEnumerable<EstimateTemplateLineRow> LineRows(EstimateTemplate t) =>
-        t.Lines.Select((l, at) => new EstimateTemplateLineRow(t.Id, at, l.Item, l.Quantity, l.Price, l.Taxed));
+        t.Lines.Select((l, at) => new EstimateTemplateLineRow(t.Id, at, l.Item, l.Quantity, l.Price, l.Taxed, l.Listed is null ? null : JsonSerializer.Serialize(l.Listed, EventRow.Json)));
 
     /// <summary>Adds what is new and updates what changed. Catalog rows are never deleted.</summary>
     private static void Put<T>(FollowUpsDb db, IReadOnlyList<T> stored, IReadOnlyList<T> now, Func<T, Guid> key) where T : class

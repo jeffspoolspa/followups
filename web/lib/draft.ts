@@ -1,7 +1,7 @@
-import { find, issuesOf, subtypesOf, type Book, type Edit, type Line } from './catalog';
+import { find, issuesOf, subtypesOf, type Book, type Edit, type Line, type Listed } from './catalog';
 
 /** The row being edited, as it is typed: numbers stay text until they are saved. */
-export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean };
+export type DraftLine = { key: string; item: string; quantity: string; price: string; taxed: boolean; listed: Listed | null };
 /** A subtype in a type, or an issue in a subtype. Added ones aren't saved yet. */
 export type Item = { id: string; name: string; added?: boolean };
 export type Draft = { id: string; name: string } & (
@@ -23,11 +23,11 @@ export const tabs: Record<Tab, { name: string; adds: Added }> = {
 };
 
 export const newId = () => crypto.randomUUID();
-export const newLine = (): DraftLine => ({ key: newId(), item: '', quantity: '1', price: '', taxed: true });
+export const newLine = (): DraftLine => ({ key: newId(), item: '', quantity: '1', price: '', taxed: true, listed: null });
 export const typed = (lines: Line[]): DraftLine[] =>
-  lines.map(l => ({ key: newId(), item: l.item, taxed: l.taxed, quantity: String(l.quantity), price: l.price.toFixed(2) }));
+  lines.map(l => ({ key: newId(), item: l.item, taxed: l.taxed, listed: l.listed, quantity: String(l.quantity), price: l.price.toFixed(2) }));
 export const read = (lines: DraftLine[]): Line[] =>
-  lines.map(l => ({ item: l.item, quantity: Number(l.quantity), price: Number(l.price), taxed: l.taxed }));
+  lines.map(l => ({ item: l.item, quantity: Number(l.quantity), price: Number(l.price), taxed: l.taxed, listed: l.listed }));
 export const total = (lines: { quantity: number | string; price: number | string }[]) =>
   lines.reduce((sum, l) => sum + (Number(l.quantity) * Number(l.price) || 0), 0);
 

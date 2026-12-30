@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Domain;
 using Domain.Catalogs;
 using Domain.Events;
 using Domain.FollowUps;

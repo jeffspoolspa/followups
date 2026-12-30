@@ -142,7 +142,7 @@ internal static class FollowUpApi
             i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note,
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen,
         }),
-        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true }),
+        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true }),
         Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
         Timeline = f.Timeline.Where(e => e is not NoteAdded).Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f) }),
     };

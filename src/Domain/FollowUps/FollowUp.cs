@@ -228,7 +228,7 @@ public sealed class FollowUp
         {
             Unless(issue.Action is not null, $"{issue.Entry.Name} has no proposed action yet.");
             Unless(issue.Action!.Estimate is not null, $"Start {issue.Action.Chosen.Name} first. It has no estimate, so the customer isn't asked.");
-            Priced(issue.Action);
+            Ready(issue.Action);
         }
         sending.ForEach(i => i.Status = IssueStatus.WaitingOnCustomer);
         Raise(new FollowUpSent(Id, to, stamp));
@@ -244,7 +244,7 @@ public sealed class FollowUp
         Unless(estimate.Outcome is null || changed, $"The estimate for {action.Chosen.Name} already has an answer.");
         Unless(outcome.How == Channel.Phone || changed || issues.All(i => i.Status == IssueStatus.WaitingOnCustomer),
             $"The customer can answer {action.Chosen.Name} by link only once it is sent.");
-        Priced(action);
+        Ready(action);
 
         estimate.Outcome = outcome;
         var stamp = new Stamp(outcome.By, outcome.At);
@@ -369,8 +369,12 @@ public sealed class FollowUp
         }
     }
 
-    private static void Priced(Action action) =>
+    /// <summary>What the customer is asked to approve has a price and can become a work order.</summary>
+    private static void Ready(Action action)
+    {
         Unless(action.Estimate is not { NeedsPrice: true }, $"Add a price to the estimate for {action.Chosen.Name} first.");
+        Unless(action.Estimate is not { NeedsPicking: true }, $"Pick every line of the estimate for {action.Chosen.Name} from the parts and services list first.");
+    }
 
     private List<Issue> Covered(Action action)
     {

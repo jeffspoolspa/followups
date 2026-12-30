@@ -245,6 +245,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("item");
 
+                    b.Property<string>("Listed")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("listed");
+
                     b.Property<decimal>("Price")
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("price");

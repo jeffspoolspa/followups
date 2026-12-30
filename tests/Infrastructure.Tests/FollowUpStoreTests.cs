@@ -103,7 +103,7 @@ public class FollowUpStoreTests : IAsyncLifetime
     public async Task Every_review_step_is_kept_with_its_history()
     {
         var followUp = await Submit(Calcium, Light);
-        await new EditEstimate(_followUps).Run(Now(followUp), followUp.Actions[0].Id, [new("Clean", 1, 60, true)], Office);
+        await new EditEstimate(_followUps).Run(Now(followUp), followUp.Actions[0].Id, [new("Clean", 1, 60, true, new("ION", "item", "7"))], Office);
         followUp = await _followUps.Get(followUp.Id, default);
         Assert.Equal((60, true), (followUp.Actions[0].Estimate!.Total, followUp.Actions[0].Estimate!.Edited));
 

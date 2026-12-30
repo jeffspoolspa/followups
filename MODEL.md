@@ -22,7 +22,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Visit | Record | The stop at a customer's pool that a follow-up came from. It is linked once a person confirms the match, and only the link, day and technician are kept. |
 | Lookup | View | A live question to another system, asked in our terms. Its results are shown, never saved. |
 | Visit log | View | What the technician recorded at a visit: readings, chemicals, notes and photos. It is read live each time and never saved. |
-| Listed item | View | A part or service on the other system's live list, with its name, price and whether it is taxed. |
+| Listed item | View | A part or service on the other system's live list, with its name, part number, price and whether it is taxed. Only what can go on a work order is listed. |
 | Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
 | Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one action, and a status: to review, waiting on customer, in progress or resolved. |
@@ -107,7 +107,7 @@ Starts when the office opens a follow-up that is to review. It shows the actions
 
 ### EditEstimate
 
-Starts when the office adds or changes the parts, services or prices on an estimate in review, such as a blank one for a pump basket. It changes that customer's estimate only, never the template or the action. An estimate needs a price before it can be sent.
+Starts when the office adds or changes the parts, services or prices on an estimate in review, such as a blank one for a pump basket. It changes that customer's estimate only, never the template or the action. An estimate needs a price, and every line picked from the live list, before it can be sent.
 
 ### SplitFollowUp
 
@@ -121,7 +121,7 @@ FindVisits starts when the office presses Find visit. It asks the system that ha
 
 Starts when someone opens the linked visit's log. It is read live and changes nothing.
 
-### FindPartsAndServices (approved 2026-12-30, not built yet)
+### FindPartsAndServices
 
 Starts when the office types in a line of an estimate or an estimate template. Picking a listed item copies its name, price and tax setting, and keeps the link, so an approved estimate can become a work order without matching names by hand. The office can still change the price. A line can be typed by hand, but an estimate can't be sent until every line is picked from the list.
 

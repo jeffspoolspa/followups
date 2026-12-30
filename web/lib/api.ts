@@ -1,6 +1,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
-import type { Book, Edit } from './catalog';
+import type { Book, Edit, ListedItem } from './catalog';
 import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog } from './follow-ups';
 import { needed } from './needed';
 import { supabase } from './supabase';
@@ -17,6 +17,7 @@ export const changeFollowUp = (id: string, version: number, change: Change) => c
 export const previewFollowUp = (id: string) => call<Preview>(`/api/follow-ups/${encodeURIComponent(id)}/preview`);
 export const findVisits = (id: string) => call<FoundVisit[]>(`/api/follow-ups/${encodeURIComponent(id)}/visits`);
 export const visitLog = (id: string) => call<VisitLog[]>(`/api/follow-ups/${encodeURIComponent(id)}/visit-log`);
+export const findItems = (words: string) => call<ListedItem[]>(`/api/parts-and-services?words=${encodeURIComponent(words)}`);
 export const importFile = (file: object) => call<{ added: number; already: number }>('/api/import', file);
 
 /** Asks the API as the person signed in. It checks the token and who it belongs to. */

@@ -38,6 +38,3 @@ public sealed class Action
 }
 
 public enum ActionStatus { Proposed, InProgress, Completed }
-
-/// <summary>A pointer only: the record itself lives in the other system.</summary>
-public sealed record LinkedRecord(string System, string Kind, string Id);

@@ -18,7 +18,7 @@ public class CatalogStoreTests : IAsyncLifetime
     private static readonly IssueType Equipment = new(Guid.NewGuid(), "Equipment");
     private static readonly Subtype SaltCell = new(Guid.NewGuid(), Equipment.Id, "Salt cell");
     private static readonly CatalogIssue Calcium = new(Guid.NewGuid(), SaltCell.Id, "Calcium build-up");
-    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false), new("Acid", 2, 4.25m, true)]);
+    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false), new("Acid", 2, 4.25m, true, new("ION", "item", "7"))]);
     private static readonly CatalogAction
         Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines),
         Return = new(Guid.NewGuid(), "Return visit", NeedsEstimate: false);

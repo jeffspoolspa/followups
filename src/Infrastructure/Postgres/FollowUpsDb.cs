@@ -79,6 +79,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(l => l.Quantity).HasColumnName("quantity");
             e.Property(l => l.Price).HasColumnName("price").HasColumnType("numeric(10,2)");
             e.Property(l => l.Taxed).HasColumnName("taxed");
+            e.Property(l => l.Listed).HasColumnName("listed").HasColumnType("jsonb");
             e.HasOne<EstimateTemplateRow>().WithMany().HasForeignKey(l => l.TemplateId);
         });
         model.Entity<CatalogVersionRow>(e =>
@@ -165,7 +166,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
 internal sealed record CatalogActionRow(
     Guid Id, string Name, bool NeedsEstimate, Guid? TemplateId, bool Retired);
 internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);
-internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price, bool Taxed);
+internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price, bool Taxed, string? Listed);
 internal sealed record CatalogVersionRow(int Id, int Version);
 
 internal sealed record FollowUpRow(Guid Id, int Version, string CustomerId, string CustomerName, string? VisitSystem, string? VisitKind, string? VisitId, DateOnly? VisitDate,

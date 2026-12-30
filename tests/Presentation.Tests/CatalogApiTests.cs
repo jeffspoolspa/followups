@@ -37,6 +37,7 @@ public class CatalogApiTests : IAsyncDisposable
             services.AddSingleton<IFollowUps>(_followUps);
             services.AddSingleton<IEvents>(_followUps);
             services.AddSingleton<IVisits>(_visits);
+            services.AddSingleton<IPartsAndServices>(new ItemsInMemory());
             services.AddHttpClient<SupabaseAccounts>().ConfigurePrimaryHttpMessageHandler(() => _supabase);
         });
     });
@@ -223,6 +224,27 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "Visits can't be looked up right now. Try again in a minute."), (down.StatusCode, await Problem(down)));
         Assert.Equal(HttpStatusCode.OK, (await web.GetAsync("/api/follow-ups")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync($"{at}/visits")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_line_picked_from_the_live_list_keeps_its_link()
+    {
+        var web = As(Office);
+        Assert.Equal(0, (await web.GetFromJsonAsync<JsonElement>("/api/parts-and-services?words=p")).GetArrayLength());
+        var found = (await web.GetFromJsonAsync<JsonElement>("/api/parts-and-services?words=pump%20basket"))[0];
+        await Save(web, 0, new { kind = "template", id = Guid.NewGuid(), name = "Basket", lines = new object[] {
+            new { item = found.GetProperty("name"), quantity = 1, price = found.GetProperty("price"), taxed = true, listed = found.GetProperty("link") },
+            new { item = "Labor", quantity = 1, price = 50, taxed = false, listed = (object?)null } } });
+        var lines = (await web.GetFromJsonAsync<JsonElement>("/api/catalog")).GetProperty("templates")[0].GetProperty("lines");
+        Assert.Equal("7", lines[0].GetProperty("listed").GetProperty("id").GetString());
+        Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("listed").ValueKind);
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/parts-and-services?words=pump")).StatusCode);
+    }
+
+    private sealed class ItemsInMemory : IPartsAndServices
+    {
+        public Task<IReadOnlyList<ListedItem>> Find(string words, int most, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlyList<ListedItem>>([new(new("ION", "item", "7"), words, "355667Z", 39.99m, true)]);
     }
 
     /// <summary>One visit, on the day it is asked about.</summary>
