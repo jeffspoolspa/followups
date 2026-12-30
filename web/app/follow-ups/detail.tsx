@@ -3,14 +3,15 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { IconButton } from '@/app/icon-button';
 import { Lines } from '@/app/lines';
-import { money, type Book } from '@/lib/catalog';
+import { money, type Book, type Named } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
-import { date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type VisitLog } from '@/lib/follow-ups';
-import { log, preview, visits } from './actions';
+import { date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type Visit, type VisitLog } from '@/lib/follow-ups';
+import { log, people, preview, visits } from './actions';
 import { IssuePicker } from './issue-picker';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
+import { QualityVisitForm } from './quality-visit';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
@@ -22,8 +23,10 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   const [problem, setProblem] = useState<string | null>(null);
   const [seen, setSeen] = useState<Preview>();
   const [found, setFound] = useState<FoundVisit[]>();
-  const [logs, setLogs] = useState<VisitLog[]>();
+  const [logs, setLogs] = useState<{ title: string; visit: Visit; logs: VisitLog[] }>();
+  const [asking, setAsking] = useState<Named[]>();   // who can go on a quality control visit
   const [opening, startOpening] = useTransition();
+  const waiting = busy || opening || doing?.kind === 'split' || doing?.kind === 'estimate';
   const start = (to?: Doing) => { setDoing(to); setProblem(null); typing(to?.kind === 'estimate'); };
   const splitting = doing?.kind === 'split' ? doing.issueIds : null;
 
@@ -39,7 +42,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           <button type="button" className="text" onClick={() => start()}>Cancel</button>
         </div>}
       </div>
-      {!splitting && i.canReopen && <button type="button" className="text" disabled={busy} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</button>}
+      {!splitting && !i.actionId && i.canReopen && <button type="button" className="text" disabled={busy} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</button>}
       {!splitting && i.status === 'ToReview' && <div className="menu" onKeyDown={e => { if (e.key === 'Escape' && doing?.kind === 'menu') { e.stopPropagation(); e.preventDefault(); start(); } }}
         onBlur={e => { if (doing?.kind === 'menu' && !e.currentTarget.contains(e.relatedTarget)) start(); }}>
         <IconButton icon="more" label={`Change ${i.name}`} open={doing?.kind === 'menu' && doing.issueId === i.id}
@@ -52,18 +55,28 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       </div>}
     </li>);
 
+  /** Leaves these out of what the customer is sent. */
+  const instead = (issues: Issue[]) => !splitting && issues[0]!.status === 'ToReview' && <div className="foot instead">
+    <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'internal', issueIds: issues.map(i => i.id) })}>Handle internally</button>
+    <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'skip', issueIds: issues.map(i => i.id) })}>Skip</button>
+  </div>;
+  const internally = (i: Issue) => i.internal && <div className="part"><h3>Handled</h3><div><b>Internally</b>
+    {i.status === 'InProgress' && !splitting && <div className="foot">
+      <button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: i.id })}>Mark done</button>
+      <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</button></div>}</div></div>;
+
   const card = (a: Action) => {
     const issues = f.issues.filter(i => i.actionId === a.id), editing = doing?.kind === 'estimate' && doing.actionId === a.id ? doing : null;
     const stage = issues[0]!;
-    const declined = a.outcome?.approved === false, asking = doing?.kind === 'phone' && doing.actionId === a.id;
-    const canAnswer = a.lines && !a.needsPrice && !a.needsPicking && (!a.outcome || declined);
+    const phoning = doing?.kind === 'phone' && doing.actionId === a.id;
+    const canAnswer = a.lines && !a.needsPrice && !a.needsPicking && !a.outcome && (stage.status === 'ToReview' || stage.status === 'WaitingOnCustomer');
     const editable = stage.status === 'ToReview' && a.lines;
     return (
       <section key={a.id} className="card">
         {stage.status !== f.status && <p className="hint">{stage.resolution ? resolutions[stage.resolution] : stages[stage.status]}</p>}
         <div className="part"><h3>{issues.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{issues.map(issue)}</ul></div>
         <div className="part"><h3>Action</h3><b>{a.name}</b></div>
-        {a.lines && <div className="part"><h3>Estimate</h3><div>{editing ? <form onSubmit={e => {
+        {a.lines && (!stage.internal || a.lines.length > 0) && <div className="part"><h3>Estimate</h3><div>{editing ? <form onSubmit={e => {
           e.preventDefault();
           const wrong = unreadableLine(editing.lines);
           setProblem(wrong);
@@ -72,7 +85,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           <Lines lines={editing.lines} change={lines => { setDoing({ ...editing, lines }); setProblem(null); }} />
           <div className="foot"><button className="pill dark" disabled={busy}>Save estimate</button><button type="button" className="pill gray" onClick={() => start()}>Cancel</button><span role="status" className="bad">{problem ?? said}</span></div>
         </form> : <>
-          {a.needsPrice && <strong className="bad">Needs a price</strong>}
+          {a.needsPrice && !stage.internal && <strong className="bad">Needs a price</strong>}
           {a.lines.map((l, n) => <div key={n} className="top"><span>{l.item}{l.quantity > 1 && ` × ${l.quantity}`}</span><b>{money(l.quantity * l.price)}{l.taxed && ' plus tax'}</b></div>)}
           {a.lines.length > 1 && a.total !== null && <div className="top"><span>Total before tax</span><b>{money(a.total)}</b></div>}
           {editable && a.needsPicking && <p className="hint">Pick every line from the parts and services list before this is sent.</p>}
@@ -81,15 +94,18 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
         </>}</div></div>}
         {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
           {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {a.outcome.byPhone ? 'by phone' : 'online'} {day(a.outcome.at)}</b>}
-          {canAnswer && !splitting && (asking ? <div className="answer">
-            {!declined && <p>If they decline, read them this: “{f.readOut}”</p>}
+          {a.outcome && stage.canReopen && !splitting && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: stage.id })}>Reopen</button>}
+          {canAnswer && !splitting && (phoning ? <div className="answer">
+            <p>If they decline, read them this: “{f.readOut}”</p>
             <div className="foot">
-              <button type="button" className="pill dark" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: true })}>{declined ? 'They accept it now' : 'Approved'}</button>
-              {!declined && <button type="button" className="pill gray" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: false })}>Declined</button>}
+              <button type="button" className="pill dark" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: true })}>Approved</button>
+              <button type="button" className="pill gray" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: false })}>Declined</button>
               <button type="button" className="text" onClick={() => start()}>Cancel</button>
             </div></div>
-            : <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'} onClick={() => start({ kind: 'phone', actionId: a.id })}>{declined ? 'Change answer' : 'Record phone answer'}</button>)}
+            : <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'} onClick={() => start({ kind: 'phone', actionId: a.id })}>Record phone answer</button>)}
         </div></div>}
+        {internally(stage)}
+        {!editing && instead(issues)}
       </section>);
   };
 
@@ -101,9 +117,8 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
     if ('problem' in answer) setProblem(answer.problem); else then(answer.got);
   });
   const find = () => ask(visits, setFound);
-  const waiting = busy || opening || !!splitting || doing?.kind === 'estimate';
   if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={to => send({ kind: 'send', to })} back={() => setSeen(undefined)} />;
-  if (logs && f.visit) return <LogView visit={f.visit} logs={logs} back={() => setLogs(undefined)} />;
+  if (logs) return <LogView {...logs} back={() => setLogs(undefined)} />;
   return <>
     <button type="button" className="back" onClick={close}>{closeName}</button>
     <div className="top title">
@@ -117,8 +132,9 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       <div><dt>ION account ID</dt><dd>{f.customer.id}</dd></div>
     </dl>
     {!found && <div className="foot">
-      {f.visit && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(log, setLogs)}>Open visit log</button>}
+      {f.visit && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(log, got => setLogs({ title: 'Visit log', visit: f.visit!, logs: got }))}>Open visit log</button>}
       <button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={find}>{f.visit ? 'Change visit' : 'Find visit'}</button>
+      {f.status !== 'Resolved' && !asking && <button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={() => ask(() => people(), setAsking)}>Quality control visit</button>}
       {opening && <span role="status" className="hint-inline">Looking</span>}
     </div>}
     {found && <section className="card visits">
@@ -131,12 +147,20 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       </li>)}</ul>
       <button type="button" className="text" onClick={() => setFound(undefined)}>Cancel</button>
     </section>}
+    {asking && <QualityVisitForm followUp={f} people={asking} busy={busy} cancel={() => setAsking(undefined)} send={(on, technicianId, check) => send({ kind: 'quality', date: on, technicianId, check })} />}
+    {f.qualityVisits.length > 0 && <section className="card visits"><h3>Quality control</h3><ul>{f.qualityVisits.map(v => <li key={v.id}>
+      <div><b>{date(v.date)}, {v.technician}</b><p className="check">{v.check}</p>{v.refused && <p className="bad">Not added: {v.refused}</p>}</div>
+      {v.scheduled ? <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(id => log(id, v.id), got => setLogs({ title: 'Quality control log', visit: v, logs: got }))}>Open log</button>
+        : !v.refused && <span className="hint-inline">Being added to ION</span>}
+    </li>)}</ul></section>}
     {f.actions.map(card)}
-    {unmatched.length > 0 && <section className="card">
-      <div className="part"><h3>{unmatched.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{unmatched.map(issue)}</ul></div>
+    {unmatched.map(i => <section key={i.id} className="card">
+      <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
       <div className="part"><h3>Action</h3><div><strong className="bad">Needs an action</strong><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog</Link></div></div>
-    </section>}
-    {(['NotAnIssue', 'NoActionNeeded', 'ClosedByOffice'] as const).map(r => {
+      {instead([i])}
+    </section>)}
+    {closed.filter(i => i.internal).map(i => <section key={i.id} className="card"><div className="part"><h3>Issue</h3><ul>{issue({ ...i, canReopen: false })}</ul></div>{internally(i)}</section>)}
+    {(['NotAnIssue', 'NoActionNeeded', 'Skipped'] as const).map(r => {
       const those = closed.filter(i => i.resolution === r);
       return those.length > 0 && <section key={r} className="card"><h3>{resolutions[r]}</h3><ul>{those.map(issue)}</ul></section>;
     })}

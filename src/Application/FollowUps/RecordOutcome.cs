@@ -24,7 +24,7 @@ public sealed class RecordOutcome(IFollowUps followUps, ICatalogs catalogs)
         await followUps.Save([followUp], cancel);
     }
 
-    /// <summary>What the customer told the office. Someone who declined can still accept later.</summary>
+    /// <summary>What the customer told the office. Someone who declined can still accept once the office reopens it.</summary>
     public async Task ByPhone(Opened opened, Guid actionId, Answer answer, Stamp stamp, CancellationToken cancel = default)
     {
         var followUp = await opened.Get(followUps, cancel);

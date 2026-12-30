@@ -32,6 +32,8 @@ builder.Services.AddSingleton<FindPartsAndServices>();
 builder.Services.AddSingleton<FindVisits>();
 builder.Services.AddSingleton<LinkVisit>();
 builder.Services.AddSingleton<ViewVisitLog>();
+builder.Services.AddSingleton<AskQualityVisit>();
+builder.Services.AddSingleton<ScheduleQualityVisit>();
 builder.Services.AddSingleton<AddNote>();
 builder.Services.AddSingleton<PreviewFollowUp>();
 builder.Services.AddSingleton<ICustomers>(_ => new IonCustomers(Ionservice()));

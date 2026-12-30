@@ -36,7 +36,10 @@ internal static class FollowUpApi
         app.MapGet("/api/follow-ups/{id:guid}/visits", async (Guid id, FindVisits find, CancellationToken cancel) =>
             (await find.Run(id, cancel)).Select(f => new { f.Visit.Link.Id, f.Visit.Date, f.Visit.Technician, f.Work })).AddEndpointFilter(Refusals.Say);
 
-        app.MapGet("/api/follow-ups/{id:guid}/visit-log", (Guid id, ViewVisitLog view, CancellationToken cancel) => view.Run(id, cancel)).AddEndpointFilter(Refusals.Say);
+        app.MapGet("/api/follow-ups/{id:guid}/visit-log", (Guid id, Guid? qualityVisit, ViewVisitLog view, CancellationToken cancel) => view.Run(id, qualityVisit, cancel)).AddEndpointFilter(Refusals.Say);
+
+        app.MapGet("/api/technicians", async (AskQualityVisit ask, CancellationToken cancel) =>
+            (await ask.Technicians(cancel)).Select(t => new { t.Link.Id, t.Name })).AddEndpointFilter(Refusals.Say);
 
         app.MapPost("/api/follow-ups", async (New added, SubmitFollowUp submit, EventWorker worker, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
         {
@@ -64,6 +67,10 @@ internal static class FollowUpApi
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
     [JsonDerivedType(typeof(Correct), "correct")]
     [JsonDerivedType(typeof(Dismiss), "dismiss")]
+    [JsonDerivedType(typeof(Skip), "skip")]
+    [JsonDerivedType(typeof(Internal), "internal")]
+    [JsonDerivedType(typeof(Done), "done")]
+    [JsonDerivedType(typeof(QualityVisit), "quality")]
     [JsonDerivedType(typeof(Reopen), "reopen")]
     [JsonDerivedType(typeof(Estimate), "estimate")]
     [JsonDerivedType(typeof(Split), "split")]
@@ -90,6 +97,42 @@ internal static class FollowUpApi
         public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
         {
             await services.GetRequiredService<ReviewFollowUp>().Dismiss(opened, IssueId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record Skip(IReadOnlyList<Guid> IssueIds) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<ReviewFollowUp>().Skip(opened, IssueIds, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record Internal(IReadOnlyList<Guid> IssueIds) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<ReviewFollowUp>().HandleInternally(opened, IssueIds, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record Done(Guid IssueId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<ReviewFollowUp>().FinishInternally(opened, IssueId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    public sealed record QualityVisit(DateOnly Date, string TechnicianId, string Check) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<AskQualityVisit>().Run(opened, Date, TechnicianId, Check, stamp, cancel);
             return opened.FollowUpId;
         }
     }
@@ -162,10 +205,11 @@ internal static class FollowUpApi
         Issues = f.Issues.Select(i => new
         {
             i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note,
-            Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen,
+            Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen, i.Internal,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true,
             Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null }),
+        QualityVisits = f.QualityVisits.Select(v => new { v.Id, v.Date, Technician = v.Technician.Name, v.Check, Scheduled = v.Task is not null, v.Refused }),
         ReadOut = Notice.Handling(1),   // the office reads this to a customer who declines by phone
         Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
         Timeline = f.Timeline.Where(e => e is not NoteAdded).Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f) }),
@@ -174,13 +218,17 @@ internal static class FollowUpApi
     /// <summary>An event in the office's words.</summary>
     private static string Said(DomainEvent happened, FollowUp on)
     {
+        static string Day(DateOnly date) => date.ToString("MMM d", CultureInfo.InvariantCulture);
         static string Names(IssueEvent e) => string.Join(" and ", e.Issues.Select(i => i.Entry.Name));
         return happened switch
         {
             FollowUpSubmitted => "Submitted",
             FollowUpSplit e => e.FollowUpId == on.Id ? "Split issues into their own follow-up" : "Split off from another follow-up",
             FollowUpSent e => $"Sent to {e.To}",
-            VisitLinked e => $"Linked the visit on {e.Visit.Date.ToString("MMM d", CultureInfo.InvariantCulture)} by {e.Visit.Technician}",
+            VisitLinked e => $"Linked the visit on {Day(e.Visit.Date)} by {e.Visit.Technician}",
+            QualityVisitAsked e => $"Asked for a quality control visit on {Day(e.Date)} by {e.Technician.Name}",
+            QualityVisitScheduled => "Added the quality control visit to ION",
+            QualityVisitRefused e => $"The quality control visit wasn't added to ION: {e.Why}",
             FollowUpResolved => "Every issue resolved",
             ActionProposed e => $"Proposed {e.Action.Chosen.Name} for {Names(e)}",
             EstimateEdited e => $"Edited the estimate for {e.Action.Chosen.Name}",
@@ -193,6 +241,8 @@ internal static class FollowUpApi
             IssueResolved { Resolution: Resolution.NotAnIssue } e => $"Marked {Names(e)} as not an issue",
             IssueResolved { Resolution: Resolution.NoActionNeeded } e => $"{Names(e)} needs no action",
             IssueResolved { Resolution: Resolution.CustomerHandling } e => $"Customer is handling {Names(e)}",
+            IssueResolved { Resolution: Resolution.Skipped } e => $"Skipped {Names(e)}",
+            IssueHandledInternally e => $"Handling {Names(e)} internally",
             IssueResolved e => $"Resolved {Names(e)}",
             IssueReopened e => $"Reopened {Names(e)}",
             _ => happened.GetType().Name,

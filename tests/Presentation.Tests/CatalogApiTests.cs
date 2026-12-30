@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Application.Ports;
+using Domain;
 using Domain.Catalogs;
 using Domain.Events;
 using Domain.FollowUps;
@@ -222,6 +223,17 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Contains("Linked the visit on", shown.GetProperty("timeline").ToString());
         Assert.Equal("pH", (await web.GetFromJsonAsync<JsonElement>($"{at}/visit-log"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
 
+        Assert.Equal(["Alex"], (await web.GetFromJsonAsync<JsonElement>("/api/technicians")).EnumerateArray().Select(t => t.GetProperty("name").GetString()));
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "quality", date = "2020-01-01", technicianId = "9", check = "Look" });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "quality", date = "2099-01-01", technicianId = "9", check = "Look" });
+        shown = await Only(web);
+        var quality = shown.GetProperty("qualityVisits")[0];
+        Assert.True(quality.GetProperty("scheduled").GetBoolean());
+        Assert.Equal("Salinity", (await web.GetFromJsonAsync<JsonElement>($"{at}/visit-log?qualityVisit={quality.GetProperty("id").GetGuid()}"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "internal", issueIds = new[] { shown.GetProperty("issues")[0].GetProperty("id").GetGuid() } });
+        shown = await Only(web);
+        Assert.True(shown.GetProperty("issues")[0].GetProperty("internal").GetBoolean());
+
         _visits.Down = true;
         var down = await web.GetAsync($"{at}/visits");
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "Visits can't be looked up right now. Try again in a minute."), (down.StatusCode, await Problem(down)));
@@ -277,7 +289,9 @@ public class CatalogApiTests : IAsyncDisposable
         shown = await Only(web);
         Assert.Equal("InProgress", shown.GetProperty("status").GetString());
         await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "phoned", actionId = ids[0], approved = false });
-        await Change(web, shown, HttpStatusCode.OK, new { kind = "phoned", actionId = ids[1], approved = true });
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "phoned", actionId = ids[1], approved = true });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "reopen", issueId = shown.GetProperty("issues")[1].GetProperty("id").GetGuid() });
+        await Change(web, await Only(web), HttpStatusCode.OK, new { kind = "phoned", actionId = ids[1], approved = true });
         Assert.True((await Only(web)).GetProperty("actions")[1].GetProperty("outcome").GetProperty("byPhone").GetBoolean());
     }
 
@@ -323,6 +337,13 @@ public class CatalogApiTests : IAsyncDisposable
 
         public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, Visit visit, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<VisitLog>>([new("Pool", "Alex", new(9, 0), new(9, 30), null, "Added acid", [new("pH", "8")], [], [])]);
+
+        public Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, LinkedRecord task, DateOnly day, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlyList<VisitLog>>([new("Pool", "Alex", null, null, null, null, [new("Salinity", "3000")], [], [])]);
+
+        public Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Person>>([new(new("ION", "user", "9"), "Alex")]);
+
+        public Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel) => Task.FromResult(new Scheduled(new("ION", "task", "77"), null));
     }
 
     [Fact]
