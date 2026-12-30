@@ -21,7 +21,7 @@ public sealed class CheckReplies(IFollowUps followUps, IConversations conversati
             {
                 try
                 {
-                    if (await talk.LastReply(followUp.SentTo!, way, followUp.SentAt!.Value, cancel) is not { } reply
+                    if (await talk.LastReply(followUp.SentTo!, way, followUp.SentAt!.Value, followUp.Outgoing, cancel) is not { } reply
                         || (conversation.LastHeard.TryGetValue(way, out var heard) && heard >= reply.At)) continue;
                     conversation.Heard(way, reply.At);
                     news = true;

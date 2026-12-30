@@ -5,15 +5,24 @@ namespace Application.Ports;
 /// <summary>Texts, emails and calls with one customer, read live from the system that has them all.</summary>
 public interface ITalk
 {
-    /// <summary>What passed between us since then, oldest first, except what other apps sent. A way that can't be read is named, and the rest still comes.</summary>
-    Task<Talk> Read(SendTo with, DateTimeOffset since, CancellationToken cancel);
+    /// <summary>What passed between us since then, oldest first, except what other apps sent and emails in another follow-up's thread.
+    /// A way that can't be read is named, and the rest still comes.</summary>
+    /// <param name="ours">What this follow-up sent.</param>
+    Task<Talk> Read(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel);
 
-    /// <summary>The customer's latest this way, or null if there is none. Throws when it can't be asked.</summary>
-    Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, CancellationToken cancel);
+    /// <summary>The customer's latest this way, or null if there is none. An email in another follow-up's thread isn't one. Throws when
+    /// it can't be asked.</summary>
+    /// <param name="ours">What this follow-up sent.</param>
+    Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel);
+
+    /// <summary>The email a new one goes under: the customer's latest, or else the one this follow-up went out as. Null when there is
+    /// neither. Throws when it can't be asked.</summary>
+    /// <param name="ours">What this follow-up sent.</param>
+    Task<Reply?> EmailToAnswer(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel);
 
     /// <summary>Sends one text or email. Throws <see cref="NotSentYet"/> when it didn't get through, and repeating it is then safe.</summary>
     /// <param name="id">The same for every try, so the customer never gets it twice.</param>
-    /// <param name="answers">The customer's email it answers, so it lands in the same thread.</param>
+    /// <param name="answers">The email it answers, so it lands in the same thread.</param>
     Task<Delivery> Write(Guid id, Way way, string to, string text, Reply? answers, CancellationToken cancel);
 }
 

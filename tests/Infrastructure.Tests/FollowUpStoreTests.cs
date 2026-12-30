@@ -329,9 +329,10 @@ public class FollowUpStoreTests : IAsyncLifetime
         public Delivery Ends { get; set; } = Delivery.Taken;
         public Func<Task>? Meanwhile { get; init; }
 
-        public Task<Talk> Read(SendTo with, DateTimeOffset since, CancellationToken cancel) => throw new NotSupportedException();
+        public Task<Talk> Read(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => throw new NotSupportedException();
+        public Task<Reply?> EmailToAnswer(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => LastReply(with, Way.Email, since, ours, cancel);
 
-        public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, CancellationToken cancel)
+        public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel)
         {
             Asked.Add(way);
             return way == Down ? throw new HttpRequestException() : Task.FromResult(Replies.GetValueOrDefault(way));

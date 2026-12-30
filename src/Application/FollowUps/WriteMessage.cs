@@ -18,7 +18,7 @@ public sealed class WriteMessage(IFollowUps followUps, IMessages messages, ITalk
         var to = followUp.AddressFor(way);
         if (messages.WhyNot(way == Way.Text ? new(null, to) : new(to)) is { } why) throw new RuleBroken(why);
 
-        var answers = way == Way.Email ? await LastEmail(followUp, cancel) : null;
+        var answers = way == Way.Email ? await EmailToAnswer(followUp, cancel) : null;
         var named = way == Way.Text ? "text" : "email";
         switch (await talk.Write(messageId, way, to, text, answers, cancel))
         {
@@ -28,9 +28,9 @@ public sealed class WriteMessage(IFollowUps followUps, IMessages messages, ITalk
         await Keep(followUp, messageId, way, stamp);
     }
 
-    private async Task<Reply?> LastEmail(FollowUp followUp, CancellationToken cancel)
+    private async Task<Reply?> EmailToAnswer(FollowUp followUp, CancellationToken cancel)
     {
-        try { return await talk.LastReply(followUp.SentTo!, Way.Email, followUp.SentAt!.Value, cancel); }
+        try { return await talk.EmailToAnswer(followUp.SentTo!, followUp.SentAt!.Value, followUp.Outgoing, cancel); }
         catch (Exception e) when (!cancel.IsCancellationRequested) { throw new NotSentYet(e); }
     }
 
