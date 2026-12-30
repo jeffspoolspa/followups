@@ -1,0 +1,103 @@
+using System.Net;
+using Acl.Ion;
+using Application.Ports;
+using Domain;
+using Domain.Catalogs;
+using Domain.FollowUps;
+
+namespace Acl.Tests;
+
+/// <summary>ionservice's answers, in the shape it gave for ION's test customer.</summary>
+public class IonWorkOrdersTests
+{
+    private static readonly Customer Pat = new("7", "Pat");
+    private const string Items = """{"items":[{"item":{"itemId":"4","sku":"LABOR","description":"LABOR","price":135,"taxable":false,"workOrder":true}}],"next":null}""";
+
+    private static string Order(string number, string type, string schedule, string lines = "", string more = "") =>
+        $$$"""{"workOrder":{"workOrderNumber":"{{{number}}}","date":"2026-12-16","type":{"id":"{{{type}}}","label":"GENERAL SERVICE"},"scheduleStatus":"{{{schedule}}}","description":" Two lines ","totalCharges":149.25,"lines":[{{{lines}}}]}{{{more}}}}""";
+
+    [Fact]
+    public async Task Open_estimates_and_work_that_was_not_cancelled_come_back_at_their_stage()
+    {
+        using var ion = new Ionservice($$"""{"items":[{{string.Join(',', Order("1", "41172", "Scheduled"), Order("2", "41172", "Closed"), Order("3", "35197", "Scheduled"), Order("4", "35197", "Closed"),
+            Order("5", "35197", "Cancelled"), Order("6", "35194", "Scheduled"), Order("7", "35197", "Scheduled", more: ",\"numberOnly\":true"))}}],"next":null}""");
+        var found = await ion.Orders.Find(Pat, new(2025, 12, 30), default);
+        Assert.Equal([("1", WorkStage.Estimate), ("3", WorkStage.Scheduled), ("4", WorkStage.Done)], found.Select(w => (w.Link.Id, w.Stage)));
+        Assert.Equal((new LinkedRecord("ION", "work order", "3"), new DateOnly(2026, 12, 16), "General service", "Two lines", 149.25m), (found[1].Link, found[1].Date, found[1].Work, found[1].About, found[1].Total));
+        Assert.Contains("https://ion.test/v2/customers/7/work-orders?from=2025-12-30&limit=1000", ion.Asked);
+    }
+
+    [Fact]
+    public async Task A_line_is_priced_each_and_tied_to_the_live_list_by_its_part_number()
+    {
+        using var ion = new Ionservice($$"""{"items":[{{Order("1", "41172", "Scheduled", """
+            {"sku":"labor","description":"LABOR","taxable":false,"quantity":2.0,"salesPrice":270.00},{"sku":"LABOR","description":"LABOR","taxable":false,"quantity":1.5,"salesPrice":149.25},
+            {"sku":"GONE","description":"Lid, custom","taxable":true,"quantity":3.0,"salesPrice":10.00}
+            """)}}],"next":null}""");
+        LinkedRecord labor = new("ION", "item", "4");
+        Assert.Equal([new("Labor", 2, 135, false, labor), new("Labor (1.5)", 1, 149.25m, false, labor), new Line("Lid, custom (3)", 1, 10, true)],
+            Assert.Single(await ion.Orders.Find(Pat, default, default)).Lines);
+    }
+
+    [Theory]
+    [InlineData(WorkStage.Estimate, "\"typeId\":\"41172\"", "\"statusId\":\"2627\"")]
+    [InlineData(WorkStage.Scheduled, "\"typeId\":\"35197\"", "\"assignedToId\":\"14912\"")]
+    public async Task Ours_is_made_with_the_part_numbers_ION_finds_items_by(WorkStage stage, string type, string also)
+    {
+        using var ion = new Ionservice("""{"state":"Done","ionId":"5264355"}""");
+        var key = Guid.NewGuid();
+        Assert.Equal(new Made(new("ION", "work order", "5264355"), null), await ion.Orders.Make(key, New(stage, "4"), default));
+        Assert.Equal(key.ToString(), ion.Key);
+        foreach (var said in new[] { type, also, "\"customerId\":\"7\"", "\"date\":\"2026-12-30\"", "\"description\":\"Clean: Calcium\"", "\"lines\":[{\"itemId\":\"4\",\"sku\":\"LABOR\",\"quantity\":2,\"price\":50}]" })
+            Assert.Contains(said, ion.Body);
+        Assert.DoesNotContain("null", ion.Body);
+    }
+
+    [Fact]
+    public async Task An_item_no_longer_listed_is_refused_before_ION_is_asked()
+    {
+        using var ion = new Ionservice("{}");
+        Assert.Contains("Labor is no longer on ION's list", (await ion.Orders.Make(Guid.NewGuid(), New(WorkStage.Scheduled, "99"), default)).Refused);
+        Assert.Null(ion.Body);
+    }
+
+    [Fact]
+    public async Task No_answer_is_not_the_same_as_nothing_found()
+    {
+        using var down = new Ionservice("{}", HttpStatusCode.BadGateway);
+        await Assert.ThrowsAsync<CantLookUp>(() => down.Orders.Find(Pat, default, default));
+        await Assert.ThrowsAsync<HttpRequestException>(() => down.Orders.Make(Guid.NewGuid(), New(WorkStage.Scheduled, "4"), default));
+    }
+
+    private static NewWorkOrder New(WorkStage stage, string item) =>
+        new(Pat, stage, new(2026, 12, 30), "Clean: Calcium", Estimate.Restore(Guid.NewGuid(), [new("Labor", 2, 50, false, new("ION", "item", item))], false, null));
+
+    private sealed class Ionservice : HttpMessageHandler
+    {
+        private readonly string _answer;
+        private readonly HttpStatusCode _status;
+        private readonly IonItems _items;
+
+        public Ionservice(string answer, HttpStatusCode status = HttpStatusCode.OK)
+        {
+            (_answer, _status) = (answer, status);
+            _items = new(Client, TimeProvider.System);
+        }
+
+        private HttpClient Client => new(this, disposeHandler: false) { BaseAddress = new("https://ion.test/") };
+        public IonWorkOrders Orders => new(Client, _items);
+        public List<string> Asked { get; } = [];
+        public string? Key { get; private set; }
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            var list = request.RequestUri!.AbsolutePath == "/v2/items";
+            Asked.Add(request.RequestUri.ToString());
+            if (request.Content is { } sent) (Body, Key) = (await sent.ReadAsStringAsync(cancel), request.Headers.GetValues("Idempotency-Key").Single());
+            return new(list ? HttpStatusCode.OK : _status) { Content = new StringContent(list ? Items : _answer, System.Text.Encoding.UTF8, "application/json") };
+        }
+
+        protected override void Dispose(bool disposing) { _items.Dispose(); base.Dispose(disposing); }
+    }
+}

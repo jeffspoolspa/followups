@@ -10,14 +10,25 @@ public sealed class EventWorker(StartsOn starts, ILogger<EventWorker> log) : Bac
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
-        do await RunNow(stopping);
+        do
+        {
+            await RunNow(stopping);
+            await Try(() => starts.Check(null, stopping));
+        }
         while (await timer.WaitForNextTickAsync(stopping));
     }
 
     /// <summary>After a save, so the page comes back with what followed. A failure is logged, because the save itself stands.</summary>
-    public async Task RunNow(CancellationToken cancel)
+    /// <param name="shown">The follow-up the page shows next, whose estimates are checked before it does.</param>
+    public async Task RunNow(CancellationToken cancel, Guid? shown = null)
     {
-        try { await starts.Run(cancel); }
+        await Try(() => starts.Run(cancel));
+        if (shown is not null) await Try(() => starts.Check(shown, cancel));
+    }
+
+    private async Task Try(Func<Task> what)
+    {
+        try { await what(); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogError(e, "An event couldn't be handled. It is tried again in half a minute."); }
     }
 }

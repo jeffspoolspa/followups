@@ -7,11 +7,12 @@ import { money, type Book, type Named } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
 import { date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type Visit, type VisitLog } from '@/lib/follow-ups';
-import { log, people, preview, visits } from './actions';
+import { log, people, preview, visits, workOrders } from './actions';
 import { IssuePicker } from './issue-picker';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
 import { QualityVisitForm } from './quality-visit';
+import { WorkOrderPart } from './work-order';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
@@ -69,7 +70,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
     const issues = f.issues.filter(i => i.actionId === a.id), editing = doing?.kind === 'estimate' && doing.actionId === a.id ? doing : null;
     const stage = issues[0]!;
     const phoning = doing?.kind === 'phone' && doing.actionId === a.id;
-    const canAnswer = a.lines && !a.needsPrice && !a.needsPicking && !a.outcome && (stage.status === 'ToReview' || stage.status === 'WaitingOnCustomer');
+    const canAnswer = a.lines && !a.possible && !(a.beingMade && !a.outcome) && !a.needsPrice && !a.needsPicking && !a.outcome && (stage.status === 'ToReview' || stage.status === 'WaitingOnCustomer');
     const editable = stage.status === 'ToReview' && a.lines;
     return (
       <section key={a.id} className="card">
@@ -92,6 +93,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
           {editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
             onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines.length ? 'Edit estimate' : 'Add parts and services'}</button>}
         </>}</div></div>}
+        {!editing && !splitting && <WorkOrderPart action={a} status={stage.status} waiting={waiting} look={then => ask(id => workOrders(id, a.id), then)} send={send} />}
         {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
           {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {a.outcome.byPhone ? 'by phone' : 'online'} {day(a.outcome.at)}</b>}
           {a.outcome && stage.canReopen && !splitting && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: stage.id })}>Reopen</button>}

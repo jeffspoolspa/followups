@@ -1,7 +1,7 @@
 'use server';
-import { addFollowUp, changeFollowUp, findVisits, followUps, previewFollowUp, technicians, visitLog, type Answer } from '@/lib/api';
+import { addFollowUp, changeFollowUp, findVisits, findWorkOrders, followUps, previewFollowUp, technicians, visitLog, type Answer } from '@/lib/api';
 import type { Named } from '@/lib/catalog';
-import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog } from '@/lib/follow-ups';
+import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog, WorkOrder } from '@/lib/follow-ups';
 
 type Then = Answer<{ id: string; list: FollowUp[] }>;
 
@@ -24,6 +24,10 @@ export async function preview(id: string): Promise<Answer<Preview>> {
 
 export async function visits(id: string): Promise<Answer<FoundVisit[]>> {
   return findVisits(id);
+}
+
+export async function workOrders(id: string, actionId: string): Promise<Answer<WorkOrder[]>> {
+  return findWorkOrders(id, actionId);
 }
 
 export async function log(id: string, qualityVisit?: string): Promise<Answer<VisitLog[]>> {
