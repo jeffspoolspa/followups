@@ -10,7 +10,8 @@ namespace Acl.Ion;
 
 /// <summary>Estimates and work orders, from ionservice (its docs/client-guide.md). In ION an estimate is a work order of the type ESTIMATE.</summary>
 /// <param name="ionservice">Has its address and this app's key.</param>
-public sealed class IonWorkOrders(HttpClient ionservice, IonItems items) : IWorkOrders
+/// <param name="edits">The same, with time to wait for ION to save a change.</param>
+public sealed class IonWorkOrders(HttpClient ionservice, HttpClient edits, IonItems items) : IWorkOrders
 {
     private const string Ion = "ION", WorkOrder = "work order", Item = "item";
 
@@ -86,11 +87,29 @@ public sealed class IonWorkOrders(HttpClient ionservice, IonItems items) : IWork
         return new(id is null ? null : new(Ion, WorkOrder, id), refused);
     }
 
+    /// <summary>ION's preview says whether anything is left to change, so asking again after a lost answer does no harm.</summary>
+    public async Task<Accepted> Accept(Guid key, LinkedRecord estimate, CancellationToken cancel)
+    {
+        var path = $"v2/work-orders/{Uri.EscapeDataString(estimate.Id)}/changes";
+        using var looked = await edits.PostAsJsonAsync($"{path}/preview", new { typeId = GeneralService, billingTypeId = InvoicedWhenClosed }, cancel);
+        if ((int)looked.StatusCode is 400 or 403 or 404 or 409 or 422) return new(null, await IonWrite.Why(looked, cancel));
+        looked.EnsureSuccessStatusCode();
+        var plan = (await looked.Content.ReadFromJsonAsync<Plan>(cancel))!;
+        if (plan.Changes.Count == 0) return new(plan.TotalAfter, null);
+        // The key holds what was seen, because ionservice takes one body for each key.
+        var refused = await IonWrite.Edit(edits, path, $"{key}:{plan.Seen}", new { seen = plan.Seen, typeId = GeneralService, billingTypeId = InvoicedWhenClosed }, cancel);
+        return new(refused is null ? plan.TotalAfter : null, refused);
+    }
+
     private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     // ---- ionservice's words ----------------------------------------------------------------------------------------
 
     private sealed record Page(IReadOnlyList<Row> Items);
+
+    /// <param name="Seen">Names the work order as it was read, so a change made since is noticed.</param>
+    private sealed record Plan(string Seen, IReadOnlyList<Change> Changes, decimal? TotalAfter);
+    private sealed record Change(string Field);
 
     /// <param name="NumberOnly">ION no longer shows it.</param>
     private sealed record Row(Order WorkOrder, bool NumberOnly);

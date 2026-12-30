@@ -12,7 +12,14 @@ public interface IWorkOrders
     /// <summary>Makes one. The customer is never emailed about it. Throws if it isn't known to be there yet, and repeating it is then safe.</summary>
     /// <param name="key">The same for every try, so it is never made twice.</param>
     Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel);
+
+    /// <summary>Turns an estimate the customer approved into work to schedule. The customer is never emailed about it. Throws if it isn't known to be done yet, and repeating it is then safe.</summary>
+    Task<Accepted> Accept(Guid key, LinkedRecord estimate, CancellationToken cancel);
 }
+
+/// <param name="Total">What it comes to there, before tax. Null if it was refused.</param>
+/// <param name="Refused">Why the other system wouldn't change it, or what it got wrong. Null once it is done.</param>
+public sealed record Accepted(decimal? Total, string? Refused);
 
 /// <param name="Stage">An estimate, or work to schedule.</param>
 /// <param name="About">What to write on it.</param>

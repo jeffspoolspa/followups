@@ -552,7 +552,33 @@ public class FollowUpStoreTests : IAsyncLifetime
         await _starts.Run();
         followUp = await _followUps.Get(followUp.Id, default);
         Assert.Equal(WorkStage.Estimate, Assert.Single(_orders.Made).Order.Stage);
-        Assert.Contains("change estimate 100 to a general work order", Assert.Single(followUp.Timeline.OfType<NoteAdded>()).Text);
+        Assert.Equal((followUp.Timeline.OfType<EstimateApproved>().Single().Id, "100"), Assert.Single(_orders.Accepted));
+        var note = Assert.Single(followUp.Timeline.OfType<NoteAdded>()).Text;
+        Assert.Contains("ION estimate 100 is now a general work order", note);
+        Assert.DoesNotContain("Check its lines", note);
+    }
+
+    [Theory]
+    [InlineData(null, "it comes to $1,065.00 there, and the customer approved $50.00")]
+    [InlineData("work order 5 already has invoice 9.", "estimate 5 still needs changing to a general work order by hand: work order 5 already has invoice 9.")]
+    public async Task An_approved_linked_estimate_is_tried_until_ION_answers_and_the_note_says_what_is_left(string? refuse, string left)
+    {
+        var followUp = await Submit(Calcium);
+        _orders.Has = [Order("5", WorkStage.Estimate)];
+        await new LinkWorkOrder(_followUps, _orders).Run(Now(followUp), followUp.Actions[0].Id, "5", Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        followUp.RecordOutcome(followUp.Actions[0], Yes);
+        await _followUps.Save([followUp], default);
+        (_orders.Down, _orders.Refuse, _orders.Total) = (true, refuse, 1065);
+        await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
+        Assert.Empty((await _followUps.Get(followUp.Id, default)).Timeline.OfType<NoteAdded>());
+        _orders.Down = false;
+        await _starts.Run();
+        await _starts.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Contains(left, Assert.Single(followUp.Timeline.OfType<NoteAdded>()).Text);
+        Assert.Equal(("5", IssueStatus.InProgress), (followUp.Actions[0].Link!.Id, followUp.Status));
+        Assert.Empty(_orders.Made);
     }
 
     [Fact]
@@ -583,6 +609,17 @@ public class FollowUpStoreTests : IAsyncLifetime
 
         public Task<IReadOnlyList<ListedWorkOrder>> Find(Customer customer, DateOnly since, CancellationToken cancel) =>
             Down ? throw new CantLookUp("Work orders") : Task.FromResult(Has);
+
+        public List<(Guid Key, string Id)> Accepted { get; } = [];
+        public decimal Total { get; set; } = 50;
+
+        public Task<Accepted> Accept(Guid key, LinkedRecord estimate, CancellationToken cancel)
+        {
+            if (Down) throw new HttpRequestException();
+            if (Refuse is not null) return Task.FromResult(new Accepted(null, Refuse));
+            Accepted.Add((key, estimate.Id));
+            return Task.FromResult(new Accepted(Total, null));
+        }
 
         public Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel)
         {

@@ -33,7 +33,7 @@ builder.Services.AddSingleton<IVisits>(_ => new IonVisits(Ionservice(), Ionservi
 builder.Services.AddSingleton<ITasks>(services => new IonTasks(Ionservice(), Ionservice(120), services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton(services => new IonItems(Ionservice(), services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<IPartsAndServices>(services => services.GetRequiredService<IonItems>());
-builder.Services.AddSingleton<IWorkOrders>(services => new IonWorkOrders(Ionservice(), services.GetRequiredService<IonItems>()));
+builder.Services.AddSingleton<IWorkOrders>(services => new IonWorkOrders(Ionservice(), Ionservice(120), services.GetRequiredService<IonItems>()));
 builder.Services.AddSingleton<CheckWorkOrders>();
 builder.Services.AddSingleton<CheckSentEstimates>();
 builder.Services.AddSingleton<FindWorkOrders>();

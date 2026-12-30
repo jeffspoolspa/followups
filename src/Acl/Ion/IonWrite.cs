@@ -23,6 +23,31 @@ internal static class IonWrite
         };
     }
 
+    /// <summary>One recorded change to a work order. Gives back why it was refused or what came out wrong, or null once it is done. Throws while neither is known.</summary>
+    public static async Task<string?> Edit(HttpClient edits, string path, string key, object body, CancellationToken cancel)
+    {
+        using var ask = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body), Headers = { { "Idempotency-Key", key } } };
+        using var answer = await edits.SendAsync(ask, cancel);
+        if ((int)answer.StatusCode is 400 or 403 or 404 or 409 or 422) return await Why(answer, cancel);
+        answer.EnsureSuccessStatusCode();
+        var write = await answer.Content.ReadFromJsonAsync<Write>(cancel);
+        return write switch
+        {
+            { State: "Done" } => string.IsNullOrWhiteSpace(write.Error) || write.Error.StartsWith("already as asked") ? null : $"ION saved it, but it {write.Error.Trim()}.",
+            { State: "Failed" } => string.IsNullOrWhiteSpace(write.Error) ? "ION refused it." : write.Error.Trim(),
+            { State: "Unknown" } => "ION may have changed it without answering.",
+            _ => throw new HttpRequestException($"The change isn't in ION yet: {write?.Error ?? write?.State}"),
+        };
+    }
+
+    /// <summary>ION's own reason, if it gave one.</summary>
+    public static async Task<string> Why(HttpResponseMessage answer, CancellationToken cancel)
+    {
+        const string plain = "ION couldn't take it.";
+        try { return await answer.Content.ReadFromJsonAsync<Problem>(cancel) is { Title: "Writes.Refused", Detail: { Length: > 0 } why } ? why.Trim() : plain; }
+        catch (System.Text.Json.JsonException) { return plain; }
+    }
+
     /// <summary>One change to what ION already has (its docs/client-guide.md, "Direct edits"). Gives back why it was refused, or null once it is done. Throws while
     /// neither is known, or if ION's copy moved, and is then looked up and asked again.</summary>
     /// <param name="version">Of what was looked up. Part of the key, because a refusal of an older one is remembered with it.</param>
@@ -35,6 +60,7 @@ internal static class IonWrite
         return string.IsNullOrWhiteSpace(why) ? "ION couldn't take it. Change it in ION." : why.Trim();
     }
 
+    private sealed record Problem(string? Title, string? Detail);
     private sealed record Refusal(string? Message);
     private sealed record Write(string State, string? IonId, string? Error);
 }
