@@ -39,13 +39,13 @@ public class ReviewTests
         followUp.ProposeActions(_make.Lookup, Office);
         followUp.RefreshProposedActions(_make.Lookup, Office);
         Assert.Equal((true, false, null, "Cracked housing"), (other.NeedsLink, other.NeedsMatch, other.Action, other.Name));
-        Assert.Contains("Link", Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office)).Message);
+        Assert.Contains("Link", Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office)).Message);
 
         followUp.CorrectIssue(other, Calcium, Office);
         followUp.ProposeActions(_make.Lookup, Office);
         Assert.Equal((false, Clean, label), (other.NeedsLink, other.Action!.Chosen, other.Other));
         Assert.Null(other.History.OfType<IssueChanged>().Single().Was);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class ReviewTests
         followUp.ProposeActions(_make.Lookup, Office);
         followUp.SkipIssues([followUp.Issues[1]], Office);
         followUp.HandleInternally([followUp.Issues[2]], Office);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
         followUp.ReopenIssue(followUp.Issues[1], Office);
         Assert.True(followUp.Issues[1].NeedsLink);
     }
@@ -148,14 +148,14 @@ public class ReviewTests
     {
         var followUp = _make.FollowUp(Basket);
         var proposed = followUp.Actions[0];
-        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office));
+        Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office));
         followUp.EditEstimate(proposed, [new("SPX1600M", 1, 0, true, Listed)], Office);
-        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office));
+        Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office));
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(proposed, Says(Answer.Approved, Channel.Phone)));
         followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m, true), new("Labor", 1, 50, false, Listed)], Office);
-        Assert.Contains("Pick every line", Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office)).Message);
+        Assert.Contains("Pick every line", Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office)).Message);
         followUp.EditEstimate(proposed, [new("SPX1600M", 1, 34.99m, true, Listed)], Office);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
         Assert.Throws<RuleBroken>(() => followUp.EditEstimate(proposed, [new("SPX1600M", 1, 30, true)], Office));
     }
 
@@ -193,7 +193,7 @@ public class ReviewTests
         followUp.RecordOutcome(followUp.Actions[0], Says(Answer.Denied, Channel.Phone));
         followUp.ReopenIssue(followUp.Issues[0], Office);
         Assert.Equal(IssueStatus.ToReview, followUp.Status);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class ReviewTests
         Assert.NotSame(followUp.Issues[0].Action, followUp.Issues[1].Action);
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.Issues[1].Action!, Says(Answer.Approved, Channel.Phone)));
 
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
         Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.InProgress, IssueStatus.Resolved, IssueStatus.InProgress], followUp.Issues.Select(i => i.Status));
         Assert.Throws<RuleBroken>(() => followUp.HandleInternally([followUp.Issues[0]], Office));
         Assert.Throws<RuleBroken>(() => followUp.MarkDone(followUp.Issues[0], Office));
@@ -288,15 +288,15 @@ public class ReviewTests
     [Fact]
     public void Sending_needs_an_action_the_customer_can_answer_for_every_issue()
     {
-        Assert.Throws<RuleBroken>(() => _make.FollowUp(Calcium, Unmatched).Send("pat@example.com", "key", Office));
+        Assert.Throws<RuleBroken>(() => _make.FollowUp(Calcium, Unmatched).Send(new("pat@example.com"), "key", Office));
         _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
         var followUp = _make.FollowUp(Calcium, Unmatched);
-        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office));
+        Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office));
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.Actions[1], Says(Answer.Approved, Channel.Phone)));
         Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[0], Tomorrow, Office));
         followUp.StartAction(followUp.Actions[1], Tomorrow, Office);
         Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[1], Tomorrow, Office));
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
         Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.InProgress], followUp.Issues.Select(i => i.Status));
     }
 
@@ -305,5 +305,23 @@ public class ReviewTests
     [InlineData("pat")]
     [InlineData("pat@")]
     [InlineData("pat@example.com, lee@example.com")]
-    public void It_goes_to_one_email_address(string to) => Assert.Throws<RuleBroken>(() => _make.FollowUp(Calcium).Send(to, "key", Office));
+    public void It_goes_to_one_email_address(string to) => Assert.Throws<RuleBroken>(() => _make.FollowUp(Calcium).Send(new(to), "key", Office));
+
+    [Theory]
+    [InlineData("912-555-0142", "(912) 555-0142")]
+    [InlineData("+1 (912) 555-0142 ", "(912) 555-0142")]
+    [InlineData("555-0142", null)]
+    [InlineData("912-555-0142 ext 3", null)]
+    [InlineData("112-555-0142", null)]
+    [InlineData("912-555-0142, 912-555-0143", null)]
+    public void It_can_go_as_a_text_to_one_phone_number(string typed, string? written)
+    {
+        var followUp = _make.FollowUp(Calcium);
+        if (written is null) Assert.Throws<RuleBroken>(() => followUp.Send(new(null, typed), "key", Office));
+        else
+        {
+            followUp.Send(new(" ", typed), "key", Office);
+            Assert.Equal(new SendTo(null, written), followUp.History.OfType<FollowUpSent>().Single().To);
+        }
+    }
 }

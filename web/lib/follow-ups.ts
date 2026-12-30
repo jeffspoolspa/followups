@@ -33,7 +33,7 @@ export type Change =
   | { kind: 'split'; issueIds: string[] }
   | { kind: 'note'; text: string }
   | { kind: 'visit'; visitId: string }
-  | { kind: 'send'; to: string }
+  | { kind: 'send'; to: string | null; phone: string | null }
   | { kind: 'order'; actionId: string; orderId: string }
   | { kind: 'nomatch' | 'unlink' | 'addorder'; actionId: string }
   | { kind: 'phoned'; actionId: string; approved: boolean };
@@ -50,8 +50,8 @@ export type VisitLog = {
 /** What the customer reads (src/Presentation/Customers/CustomerApi.cs). An item has an answer once they have given it. */
 export type Item = { actionId: string; name: string; reported: string; nextStep: string; price: number | null; taxed: boolean; answer: 'Approved' | 'Denied' | null };
 export type Notice = { accountId: string; visitDate: string; technician: string | null; handlingOne: string; handlingMany: string; groups: { type: string; items: Item[] }[] };
-/** `to` is the address on file, if it could be looked up. */
-export type Preview = { email: { subject: string; html: string }; page: Notice; to: string | null };
+/** `to` and `phone` are the email address and phone number on file, if they could be looked up. */
+export type Preview = { email: { subject: string; html: string }; text: string; page: Notice; to: string | null; phone: string | null };
 
 export const stages: Record<Status, string> = { ToReview: 'To review', WaitingOnCustomer: 'Waiting on customer', InProgress: 'In progress', Resolved: 'Resolved' };
 export const resolutions = {

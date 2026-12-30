@@ -34,9 +34,9 @@ It needs these, and makes its tables in the `followups` schema when it starts:
 | `Ion__Url` | ionservice's address, `https://….up.railway.app/` |
 | `Ion__Key` | A key for ionservice (secret). Without these two only the lookups fail |
 | `Comms__Url`, `Comms__Key` | commsservice's address, and a key for it (secret) |
-| `Comms__Office` | Who is told when a customer's email didn't go |
+| `Comms__Office` | Who is told when a follow-up didn't reach a customer |
 | `Comms__Pages` | The address customers open their links on. It must open without a Vercel login. Nothing can be sent until these four are set |
-| `Comms__OnlyTo` | While trying it out: the only addresses a follow-up can go to, separated by commas. Leave it out to send to anyone |
+| `Comms__OnlyTo` | While trying it out: the only email addresses and phone numbers a follow-up can go to, separated by commas. Leave it out to send to anyone |
 | `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
 | `Airtable__SyncKey` | The key the Airtable sync sends to `/api/sync` (secret). Without it the sync is closed |
 | `Technicians__Emails` | Who else can use the technicians' form (`/api/form`), separated by commas. `@example.com` lets in every account there. Without it, only the office can |

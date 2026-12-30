@@ -53,7 +53,7 @@ internal sealed class Make
     public FollowUp Sent(params CatalogIssue[] issues)
     {
         var followUp = FollowUp(issues);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
         followUp.TakeRaised();
         return followUp;
     }

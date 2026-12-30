@@ -5,24 +5,24 @@ using Domain.FollowUps;
 
 namespace Application.FollowUps;
 
-/// <summary>Shows the office what the customer would be sent, and the address on file for them. Changes nothing.</summary>
+/// <summary>Shows the office what the customer would be sent, and the address and phone number on file for them. Changes nothing.</summary>
 public sealed class PreviewFollowUp(IFollowUps followUps, ICatalogs catalogs, ICustomers customers)
 {
-    public async Task<(Notice Notice, string? To)> Run(Guid followUpId, CancellationToken cancel = default)
+    public async Task<(Notice Notice, SendTo To)> Run(Guid followUpId, CancellationToken cancel = default)
     {
         var followUp = await followUps.Get(followUpId, cancel);
         return (Notice.ToSend(followUp, (await catalogs.Get(cancel)).Issues), await OnFile(followUp.Customer, cancel));
     }
 
-    /// <summary>Without it the preview still opens, and the office types the address.</summary>
-    private async Task<string?> OnFile(Customer customer, CancellationToken cancel)
+    /// <summary>Without it the preview still opens, and the office types where it goes.</summary>
+    private async Task<SendTo> OnFile(Customer customer, CancellationToken cancel)
     {
-        try { return await customers.EmailOf(customer, cancel); }
-        catch (CantLookUp) { return null; }
+        try { return await customers.ContactOf(customer, cancel); }
+        catch (CantLookUp) { return new(null); }
     }
 }
 
-/// <summary>What the customer reads, in the email and on the page its link opens. Both are made from this, so they always agree. Only the page shows the prices.
+/// <summary>What the customer reads, in the email or text and on the page its link opens. All are made from this, so they always agree. Only the page shows the prices.
 /// It never holds the technician's or the office's notes.</summary>
 /// <param name="FirstName">Empty for a business, or any name not written as LAST, FIRST.</param>
 public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitDate, string? Technician, IReadOnlyList<Notice.Group> Groups)

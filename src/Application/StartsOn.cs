@@ -6,13 +6,13 @@ namespace Application;
 
 /// <summary>Which workflow each event starts. An event is marked handled only once its workflow has run, so nothing is lost if
 /// the app stops partway: every workflow here can safely run twice.</summary>
-public sealed class StartsOn(IEvents events, ProposeActions propose, RefreshProposedActions refresh, EmailNotice email,
+public sealed class StartsOn(IEvents events, ProposeActions propose, RefreshProposedActions refresh, NotifyCustomer notify,
     CarryOutActions carryOut, CheckWorkOrders check) : IDisposable
 {
     /// <summary>Who the history names for what the app does itself.</summary>
     public const string By = "Catalog";
 
-    /// <summary>Each of these is its own email, visit or work order. One proposal covers every other event on the same follow-up, and one refresh every catalog change so far.</summary>
+    /// <summary>Each of these is its own notice, visit or work order. One proposal covers every other event on the same follow-up, and one refresh every catalog change so far.</summary>
     private static readonly string[] Own = [nameof(FollowUpSent), nameof(ActionStarted), nameof(WorkOrderAsked), nameof(EstimateApproved)];
     private static readonly string[] Kinds = [nameof(FollowUpSubmitted), nameof(IssueChanged), nameof(CatalogChanged), .. Own];
     private static readonly string[] Checked = [nameof(ActionProposed), nameof(EstimateEdited)];
@@ -37,7 +37,7 @@ public sealed class StartsOn(IEvents events, ProposeActions propose, RefreshProp
 
     private Task Start(Waiting first, CancellationToken cancel) => first switch
     {
-        { Kind: nameof(FollowUpSent), FollowUpId: { } id } => email.Run(id, first.Id, cancel),
+        { Kind: nameof(FollowUpSent), FollowUpId: { } id } => notify.Run(id, first.Id, cancel),
         { Kind: nameof(ActionStarted) or nameof(WorkOrderAsked) or nameof(EstimateApproved), FollowUpId: { } id } => carryOut.Run(id, first.Id, cancel),
         { FollowUpId: { } id } => propose.Run(id, cancel),
         _ => refresh.Run(cancel),

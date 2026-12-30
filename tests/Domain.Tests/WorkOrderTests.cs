@@ -33,7 +33,7 @@ public class WorkOrderTests
     {
         var followUp = _make.FollowUp(Calcium);
         followUp.MatchesFound(followUp.Actions[0], [Found("1")], Office);
-        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office));
+        Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office));
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.Actions[0], Says(Answer.Approved, Channel.Phone)));
         Assert.Throws<RuleBroken>(() => followUp.AskWorkOrder(followUp.Actions[0], Office));
         followUp.DismissMatches(followUp.Actions[0], Office);
@@ -45,7 +45,7 @@ public class WorkOrderTests
         Assert.Equal(["2"], Ids(followUp));
         followUp.MatchesFound(followUp.Actions[0], [Found("1")], Office);   // gone from the other system
         Assert.Empty(Ids(followUp));
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class WorkOrderTests
         Assert.Equal(["RecordLinked", "EstimateEdited"], Raised(followUp));
         Assert.Equal([basket], followUp.Actions[0].Estimate!.Lines);
         Assert.Equal(IssueStatus.ToReview, followUp.Status);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
         Assert.Throws<RuleBroken>(() => followUp.UnlinkRecord(followUp.Actions[0], Office));
     }
 
@@ -74,7 +74,7 @@ public class WorkOrderTests
         followUp.UnlinkRecord(followUp.Actions[0], Office);
         Assert.All(followUp.Issues, i => Assert.Equal((IssueStatus.ToReview, (Resolution?)null), (i.Status, i.Resolution)));
         Assert.Equal((null, ActionStatus.Proposed), (followUp.Actions[0].Link, followUp.Actions[0].Status));
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class WorkOrderTests
         followUp.UnlinkRecord(action, Office);
         Assert.True(FollowUp.NeedsPicking(action));
         followUp.LinkWorkOrder(action, Found("2", lines: theirs), Office);
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class WorkOrderTests
         var asked = Assert.Single(followUp.TakeRaised()).Id;
         Assert.True(followUp.BeingMade(followUp.Actions[0]));
         Assert.Throws<RuleBroken>(() => followUp.AskWorkOrder(followUp.Actions[0], Office));
-        Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office));
+        Assert.Throws<RuleBroken>(() => followUp.Send(new("pat@example.com"), "key", Office));
         Assert.Throws<RuleBroken>(() => followUp.EditEstimate(followUp.Actions[0], [new("Clean", 1, 60, false, Listed)], Office));
         Assert.Throws<RuleBroken>(() => followUp.SkipIssues([followUp.Issues[0]], Office));
 
@@ -171,6 +171,6 @@ public class WorkOrderTests
         followUp.AskWorkOrder(followUp.Actions[0], Office);
         followUp.RecordIs(followUp.TakeRaised().OfType<WorkOrderAsked>().Single().Id, new("ION", "work order", "9"), Office);
         Assert.Equal(("9", null), (followUp.Actions[0].Link!.Id, followUp.WhyNotMade(followUp.Actions[0])));
-        followUp.Send("pat@example.com", "key", Office);
+        followUp.Send(new("pat@example.com"), "key", Office);
     }
 }

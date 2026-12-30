@@ -126,7 +126,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   /** The log of the visit an action was started with, also once the issue has moved on to another action. */
   const openLog = (actionId: string) => ask(id => log(id, actionId), got => setLogs({ title: 'Visit log', logs: got }));
   const find = () => ask(visits, setFound);
-  if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={to => send({ kind: 'send', to })} back={() => setSeen(undefined)} />;
+  if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={(to, phone) => send({ kind: 'send', to, phone })} back={() => setSeen(undefined)} />;
   if (logs) return <LogView {...logs} back={() => setLogs(undefined)} />;
   return <>
     <button type="button" className="back" onClick={close}>{closeName}</button>
