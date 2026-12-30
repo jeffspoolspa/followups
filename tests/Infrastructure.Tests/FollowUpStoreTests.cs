@@ -190,7 +190,7 @@ public class FollowUpStoreTests : IAsyncLifetime
     public async Task A_catalog_change_reaches_only_what_it_changes()
     {
         var (clean, cracked) = (await Submit(Calcium), await Submit(Cracked));
-        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 75, false)] }));
+        await Edit(new SaveTemplate(CleanLines with { Lines = [new("Clean", 1, 75, false, new("ION", "item", "7"))] }));
         await _starts.Run();
         Assert.Equal(75, (await _followUps.Get(clean.Id, default)).Actions[0].Estimate!.Total);
         Assert.Equal(cracked.Version, (await _followUps.Get(cracked.Id, default)).Version);

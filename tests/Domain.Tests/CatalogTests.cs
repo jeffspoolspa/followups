@@ -69,14 +69,23 @@ public class CatalogTests
     public static TheoryData<IReadOnlyList<Line>> Wrong => new()
     {
         Array.Empty<Line>(),
-        new Line[] { new(" ", 1, 50, false) },
-        new Line[] { new("Clean", 0, 50, false) },
-        new Line[] { new("Clean", 1, -5, false) },
-        new Line[] { new("Clean", 1, 50.005m, false) },
+        new Line[] { new(" ", 1, 50, false, Listed) },
+        new Line[] { new("Clean", 0, 50, false, Listed) },
+        new Line[] { new("Clean", 1, -5, false, Listed) },
+        new Line[] { new("Clean", 1, 50.005m, false, Listed) },
     };
 
     [Theory, MemberData(nameof(Wrong), DisableDiscoveryEnumeration = true)]
     public void A_template_without_lines_that_can_be_charged_is_refused(IReadOnlyList<Line> lines) => Refused(new SaveTemplate(CleanLines with { Lines = lines }));
+
+    [Fact]
+    public void Every_line_of_a_template_is_picked_from_the_list()
+    {
+        EstimateTemplate typed = CleanLines with { Lines = [.. CleanLines.Lines, new("Acid", 1, 5, true)] };
+        Refused(new SaveTemplate(typed));
+        Book.Edit(new SaveAction(Clean with { Template = null }), Office);
+        Book.Edit(new SaveTemplate(typed with { Retired = true }), Office);   // one from before can still be retired
+    }
 
     [Fact]
     public void An_action_starts_from_a_template_in_the_catalog_or_from_none()
@@ -92,7 +101,7 @@ public class CatalogTests
     [Fact]
     public void Changing_a_template_changes_every_action_that_starts_from_it()
     {
-        var dearer = CleanLines with { Lines = [new("Clean", 1, 60, false)] };
+        var dearer = CleanLines with { Lines = [new("Clean", 1, 60, false, Listed)] };
         Book.Edit(new SaveTemplate(dearer), Office);
         Assert.Equal(dearer, _make.Lookup.ActionsFor(Calcium)[0].Template);
         Refused(new SaveTemplate(dearer with { Retired = true }));
