@@ -37,7 +37,7 @@ public class CommsMessagesTests
         var sent = JsonDocument.Parse(comms.Body).RootElement;
         Assert.Equal(("(912) 555-0142", "transactional"), (sent.GetProperty("to").GetString(), sent.GetProperty("purpose").GetString()));
         var body = sent.GetProperty("body").GetString()!;
-        Assert.Contains("Jeff's Pool & Spa Service", body);   // not escaped as HTML
+        Assert.StartsWith("Jeff's Pool & Spa Service\n\nItems reported", body);   // not escaped as HTML
         Assert.Contains("December 22", body);
         Assert.Contains("https://pages.test/r/abc_-1\n", body);
         Assert.DoesNotContain("Pat", body);
