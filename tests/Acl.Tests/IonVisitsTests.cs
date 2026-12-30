@@ -54,9 +54,9 @@ public class IonVisitsTests
     public async Task A_quality_control_visit_is_a_task_for_one_day_that_tells_the_customer_nothing()
     {
         var ion = new Ionservice("""{"id":3,"state":"Done","ionId":"6191602"}""");
-        var visit = new QualityVisit(Guid.NewGuid(), new(2026, 12, 31), new(new("ION", "user", "9"), "Alex"), "Green walls", null, null);
-        Assert.Equal(new Scheduled(new("ION", "task", "6191602"), null), await ion.Visits.Schedule(visit.Id, Pat, visit, default));
-        Assert.Equal(("https://ion.test/v2/tasks", visit.Id.ToString()), (ion.Asked, ion.Key));
+        var (key, visit) = (Guid.NewGuid(), new PlannedVisit(new(2026, 12, 31), new(new("ION", "user", "9"), "Alex"), "Green walls"));
+        Assert.Equal(new Made(new("ION", "task", "6191602"), null), await ion.Visits.Schedule(key, Pat, visit, default));
+        Assert.Equal(("https://ion.test/v2/tasks", key.ToString()), (ion.Asked, ion.Key));
         foreach (var said in new[] { "\"customerId\":\"7\"", "\"day\":\"Thursday\",\"techId\":\"9\"", "\"startsOn\":\"2026-12-31\",\"endsOn\":\"2026-12-31\"", "\"serviceTypeId\":\"1271674\",\"profileId\":\"11395\"",
             "Quality Control Visit Due To: Green walls", "\"sendLog\":false,\"sendConsumables\":false,\"sendTechNote\":false,\"sendFiles\":false" }) Assert.Contains(said, ion.Body);
         Assert.DoesNotContain("itemCost", ion.Body);
@@ -67,13 +67,13 @@ public class IonVisitsTests
     [InlineData("""{"state":"Unknown"}""", HttpStatusCode.OK, "Look in ION before asking again")]
     [InlineData("{}", HttpStatusCode.BadRequest, "Add it in ION")]
     public async Task A_refused_one_says_why(string answer, HttpStatusCode status, string why) =>
-        Assert.Contains(why, (await new Ionservice(answer, status).Visits.Schedule(Guid.NewGuid(), Pat, new(Guid.NewGuid(), Day, new(new("ION", "user", "9"), "Alex"), "Look", null, null), default)).Refused);
+        Assert.Contains(why, (await new Ionservice(answer, status).Visits.Schedule(Guid.NewGuid(), Pat, new(Day, new(new("ION", "user", "9"), "Alex"), "Look"), default)).Refused);
 
     [Fact]
     public async Task One_still_on_its_way_is_asked_for_again()
     {
         foreach (var later in new[] { new Ionservice("""{"state":"Pending"}""", HttpStatusCode.Accepted), new Ionservice("{}", HttpStatusCode.BadGateway) })
-            await Assert.ThrowsAsync<HttpRequestException>(() => later.Visits.Schedule(Guid.NewGuid(), Pat, new(Guid.NewGuid(), Day, new(new("ION", "user", "9"), "Alex"), "Look", null, null), default));
+            await Assert.ThrowsAsync<HttpRequestException>(() => later.Visits.Schedule(Guid.NewGuid(), Pat, new(Day, new(new("ION", "user", "9"), "Alex"), "Look"), default));
     }
 
     [Fact]

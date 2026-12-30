@@ -20,11 +20,8 @@ public interface IVisits
 
     /// <summary>Puts a quality control visit on the technician's day, at no charge. Throws if it isn't known to be there yet, and repeating it is then safe.</summary>
     /// <param name="key">The same for every try, so it is never added twice.</param>
-    Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel);
+    Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel);
 }
-
-/// <summary>Its task, or why the other system refused it.</summary>
-public sealed record Scheduled(LinkedRecord? Task, string? Refused);
 
 /// <param name="Work">What it was for, such as pool maintenance or an estimate.</param>
 public sealed record FoundVisit(Visit Visit, string Work);

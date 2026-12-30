@@ -23,7 +23,7 @@ internal sealed class FollowUpsInMemory : IFollowUps, IEvents
     {
         foreach (var f in followUps)
         {
-            _waiting.AddRange(f.TakeRaised().Where(e => e is FollowUpSubmitted or IssueChanged or FollowUpSent or QualityVisitAsked or ActionProposed or EstimateEdited or EstimateApproved or WorkOrderAsked).Select(e => new Waiting(e.Id, e.GetType().Name, f.Id)));
+            _waiting.AddRange(f.TakeRaised().Where(e => e is FollowUpSubmitted or IssueChanged or FollowUpSent or ActionStarted or ActionProposed or EstimateEdited or EstimateApproved or WorkOrderAsked).Select(e => new Waiting(e.Id, e.GetType().Name, f.Id)));
             _saved[f.Id] = FollowUp.Restore(f.Id, f.Version + 1, f.Customer, f.Visit, f.Technician, f.EquipmentOff, f.SplitFrom, f.LinkKey, f.Issues, f.History);
         }
         return Task.CompletedTask;

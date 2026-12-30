@@ -161,9 +161,9 @@ public class ReviewTests
         followUp.Send("pat@example.com", "key", Office);
         Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.InProgress, IssueStatus.Resolved, IssueStatus.InProgress], followUp.Issues.Select(i => i.Status));
         Assert.Throws<RuleBroken>(() => followUp.HandleInternally([followUp.Issues[0]], Office));
-        Assert.Throws<RuleBroken>(() => followUp.FinishInternally(followUp.Issues[0], Office));
+        Assert.Throws<RuleBroken>(() => followUp.MarkDone(followUp.Issues[0], Office));
 
-        followUp.FinishInternally(followUp.Issues[1], Office);
+        followUp.MarkDone(followUp.Issues[1], Office);
         Assert.Equal((Resolution.Fixed, ActionStatus.Completed, false), (followUp.Issues[1].Resolution, followUp.Issues[1].Action!.Status, followUp.Issues[1].CanReopen));
         followUp.ReopenIssue(followUp.Issues[3], Office);
         followUp.ReopenIssue(followUp.Issues[2], Office);
@@ -172,21 +172,50 @@ public class ReviewTests
     }
 
     [Fact]
-    public void A_quality_control_visit_changes_no_issue_and_is_answered_once()
+    public void An_action_with_no_estimate_starts_as_a_visit_and_its_log_decides_what_is_next()
     {
-        var (followUp, alex, task) = (_make.FollowUp(Calcium), new Person(new("ION", "user", "9"), "Alex"), new LinkedRecord("ION", "task", "77"));
-        Assert.Throws<RuleBroken>(() => followUp.AskQualityVisit(new(2026, 12, 28), alex, "Look", Office));
-        Assert.Throws<RuleBroken>(() => followUp.AskQualityVisit(new(2026, 12, 29), alex, " ", Office));
-        followUp.AskQualityVisit(new(2026, 12, 29), alex, "Look", Office);
-        Assert.Throws<RuleBroken>(() => followUp.AskQualityVisit(new(2026, 12, 29), alex, "Look", Office));
-        var asked = followUp.QualityVisits[0].Id;
-        followUp.QualityVisitIsRefused(asked, "No such customer", Office);
-        followUp.QualityVisitIs(asked, task, Office);
-        followUp.AskQualityVisit(new(2026, 12, 29), alex, "Look", Office);
-        followUp.QualityVisitIs(followUp.QualityVisits[1].Id, task, Office);
-        Assert.Equal([(null, "No such customer"), (task, null)], followUp.QualityVisits.Select(v => (v.Task, v.Refused)));
-        Assert.Equal(["QualityVisitAsked", "QualityVisitRefused", "QualityVisitAsked", "QualityVisitScheduled"], Raised(followUp));
-        Assert.Equal(IssueStatus.ToReview, followUp.Status);
+        _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
+        var (followUp, task) = (_make.FollowUp(Unmatched), new LinkedRecord("ION", "task", "77"));
+        var (issue, action) = (followUp.Issues[0], followUp.Actions[0]);
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(action, Tomorrow with { Date = new(2026, 12, 28) }, Office));
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(action, Tomorrow with { Check = " " }, Office));
+        followUp.StartAction(action, Tomorrow, Office);
+        Assert.True(followUp.BeingMade(action));
+        Assert.Throws<RuleBroken>(() => followUp.MarkDone(issue, Office));   // not while it is being added
+        followUp.RecordIsRefused(issue.History[^1].Id, "No such customer", Office);
+        Assert.Equal("No such customer", followUp.WhyNotMade(action));
+        followUp.StartAction(action, Tomorrow, Office);
+        var asked = issue.History[^1].Id;
+        followUp.RecordIs(asked, task, Office);
+        followUp.RecordIs(asked, task, Office);
+        Assert.Equal((task, true, false), (action.Link, issue.Visited, followUp.CanUnlink(action)));
+        Assert.Equal(["ActionStarted", "WorkOrderRefused", "ActionStarted", "RecordLinked"], Raised(followUp));
+
+        followUp.CorrectIssue(issue, Basket, Office);   // what the log showed
+        followUp.ProposeActions(_make.Lookup, Office);
+        Assert.Equal((IssueStatus.ToReview, NewBasket), (issue.Status, issue.Action!.Chosen));
+        Assert.Equal((Tomorrow, task), followUp.VisitFor(action.Id));
+    }
+
+    [Fact]
+    public void A_visited_issue_is_marked_done_or_goes_back_to_review()
+    {
+        _make.Book.Edit(new SetMatches(Unmatched.Id, [Return.Id]), Office);
+        var followUp = _make.FollowUp(Unmatched);
+        var (issue, first) = (followUp.Issues[0], followUp.Actions[0]);
+        Visit(new("ION", "task", "77"));
+        followUp.ReopenIssue(issue, Office);
+        Assert.Equal((IssueStatus.ToReview, ActionStatus.Proposed, null), (issue.Status, issue.Action!.Status, issue.Action.Link));
+        Assert.NotSame(first, issue.Action);
+        Visit(new("ION", "task", "78"));
+        followUp.MarkDone(issue, Office);
+        Assert.Equal((Resolution.Fixed, false), (issue.Resolution, issue.CanReopen));
+
+        void Visit(LinkedRecord task)
+        {
+            followUp.StartAction(issue.Action!, Tomorrow, Office);
+            followUp.RecordIs(issue.History[^1].Id, task, Office);
+        }
     }
 
     [Fact]
@@ -216,9 +245,9 @@ public class ReviewTests
         var followUp = _make.FollowUp(Calcium, Unmatched);
         Assert.Throws<RuleBroken>(() => followUp.Send("pat@example.com", "key", Office));
         Assert.Throws<RuleBroken>(() => followUp.RecordOutcome(followUp.Actions[1], Says(Answer.Approved, Channel.Phone)));
-        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[0], Office));
-        followUp.StartAction(followUp.Actions[1], Office);
-        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[1], Office));
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[0], Tomorrow, Office));
+        followUp.StartAction(followUp.Actions[1], Tomorrow, Office);
+        Assert.Throws<RuleBroken>(() => followUp.StartAction(followUp.Actions[1], Tomorrow, Office));
         followUp.Send("pat@example.com", "key", Office);
         Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.InProgress], followUp.Issues.Select(i => i.Status));
     }

@@ -40,8 +40,11 @@ public sealed class Issue
     /// <summary>The office is taking care of it, or did, without asking the customer.</summary>
     public bool Internal => _history.FindLast(e => e is IssueHandledInternally or EstimateApproved or ActionStarted or IssueReopened) is IssueHandledInternally;
 
-    /// <summary>It ended without going ahead, or the office took it on: dismissed, skipped, only on record, declined, or handled internally and not done yet.</summary>
-    public bool CanReopen => Status == IssueStatus.Resolved ? !Internal && (Action is null || Declined) : Status == IssueStatus.InProgress && Internal;
+    /// <summary>Someone was sent for it, so the office reads the log and decides. Not while the visit is still being added.</summary>
+    public bool Visited => Status == IssueStatus.InProgress && !Internal && Action is { Estimate: null } && FollowUp.LastAbout(this) is not ActionStarted;
+
+    /// <summary>It ended without going ahead, or the office took it on: dismissed, skipped, only on record, declined, or handled internally or visited and not done yet.</summary>
+    public bool CanReopen => Status == IssueStatus.Resolved ? !Internal && (Action is null || Declined) : Status == IssueStatus.InProgress && (Internal || Visited);
 
     internal bool Declined => Action?.Estimate?.Outcome?.Answer == Answer.Denied;
 

@@ -24,8 +24,8 @@ public sealed class ReviewFollowUp(IFollowUps followUps, ICatalogs catalogs)
     public Task HandleInternally(Opened opened, IReadOnlyCollection<Guid> issueIds, Stamp stamp, CancellationToken cancel = default) =>
         Change(opened, f => f.HandleInternally([.. issueIds.Distinct().Select(f.Issue)], stamp), cancel);
 
-    public Task FinishInternally(Opened opened, Guid issueId, Stamp stamp, CancellationToken cancel = default) =>
-        Change(opened, f => f.FinishInternally(f.Issue(issueId), stamp), cancel);
+    public Task MarkDone(Opened opened, Guid issueId, Stamp stamp, CancellationToken cancel = default) =>
+        Change(opened, f => f.MarkDone(f.Issue(issueId), stamp), cancel);
 
     public Task Reopen(Opened opened, Guid issueId, Stamp stamp, CancellationToken cancel = default) =>
         Change(opened, f => f.ReopenIssue(f.Issue(issueId), stamp), cancel);

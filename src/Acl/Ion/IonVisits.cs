@@ -50,7 +50,7 @@ public sealed class IonVisits(HttpClient ionservice) : IVisits
             .Select(u => new Person(new(Ion, User, u.UserId), $"{Person(u.Name)} ({Crew(u.Name)})"))];
 
     /// <summary>A task that starts and ends on its one day, as the office makes them by hand. Nothing about it is sent to the customer.</summary>
-    public async Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel)
+    public async Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel)
     {
         var (id, refused) = await IonWrite.Post(ionservice, "v2/tasks", key, "The quality control visit", new
         {

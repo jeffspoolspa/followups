@@ -204,6 +204,27 @@ public class CatalogApiTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_action_with_no_estimate_is_started_as_a_visit()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium, visit) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "action", id = visit, name = "Quality Control Visit", needsEstimate = false },
+            new { kind = "matches", issueId = calcium, actionIds = new[] { visit } });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
+        var shown = await Only(web);
+        var actionId = shown.GetProperty("actions")[0].GetProperty("id").GetGuid();
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "start", actionId, date = "2020-01-01", technicianId = "9", check = "Look" });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "start", actionId, date = "2099-01-01", technicianId = "9", check = "Look" });
+        shown = await Only(web);
+        var action = shown.GetProperty("actions")[0];
+        Assert.Equal(("77", "Alex"), (action.GetProperty("order").GetString(), action.GetProperty("visit").GetProperty("technician").GetString()));
+        Assert.True(shown.GetProperty("issues")[0].GetProperty("visited").GetBoolean());
+        Assert.Contains(actionId, shown.GetProperty("timeline").EnumerateArray().Select(e => e.GetProperty("logOf")).Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetGuid()));
+        Assert.Equal("Salinity", (await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/visit-log?actionId={actionId}"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
+    }
+
+    [Fact]
     public async Task The_office_confirms_a_visit_and_opens_its_log()
     {
         var web = As(Office);
@@ -226,12 +247,6 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal("pH", (await web.GetFromJsonAsync<JsonElement>($"{at}/visit-log"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
 
         Assert.Equal(["Alex"], (await web.GetFromJsonAsync<JsonElement>("/api/technicians")).EnumerateArray().Select(t => t.GetProperty("name").GetString()));
-        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "quality", date = "2020-01-01", technicianId = "9", check = "Look" });
-        await Change(web, shown, HttpStatusCode.OK, new { kind = "quality", date = "2099-01-01", technicianId = "9", check = "Look" });
-        shown = await Only(web);
-        var quality = shown.GetProperty("qualityVisits")[0];
-        Assert.True(quality.GetProperty("scheduled").GetBoolean());
-        Assert.Equal("Salinity", (await web.GetFromJsonAsync<JsonElement>($"{at}/visit-log?qualityVisit={quality.GetProperty("id").GetGuid()}"))[0].GetProperty("readings")[0].GetProperty("label").GetString());
         await Change(web, shown, HttpStatusCode.OK, new { kind = "internal", issueIds = new[] { shown.GetProperty("issues")[0].GetProperty("id").GetGuid() } });
         shown = await Only(web);
         Assert.True(shown.GetProperty("issues")[0].GetProperty("internal").GetBoolean());
@@ -377,7 +392,7 @@ public class CatalogApiTests : IAsyncDisposable
 
         public Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Person>>([new(new("ION", "user", "9"), "Alex")]);
 
-        public Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel) => Task.FromResult(new Scheduled(new("ION", "task", "77"), null));
+        public Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel) => Task.FromResult(new Made(new("ION", "task", "77"), null));
     }
 
     [Fact]

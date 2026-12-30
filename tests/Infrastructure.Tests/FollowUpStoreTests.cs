@@ -38,8 +38,8 @@ public class FollowUpStoreTests : IAsyncLifetime
 
     public FollowUpStoreTests()
     {
-        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System), new(_followUps, _visits, TimeProvider.System),
-            new(_followUps, _orders, TimeProvider.System), new(_followUps, _orders, TimeProvider.System));
+        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System),
+            new(_followUps, _orders, _visits, TimeProvider.System), new(_followUps, _orders, TimeProvider.System));
         _review = new(_followUps, _catalogs);
     }
 
@@ -258,27 +258,33 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Equal((IssueStatus.InProgress, true, ActionStatus.InProgress), (followUp.Issues[0].Status, followUp.Issues[0].Internal, followUp.Issues[0].Action!.Status));
         await _review.Skip(Now(followUp), [followUp.Issues[1].Id], Office);
         followUp = await _followUps.Get(followUp.Id, default);
-        await _review.FinishInternally(Now(followUp), followUp.Issues[0].Id, Office);
+        await _review.MarkDone(Now(followUp), followUp.Issues[0].Id, Office);
         Assert.Equal([Resolution.Fixed, Resolution.Skipped], (await _followUps.Get(followUp.Id, default)).Issues.Select(i => i.Resolution));
     }
 
     [Fact]
-    public async Task A_quality_control_visit_is_scheduled_once_and_its_task_kept()
+    public async Task A_started_visit_is_scheduled_once_and_its_task_kept_on_the_action()
     {
+        var visit = new CatalogAction(Guid.NewGuid(), "Quality control visit", NeedsEstimate: false);
+        await Edit(new SaveAction(visit), new SetMatches(Calcium.Id, [visit.Id]));
+        await _starts.Run();
         var followUp = await Submit(Calcium);
-        var ask = new AskQualityVisit(_followUps, _visits);
-        await Assert.ThrowsAsync<RuleBroken>(() => ask.Run(Now(followUp), new(2026, 12, 30), "nobody", "Look at the cell", Office));
-        await ask.Run(Now(followUp), new(2026, 12, 30), "9", "Look at the cell", Office);
+        var (start, action) = (new StartAction(_followUps, _visits), followUp.Actions[0].Id);
+        await Assert.ThrowsAsync<RuleBroken>(() => start.Run(Now(followUp), action, new(2026, 12, 30), "nobody", "Look at the cell", Office));
+        await start.Run(Now(followUp), action, new(2026, 12, 30), "9", "Look at the cell", Office);
         _visits.Down = true;
         await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
         _visits.Down = false;
         await _starts.Run();
         await _starts.Run();
         followUp = await _followUps.Get(followUp.Id, default);
-        var visit = Assert.Single(followUp.QualityVisits);
-        Assert.Equal([visit.Id], _visits.Asked);
-        Assert.Equal((new DateOnly(2026, 12, 30), VisitsInMemory.Alex, "Look at the cell", new LinkedRecord("ION", "task", "77"), null), (visit.Date, visit.Technician, visit.Check, visit.Task, visit.Refused));
-        Assert.Equal(IssueStatus.ToReview, followUp.Status);
+        Assert.Equal([followUp.Issues[0].History.OfType<ActionStarted>().Single().Id], _visits.Asked);
+        var task = new LinkedRecord("ION", "task", "77");
+        Assert.Equal((task, true), (followUp.Actions[0].Link, followUp.Issues[0].Visited));
+        await _review.Reopen(Now(followUp), followUp.Issues[0].Id, Office);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((IssueStatus.ToReview, null), (followUp.Status, followUp.Actions[0].Link));
+        Assert.Equal((new PlannedVisit(new(2026, 12, 30), VisitsInMemory.Alex, "Look at the cell"), task), followUp.VisitFor(action));   // its log can still be read
     }
 
     [Fact]
@@ -389,11 +395,11 @@ public class FollowUpStoreTests : IAsyncLifetime
         public bool Down { get; set; }
 
         public Task<IReadOnlyList<Person>> Technicians(CancellationToken cancel) => Task.FromResult<IReadOnlyList<Person>>([Alex]);
-        public Task<Scheduled> Schedule(Guid key, Customer customer, QualityVisit visit, CancellationToken cancel)
+        public Task<Made> Schedule(Guid key, Customer customer, PlannedVisit visit, CancellationToken cancel)
         {
             if (Down) throw new HttpRequestException();
             Asked.Add(key);
-            return Task.FromResult(new Scheduled(new("ION", "task", "77"), null));
+            return Task.FromResult(new Made(new("ION", "task", "77"), null));
         }
 
         public Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel) => throw new NotSupportedException();
