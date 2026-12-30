@@ -129,7 +129,7 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
           note={notes[at.id] ?? ''} write={text => setNotes(were => ({ ...were, [at.id]: text }))}
           draft={drafts[at.id]} compose={draft => setDrafts(were => ({ ...were, [at.id]: draft }))} opened={chosen === at.id}
           message={draft => run(() => message(at.id, draft, resolved), got => { setDrafts(({ [at.id]: _, ...rest }) => rest); next(got); })}
-          saw={upTo => { if (at.replied) saw(at.id, upTo).then(answer => { if ('got' in answer) setList(were => were.map(f => f.id === at.id ? { ...f, replied: false } : f)); }, () => {}); }}
+          saw={upTo => { if (at.replied) saw(at.id, upTo).then(answer => { if ('got' in answer) setList(were => were.map(f => f.id === at.id ? { ...f, replied: answer.got.replied } : f)); }, () => {}); }}
           send={what => run(() => change(at.id, at.version, what, resolved && what.kind !== 'reopen'), got => { if (what.kind === 'note') setNotes(were => ({ ...were, [at.id]: '' })); next(got); })} />
       </section>;
 

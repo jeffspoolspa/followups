@@ -213,11 +213,11 @@ Starts on FollowUpSent, and emails and texts the notice with the customer link, 
 
 ### CheckReplies
 
-Runs every five minutes. For each follow-up that was sent and isn't resolved, it asks commsservice for the latest text, email and call from the phone number and the email address it was sent to, leaving out emails in another follow-up's thread. One later than what the office has seen marks the follow-up as replied, until the office opens it. If commsservice doesn't answer, the next check finds the same reply, so nothing is missed. It never sends anything.
+Runs every five minutes. For each follow-up that was sent and isn't resolved, it asks commsservice for the latest text and call from the phone number it was sent to, and the latest email in its own thread. One later than what the office has seen marks the follow-up as replied, until the office opens it. If commsservice doesn't answer, the next check finds the same reply, so nothing is missed. It never sends anything.
 
 ### ReadConversation
 
-Starts when the office opens a follow-up that was sent, resolved ones included. It shows the texts, emails and calls with that number and address since it was sent, oldest first, both ways: also what was typed in RingCentral or Gmail, but not what another app sent through commsservice, such as an invoice. Each follow-up has its own email thread, so an email that belongs to another follow-up's thread shows only there. Texts, calls and an email the customer starts by itself can't say which follow-up they are about, so a customer with two sent follow-ups shows those on both. If texts, emails or calls can't be read, the page says which. SeeReplies marks what was shown as seen.
+Starts when the office opens a follow-up that was sent, resolved ones included. It shows texts and calls together, and emails by themselves, oldest first, both ways: also what was typed in RingCentral or Gmail, but not what another app sent through commsservice, such as an invoice. The texts and calls are all those with that number since it was sent. They can't say which follow-up they are about, so a customer with two sent follow-ups shows them on both. The emails are only those in the follow-up's own thread: the one it went out as, what the office wrote from it, and what answers those. Any other email, even from the customer, isn't about this follow-up and stays in the inbox. If texts, emails or calls can't be read, the page says which. SeeReplies marks what was shown as seen, so a reply on the side that isn't open stays new, and the page says it is there.
 
 ### WriteMessage
 

@@ -48,10 +48,13 @@ export type Said = {
   id: string; way: 'Text' | 'Email' | 'Call'; at: string; fromCustomer: boolean; text: string | null; subject: string | null; went: 'Taken' | 'Refused' | 'Unsure' | null;
   call: { how: 'Answered' | 'Missed' | 'Voicemail'; seconds: number | null } | null;
 };
-/** `upTo` goes back as it is, to say that all of this was seen. */
-export type Talk = { messages: Said[]; unread: Said['way'][]; cut: boolean; upTo: Record<string, string> };
+/** `upTo` goes back, for the ways that were shown, to say they were seen. `new` are the ways with a reply nobody has seen. */
+export type Talk = { messages: Said[]; unread: Said['way'][]; cut: boolean; upTo: Partial<Record<Said['way'], string>>; new: Said['way'][] };
 /** A message being written. The id stays the same when the very same message is sent again. */
 export type Draft = { id: string; byEmail: boolean; text: string };
+
+/** Emails show by themselves, and calls show with the texts. */
+export const isEmail = (way: Said['way']) => way === 'Email';
 
 /** The way the customer last wrote, or by text if the follow-up went to a phone. */
 export const firstWay = (f: FollowUp, talk?: Talk) => {
