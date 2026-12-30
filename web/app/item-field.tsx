@@ -39,7 +39,7 @@ export function ItemField({ line, set }: { line: DraftLine; set: (to: Partial<Dr
       }} />
     {line.item.trim() && !line.listed && !open && <small>Not picked from the list</small>}
     {open && <div className="results" id={list} role="listbox" aria-label="Parts and services">
-      {!found ? <p role="status">Looking</p> : 'problem' in found ? <p role="status" className="bad">{found.problem}</p>
+      {!found ? <p role="status">Looking<i className="ring" /></p> : 'problem' in found ? <p role="status" className="bad">{found.problem}</p>
         : !rows.length ? <p role="status">Nothing on the list matches</p>
           : rows.map((i, n) => <button key={i.link.id} ref={n === at ? chosen : undefined} type="button" role="option" id={`${list}${n}`} aria-selected={n === at} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => pick(i)}>
             <span><b>{i.name}</b>{i.code !== i.name && <small>{i.code}</small>}</span><span>{i.price === null ? 'No price' : money(i.price)}</span></button>)}

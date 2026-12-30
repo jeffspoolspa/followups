@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { Button, Working } from '@/app/button';
 import { Pages } from '@/app/pages';
 import { signOut } from '@/app/sign-in/actions';
 import type { Answer } from '@/lib/api';
@@ -98,7 +99,7 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
   const none = <p className="none">{search ? 'No customer matches.' : resolved ? 'Nothing resolved yet.' : 'Nothing here.'}</p>;
 
   const panel = chosen === 'new'
-    ? <NewFollowUp book={book} busy={busy} said={said} typed={() => setTyping(true)} back={() => show()}
+    ? <NewFollowUp book={book} said={said} typed={() => setTyping(true)} back={() => show()}
         send={added => run(() => add(added), got => { setResolved(false); next(got); })} />
     : at && <section className="panel" id="edit" aria-label="Follow-up">
         <Detail key={`${at.id} ${at.version}`} followUp={at} book={book} busy={busy} said={said} typing={setTyping} close={() => show()} closeName={onBoard ? 'Close' : 'Back'}
@@ -106,12 +107,12 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
           send={what => run(() => change(at.id, at.version, what, resolved && what.kind !== 'reopen'), got => { if (what.kind === 'note') setNotes(were => ({ ...were, [at.id]: '' })); next(got); })} />
       </section>;
 
-  return <>
+  return <Working value={busy}>
     <header>
       <Pages on="follow-ups" mayLeave={mayGo} />
       <nav aria-label="Follow-ups">
-        <button aria-current={resolved ? undefined : 'page'} onClick={() => look({ resolved: false })}>Open</button>
-        <button aria-current={resolved ? 'page' : undefined} onClick={() => look({ resolved: true })}>Resolved</button>
+        <Button aria-current={resolved ? undefined : 'page'} onClick={() => look({ resolved: false })}>Open</Button>
+        <Button aria-current={resolved ? 'page' : undefined} onClick={() => look({ resolved: true })}>Resolved</Button>
       </nav>
       <div className="end">
         <input id="find" type="search" aria-label="Search customers" placeholder="Search customers" value={search} onChange={e => setSearch(e.target.value)} />
@@ -120,14 +121,14 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
           <button aria-pressed={board} onClick={() => look({ board: true })}>Board</button>
         </div>}
         <button className="pill white" onClick={() => show('new')}>New follow-up</button>
-        <form action={signOut} onSubmit={e => { if (!mayGo()) e.preventDefault(); }}><button className="pill">Sign out</button></form>
+        <form action={signOut} onSubmit={e => { if (!mayGo()) e.preventDefault(); }}><Button className="pill">Sign out</Button></form>
       </div>
     </header>
     {onBoard ? <>
-      <div className="board">{groups.map(g => <section key={g.stage}><h2>{stages[g.stage]}</h2>{g.rows.map(f => (
+      <div className="board" aria-busy={busy}>{groups.map(g => <section key={g.stage}><h2>{stages[g.stage]}</h2>{g.rows.map(f => (
         <button key={f.id} className="tile" onClick={() => show(f.id)}><span className="top"><b>{f.customer.name}</b><span className="when">{day(f.submittedAt)}</span></span><span>{line(f)}</span>{flags(f)}</button>))}</section>)}</div>
       <dialog ref={over} aria-label="Follow-up" onCancel={e => { e.preventDefault(); show(); }} onClick={e => { if (e.target === over.current) show(); }}>{panel}</dialog>
-    </> : <main className={opened ? 'open' : ''}>
+    </> : <main className={opened ? 'open' : ''} aria-busy={busy}>
       <section className="panel" id="list">
         {resolved ? <div className="gap" /> : <div className="stages" role="group" aria-label="Stage">{groups.map(g =>
           <button key={g.stage} aria-pressed={g.stage === stage} onClick={() => { if (!mayLeave()) return; setChosen(undefined); setSaid(undefined); setTyping(false); goTo(g.stage); }}>{stages[g.stage]}<span className="count">{g.rows.length}</span></button>)}</div>}
@@ -135,5 +136,5 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
           <span className="top"><b>{f.customer.name}</b><span className="when">{day(f.submittedAt)}</span></span><span className="line">{line(f)}</span>{flags(f)}</button>) : none}</section>
       {panel}
     </main>}
-  </>;
+  </Working>;
 }

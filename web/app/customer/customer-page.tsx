@@ -58,7 +58,7 @@ export function CustomerPage({ notice: start, answer }: { notice: Notice; answer
           {problem && <p role="alert" className={css.problem}>{problem}</p>}
           <button type="button" className={css.ok} disabled={sending} aria-disabled={!answer} title={answer ? undefined : 'Off in the preview'}
             onClick={() => { if (answer) { if (mine.length) agree.current?.showModal(); else send(); } }}>
-            {sending ? 'Sending' : ours.length ? `Approve ${items(ours.length)}` : `Handle ${all.length > 1 ? `all ${all.length} items` : 'this item'} myself`}</button>
+            {sending ? <>Sending<i className="ring" /></> : ours.length ? `Approve ${items(ours.length)}` : `Handle ${all.length > 1 ? `all ${all.length} items` : 'this item'} myself`}</button>
         </section>
       </div> : <Answered notice={notice} />}
       <dialog ref={agree} className={css.agree} aria-labelledby="agree">
