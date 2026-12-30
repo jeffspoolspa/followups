@@ -496,9 +496,10 @@ public class CatalogApiTests : IAsyncDisposable
         public static readonly DateTimeOffset RepliedAt = new(2100, 1, 1, 0, 0, 0, TimeSpan.Zero);
         public List<(Guid Id, Way Way, string To, string Text)> Wrote { get; } = [];
         public Delivery Ends { get; set; } = Delivery.Taken;
-        public Task<Talk> Read(SendTo with, DateTimeOffset since, CancellationToken cancel) => Task.FromResult(new Talk(
+        public Task<Talk> Read(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => Task.FromResult(new Talk(
             [new("t1", Way.Text, RepliedAt, true, "Thursday?", null, null), new("c1", Way.Call, RepliedAt, false, null, null, null, new(CallEnd.Missed, 20))], [Way.Email]));
-        public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, CancellationToken cancel) => Task.FromResult<Reply?>(way == Way.Text ? new("t1", RepliedAt, null) : null);
+        public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => Task.FromResult<Reply?>(way == Way.Text ? new("t1", RepliedAt, null) : null);
+        public Task<Reply?> EmailToAnswer(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => Task.FromResult<Reply?>(null);
         public Task<Delivery> Write(Guid id, Way way, string to, string text, Reply? answers, CancellationToken cancel) { Wrote.Add((id, way, to, text)); return Task.FromResult(Ends); }
 
         public List<string> Links { get; } = [];

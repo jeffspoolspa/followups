@@ -10,6 +10,6 @@ public sealed class ReadConversation(IFollowUps followUps, ITalk talk)
     {
         var followUp = await followUps.Get(followUpId, cancel);
         if (!followUp.Sent) throw new RuleBroken("Send the follow-up first.");
-        return await talk.Read(followUp.SentTo!, followUp.SentAt!.Value, cancel);
+        return await talk.Read(followUp.SentTo!, followUp.SentAt!.Value, followUp.Outgoing, cancel);
     }
 }

@@ -51,7 +51,8 @@ public sealed class SendingOff : IMessages, ITalk
     public Task<Delivery> EmailNotice(Guid key, string email, Notice notice, string linkKey, CancellationToken cancel) => throw new InvalidOperationException(Off);
     public Task<Delivery> TextNotice(Guid key, string phone, Notice notice, string linkKey, CancellationToken cancel) => throw new InvalidOperationException(Off);
     public Task TellOfficeNotSent(Guid key, Customer customer, SendTo to, CancellationToken cancel) => throw new InvalidOperationException(Off);
-    public Task<Talk> Read(SendTo with, DateTimeOffset since, CancellationToken cancel) => Task.FromResult(new Talk([], Enum.GetValues<Way>()));
-    public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, CancellationToken cancel) => Task.FromResult<Reply?>(null);
+    public Task<Talk> Read(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => Task.FromResult(new Talk([], Enum.GetValues<Way>()));
+    public Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => Task.FromResult<Reply?>(null);
+    public Task<Reply?> EmailToAnswer(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) => Task.FromResult<Reply?>(null);
     public Task<Delivery> Write(Guid id, Way way, string to, string text, Reply? answers, CancellationToken cancel) => throw new InvalidOperationException(Off);
 }

@@ -243,6 +243,10 @@ public sealed class FollowUp
     /// <summary>When it first went, which is where its conversation starts.</summary>
     public DateTimeOffset? SentAt => _history.OfType<FollowUpSent>().FirstOrDefault()?.Stamp.At;
 
+    /// <summary>What it sent the customer, oldest first: the follow-up itself, each time it went, and what the office wrote. An email
+    /// that answers one of these is about this follow-up.</summary>
+    public IReadOnlyList<Guid> Outgoing => [.. _history.Select(e => e switch { FollowUpSent s => s.Id, MessageWritten m => m.MessageId, _ => (Guid?)null }).OfType<Guid>()];
+
     /// <summary>Where the office can write to the customer this way.</summary>
     public string AddressFor(Way way)
     {

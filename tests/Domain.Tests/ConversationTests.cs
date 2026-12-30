@@ -67,6 +67,17 @@ public class ConversationTests
     }
 
     [Fact]
+    public void What_it_sent_is_every_time_it_went_and_every_message()
+    {
+        var followUp = _make.FollowUp(Calcium);
+        Assert.Empty(followUp.Outgoing);
+        followUp.Send(new("pat@example.com"), "key", Office);
+        var message = Guid.NewGuid();
+        followUp.MessageSent(message, Way.Email, Office);
+        Assert.Equal([followUp.History.OfType<FollowUpSent>().Single().Id, message], followUp.Outgoing);
+    }
+
+    [Fact]
     public void A_message_is_kept_once_in_the_history_without_its_words()
     {
         var followUp = _make.Sent(Calcium);

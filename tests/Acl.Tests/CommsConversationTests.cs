@@ -13,6 +13,13 @@ public class CommsConversationTests
     private static readonly DateTimeOffset Sent = new(2026, 12, 29, 15, 0, 0, TimeSpan.Zero);
     private static readonly SendTo To = new("pat@example.com", "(912) 555-0142");
 
+    private static readonly Guid Notice = Guid.NewGuid(), Written = Guid.NewGuid(), Other = Guid.NewGuid();
+    private static readonly Guid[] Ours = [Notice, Written];
+
+    private static string Mail(string id, string thread, int minute, string direction = "inbound", string? reason = null, string kind = "follow_up_sent", Guid? about = null, string subject = "Re: Items") =>
+        JsonSerializer.Serialize(new { id, channel = "email", direction, status = "sent", reason, caller = reason is null ? null : "followups", subject, threadId = thread,
+            occurredAt = Sent.AddMinutes(minute), references = about is { } it ? new[] { new { kind, id = $"{it}" } } : [] });
+
     private static string Item(string id, string channel, string direction, int minute, string status = "received", string? reason = null, string? caller = null, string? subject = null, int? seconds = null) =>
         JsonSerializer.Serialize(new { id, channel, direction, status, reason, caller, subject, occurredAt = Sent.AddMinutes(minute), durationSeconds = seconds });
 
@@ -43,7 +50,7 @@ public class CommsConversationTests
             ["/v1/communications/c1"] = One(call, new { digest = new { summary = "They asked about Thursday." } }),
         };
 
-        var read = await comms.Talk().Read(To, Sent, default);
+        var read = await comms.Talk().Read(To, Sent, Ours, default);
 
         Assert.Empty(read.Unread);
         Assert.Equal(
@@ -62,7 +69,7 @@ public class CommsConversationTests
     {
         string text = Item("t1", "text", "inbound", 5);
         using var comms = new Service { ["channel=text"] = Page(text), ["/v1/communications/t1"] = One(text, new { body = "Hi" }), ["channel=call"] = Page() };
-        var read = await comms.Talk().Read(To, Sent, default);
+        var read = await comms.Talk().Read(To, Sent, Ours, default);
         Assert.Equal([Way.Email], read.Unread);
         Assert.Equal("Hi", Assert.Single(read.Said).Text);
     }
@@ -71,9 +78,9 @@ public class CommsConversationTests
     public async Task Without_a_phone_number_only_email_is_asked_for()
     {
         using var comms = new Service { ["channel=email"] = Page() };
-        Assert.Empty((await comms.Talk().Read(new("pat@example.com"), Sent, default)).Unread);
+        Assert.Empty((await comms.Talk().Read(new("pat@example.com"), Sent, Ours, default)).Unread);
         Assert.Single(comms.Asked);
-        Assert.Null(await comms.Talk().LastReply(new("pat@example.com"), Way.Text, Sent, default));
+        Assert.Null(await comms.Talk().LastReply(new("pat@example.com"), Way.Text, Sent, Ours, default));
         Assert.Single(comms.Asked);
     }
 
@@ -81,10 +88,58 @@ public class CommsConversationTests
     public async Task The_latest_reply_is_asked_for_by_itself_and_a_failure_is_not_silence()
     {
         using var comms = new Service { ["channel=text&direction=inbound"] = Page(Item("t1", "text", "inbound", 5)), ["channel=call&direction=inbound"] = Page() };
-        Assert.Equal(new Reply("t1", Sent.AddMinutes(5), null), await comms.Talk().LastReply(To, Way.Text, Sent, default));
+        Assert.Equal(new Reply("t1", Sent.AddMinutes(5), null), await comms.Talk().LastReply(To, Way.Text, Sent, Ours, default));
         Assert.Contains("limit=1", comms.Asked[0].Path);
-        Assert.Null(await comms.Talk().LastReply(To, Way.Call, Sent, default));
-        await Assert.ThrowsAsync<HttpRequestException>(() => comms.Talk().LastReply(To, Way.Email, Sent, default));
+        Assert.Null(await comms.Talk().LastReply(To, Way.Call, Sent, Ours, default));
+        await Assert.ThrowsAsync<HttpRequestException>(() => comms.Talk().LastReply(To, Way.Email, Sent, Ours, default));
+    }
+
+    private static Service TwoFollowUps(params string[] listed) => new()
+    {
+        ["/v1/communications/mine"] = One(Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice, subject: "Items"), new { html = "" }),
+        ["/v1/communications/other"] = One(Mail("other", "other", 1, "outbound", "follow_up_sent", about: Other, subject: "Items"), new { html = "" }),
+        ["/v1/communications/wrote"] = One(Mail("wrote", "wrote", 2, "outbound", "follow_up_message", "follow_up_message", Other), new { text = "Theirs" }),
+        ["/v1/communications/bill"] = One(Mail("bill", "bill", 2, "outbound", "invoice_sent", "invoice", Other), new { text = "Bill" }),
+        ["/v1/communications/r-mine"] = One(Mail("r-mine", "mine", 3), new { text = "To this one" }),
+        ["/v1/communications/new"] = One(Mail("new", "new", 4), new { text = "By itself" }),
+        ["/v1/communications/r-bill"] = One(Mail("r-bill", "bill", 5), new { text = "To the bill" }),
+        ["channel=email"] = Page(listed),
+    };
+
+    [Fact]
+    public async Task An_email_in_another_follow_ups_thread_shows_only_there()
+    {
+        using var comms = TwoFollowUps(Mail("r-wrote", "wrote", 7), Mail("r-other", "other", 6), Mail("r-bill", "bill", 5), Mail("new", "new", 4), Mail("r-mine", "mine", 3),
+            Mail("other", "other", 1, "outbound", "follow_up_sent", about: Other), Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice));
+        var read = await comms.Talk().Read(new("pat@example.com"), Sent, Ours, default);
+        Assert.Empty(read.Unread);
+        Assert.Equal(["mine", "r-mine", "new", "r-bill"], read.Said.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task The_latest_email_passes_over_another_follow_ups()
+    {
+        using var comms = TwoFollowUps(Mail("r-other", "other", 6), Mail("r-mine", "mine", 3));
+        Assert.Equal("r-mine", (await comms.Talk().LastReply(To, Way.Email, Sent, Ours, default))!.Id);
+        using var only = TwoFollowUps(Mail("r-other", "other", 6));
+        Assert.Null(await only.Talk().LastReply(To, Way.Email, Sent, Ours, default));
+    }
+
+    [Fact]
+    public async Task An_email_goes_under_the_customers_latest_or_else_the_notice()
+    {
+        using var replied = TwoFollowUps(Mail("r-mine", "mine", 3));
+        Assert.Equal("r-mine", (await replied.Talk().EmailToAnswer(To, Sent, Ours, default))!.Id);
+
+        using var quiet = new Service
+        {
+            ["direction=inbound"] = Page(),
+            [$"reference=follow_up_sent%3A{Notice}"] = Page(Mail("told", "told", 1, "outbound", "follow_up_not_sent", about: Notice, subject: "A follow-up didn't reach a customer"),
+                Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice, subject: "Items")),
+            ["reference=follow_up_sent"] = Page(),
+        };
+        Assert.Equal(new Reply("mine", Sent, "Items"), await quiet.Talk().EmailToAnswer(To, Sent, Ours, default));
+        Assert.Null(await quiet.Talk().EmailToAnswer(To, Sent, [Other], default));
     }
 
     [Fact]
