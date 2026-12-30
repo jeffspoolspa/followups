@@ -11,6 +11,7 @@ public class LayerTests
     [InlineData("Domain", new string[0])]
     [InlineData("Application", new[] { "Domain" })]
     [InlineData("Infrastructure", new[] { "Domain", "Application" })]
+    [InlineData("Acl", new[] { "Domain", "Application" })]
     public void Each_layer_references_only_what_it_may(string layer, string[] allowed) =>
         Assert.Empty(Assembly.Load(layer).GetReferencedAssemblies().Select(a => a.Name!).Where(Layers.Contains).Except(allowed));
 

@@ -4,11 +4,13 @@ import { useState, useTransition } from 'react';
 import { IconButton } from '@/app/icon-button';
 import { Lines } from '@/app/lines';
 import { money, type Book } from '@/lib/catalog';
+import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
-import { day, missing, moment, resolutions, stages, who, type Action, type Change, type FollowUp, type Issue, type Preview } from '@/lib/follow-ups';
-import { preview } from './actions';
+import { date, day, missing, moment, resolutions, stages, who, type Action, type Change, type FollowUp, type FoundVisit, type Issue, type Preview, type VisitLog } from '@/lib/follow-ups';
+import { log, preview, visits } from './actions';
 import { IssuePicker } from './issue-picker';
 import { Previewed } from './previewed';
+import { LogView } from './log-view';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
@@ -19,6 +21,8 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   const [doing, setDoing] = useState<Doing>();
   const [problem, setProblem] = useState<string | null>(null);
   const [seen, setSeen] = useState<Preview>();
+  const [found, setFound] = useState<FoundVisit[]>();
+  const [logs, setLogs] = useState<VisitLog[]>();
   const [opening, startOpening] = useTransition();
   const start = (to?: Doing) => { setDoing(to); setProblem(null); typing(to?.kind === 'estimate'); };
   const splitting = doing?.kind === 'split' ? doing.issueIds : null;
@@ -77,23 +81,42 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
 
   const unmatched = f.issues.filter(i => i.needsMatch), closed = f.issues.filter(i => !i.actionId && !i.needsMatch);
   const canPreview = f.actions.some(a => a.lines && f.issues.some(i => i.actionId === a.id && i.status === 'ToReview'));
-  const open = () => startOpening(async () => {
-    const answer = await preview(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
-    if ('problem' in answer) setProblem(answer.problem); else setSeen(answer.got);
+  const ask = <T,>(what: (id: string) => Promise<Answer<T>>, then: (got: T) => void) => startOpening(async () => {
+    setProblem(null);
+    const answer = await what(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
+    if ('problem' in answer) setProblem(answer.problem); else then(answer.got);
   });
+  const find = () => ask(visits, setFound);
+  const waiting = busy || opening || !!splitting || doing?.kind === 'estimate';
   if (seen) return <Previewed seen={seen} missing={missing(f)} back={() => setSeen(undefined)} />;
+  if (logs && f.visit) return <LogView visit={f.visit} logs={logs} back={() => setLogs(undefined)} />;
   return <>
     <button type="button" className="back" onClick={close}>{closeName}</button>
     <div className="top title">
       <div><h2>{f.customer.name}</h2>{f.equipmentOff && <strong className="bad">Equipment off</strong>}</div>
-      {canPreview && <button type="button" className="pill gray" disabled={busy || opening || !!splitting || doing?.kind === 'estimate'} onClick={open}>{opening ? 'Opening' : 'Preview'}</button>}
+      {canPreview && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(preview, setSeen)}>Preview</button>}
     </div>
     {doing?.kind !== 'estimate' && problem && <p role="alert" className="bad">{problem}</p>}
     <dl>
-      {f.visitDate ? <div><dt>Visit</dt><dd>{day(`${f.visitDate}T12:00:00Z`)}</dd></div> : <div><dt>Submitted</dt><dd>{day(f.submittedAt)}</dd></div>}
+      {f.visit ? <div><dt>Visit</dt><dd>{date(f.visit.date)}, {f.visit.technician}</dd></div> : <div><dt>Submitted</dt><dd>{day(f.submittedAt)}</dd></div>}
       {f.technician && <div><dt>Technician</dt><dd>{f.technician}</dd></div>}
       <div><dt>ION account ID</dt><dd>{f.customer.id}</dd></div>
     </dl>
+    {!found && <div className="foot">
+      {f.visit && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(log, setLogs)}>Open visit log</button>}
+      <button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={find}>{f.visit ? 'Change visit' : 'Find visit'}</button>
+      {opening && <span role="status" className="hint-inline">Looking</span>}
+    </div>}
+    {found && <section className="card visits">
+      <h3>{found.length ? 'Which visit was it?' : 'No visits found'}</h3>
+      {!found.length && <p className="hint">ION has none for this account within three days of {day(f.submittedAt)}.</p>}
+      <ul>{found.map(v => <li key={v.id}>
+        <div><b>{date(v.date)}, {v.technician}</b>{v.work && <p>{v.work}</p>}</div>
+        {v.id === f.visit?.id ? <span className="hint-inline">Linked now</span>
+          : <button type="button" className="pill gray" disabled={waiting} aria-label={`Link the visit on ${date(v.date)} by ${v.technician}`} onClick={() => send({ kind: 'visit', visitId: v.id })}>Link</button>}
+      </li>)}</ul>
+      <button type="button" className="text" onClick={() => setFound(undefined)}>Cancel</button>
+    </section>}
     {f.actions.map(card)}
     {unmatched.length > 0 && <section className="card">
       <div className="part"><h3>{unmatched.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{unmatched.map(issue)}</ul></div>

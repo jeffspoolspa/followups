@@ -19,14 +19,17 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
 | Estimate template | Catalog | Saved parts and services, each with its quantity, its price and whether it is taxed. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
 | Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
-| Visit | Record | One stop at a customer's pool, as ION has it. |
+| Visit | Record | The stop at a customer's pool that a follow-up came from. It is linked once a person confirms the match, and only the link, day and technician are kept. |
+| Lookup | View | A live question to another system, asked in our terms. Its results are shown, never saved. |
+| Visit log | View | What the technician recorded at a visit: readings, chemicals, notes and photos. It is read live each time and never saved. |
+| Listed item | View | A part or service on the other system's live list, with its name, price and whether it is taxed. |
 | Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
 | Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one action, and a status: to review, waiting on customer, in progress or resolved. |
 | Action | Record | What we do about one or more issues, from the action catalog. It goes from proposed to in progress to completed, and holds its estimate and its linked record. The office can't change which action an issue gets. To change it, they edit the catalog. |
 | Estimate | Record | The parts and services that fulfill one action, with their prices. The customer approves or denies it, and once approved it becomes one work order. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
-| Linked record | Record | The id of an action's record in another system: the work order its estimate became, or its task. |
+| Linked record | Record | A pointer to a record in another system: the work order an action's estimate became, its task, the visit a follow-up came from, or the listed item an estimate line was picked from. |
 | Notice | View | What the customer reads: the visit, and each item with what was reported, the next step and the price. The email and the page its link opens are both made from it. It never holds the technician's or the office's notes. |
 | Resolution | Record | How an issue ended. |
 | Office note | Event | What the office wrote on a follow-up, such as a call with the customer, with who and when. The technician's own words stay on the issue. |
@@ -64,6 +67,7 @@ in one transaction, and are its history.
 | FollowUpSplit | Follow-up, both of them | SplitFollowUp | Nothing |
 | FollowUpSent | Follow-up | SendToCustomer | Nothing, the customer answers |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
+| VisitLinked | Follow-up | LinkVisit | Nothing |
 | NoteAdded | Follow-up | AddNote, ImportFollowUps | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
 | EstimateEdited | Issue | EditEstimate | Nothing |
@@ -108,6 +112,18 @@ Starts when the office adds or changes the parts, services or prices on an estim
 ### SplitFollowUp
 
 Starts when the office moves one or more issues into their own follow-up, to track them separately. Only issues still to review can move. They keep their notes, photos, proposed actions and history, so the lookup doesn't run again.
+
+### FindVisits and LinkVisit
+
+FindVisits starts when the office presses Find visit. It asks the system that has the visits for this customer's, three days either side of the day the follow-up was submitted, and shows the likeliest first: the nearest day, then the same technician. The office confirms one, even when there is only one, and LinkVisit saves it. A wrong pick is replaced by linking the right one.
+
+### ViewVisitLog
+
+Starts when someone opens the linked visit's log. It is read live and changes nothing.
+
+### FindPartsAndServices (approved 2026-12-30, not built yet)
+
+Starts when the office types in a line of an estimate or an estimate template. Picking a listed item copies its name, price and tax setting, and keeps the link, so an approved estimate can become a work order without matching names by hand. The office can still change the price. A line can be typed by hand, but an estimate can't be sent until every line is picked from the list.
 
 ### AddNote
 

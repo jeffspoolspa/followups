@@ -1,3 +1,4 @@
+using Acl.Ion;
 using Application;
 using Application.Catalogs;
 using Application.FollowUps;
@@ -23,6 +24,14 @@ builder.Services.AddSingleton<RefreshProposedActions>();
 builder.Services.AddSingleton<ReviewFollowUp>();
 builder.Services.AddSingleton<EditEstimate>();
 builder.Services.AddSingleton<SplitFollowUp>();
+builder.Services.AddSingleton<IVisits>(_ => new IonVisits(new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+{
+    BaseAddress = new(settings.Needed("Ion:Url")), Timeout = TimeSpan.FromSeconds(12),   // the office page waits 15
+    DefaultRequestHeaders = { Authorization = new("Bearer", settings.Needed("Ion:Key")) },
+}));
+builder.Services.AddSingleton<FindVisits>();
+builder.Services.AddSingleton<LinkVisit>();
+builder.Services.AddSingleton<ViewVisitLog>();
 builder.Services.AddSingleton<AddNote>();
 builder.Services.AddSingleton<PreviewFollowUp>();
 builder.Services.AddSingleton<ImportCatalog>();

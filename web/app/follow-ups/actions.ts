@@ -1,6 +1,6 @@
 'use server';
-import { addFollowUp, changeFollowUp, followUps, previewFollowUp, type Answer } from '@/lib/api';
-import type { Change, FollowUp, New, Preview } from '@/lib/follow-ups';
+import { addFollowUp, changeFollowUp, findVisits, followUps, previewFollowUp, visitLog, type Answer } from '@/lib/api';
+import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog } from '@/lib/follow-ups';
 
 type Then = Answer<{ id: string; list: FollowUp[] }>;
 
@@ -19,6 +19,14 @@ export async function reload(resolved: boolean): Promise<Answer<FollowUp[]>> {
 
 export async function preview(id: string): Promise<Answer<Preview>> {
   return previewFollowUp(id);
+}
+
+export async function visits(id: string): Promise<Answer<FoundVisit[]>> {
+  return findVisits(id);
+}
+
+export async function log(id: string): Promise<Answer<VisitLog[]>> {
+  return visitLog(id);
 }
 
 async function then(saved: Answer<{ id: string }>, resolved: boolean): Promise<Then> {

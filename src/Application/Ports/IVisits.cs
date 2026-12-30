@@ -1,0 +1,28 @@
+using Domain.FollowUps;
+
+namespace Application.Ports;
+
+/// <summary>Looks visits up live in the system that has them. Nothing it returns is saved but the visit someone confirms.</summary>
+public interface IVisits
+{
+    /// <summary>Throws <see cref="CantLookUp"/> if that system doesn't answer.</summary>
+    Task<IReadOnlyList<FoundVisit>> Find(Customer customer, DateOnly from, DateOnly to, CancellationToken cancel);
+
+    /// <summary>One for each pool or spa logged at the visit. Empty until the technician logs it. Throws <see cref="CantLookUp"/> too.</summary>
+    Task<IReadOnlyList<VisitLog>> LogsOf(Customer customer, Visit visit, CancellationToken cancel);
+}
+
+/// <param name="Work">What it was for, such as pool maintenance or an estimate.</param>
+public sealed record FoundVisit(Visit Visit, string Work);
+
+/// <summary>What the technician recorded on one pool or spa.</summary>
+/// <param name="NotDone">Why it couldn't be serviced, if it couldn't.</param>
+public sealed record VisitLog(string Body, string Technician, TimeOnly? In, TimeOnly? Out, string? NotDone, string? Note,
+    IReadOnlyList<Reading> Readings, IReadOnlyList<Used> Chemicals, IReadOnlyList<PhotoLink> Photos);
+
+public sealed record Reading(string Label, string Value);
+public sealed record Used(string Name, decimal Quantity);
+public sealed record PhotoLink(string Url, string Thumbnail);
+
+/// <summary>The other system didn't answer. Everything already saved still works.</summary>
+public sealed class CantLookUp(string what, Exception? why = null) : Exception($"{what} can't be looked up right now. Try again in a minute.", why);

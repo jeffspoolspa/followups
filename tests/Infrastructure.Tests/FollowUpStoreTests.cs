@@ -60,11 +60,13 @@ public class FollowUpStoreTests : IAsyncLifetime
 
     private async Task<FollowUp> Submit(params CatalogIssue[] issues)
     {
-        var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("1", "Pat"), new("9", new DateOnly(2026, 12, 28)), "Alex", true,
+        var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("1", "Pat"), Dec28, "Alex", true,
             [.. issues.Select(i => new Found(i.Id, "Note", [new("photo")]))]), Office);
         await _starts.Run();
         return await _followUps.Get(id, default);
     }
+
+    private static readonly Visit Dec28 = new(new("ION", "calendar entry", "9"), new DateOnly(2026, 12, 28), "Alex");
 
     private static string[] Said(FollowUp followUp) => [.. followUp.Timeline.Select(e => e.GetType().Name)];
     private static Opened Now(FollowUp followUp) => new(followUp.Id, followUp.Version);
@@ -73,7 +75,7 @@ public class FollowUpStoreTests : IAsyncLifetime
     public async Task A_submission_comes_back_with_its_actions_proposed_and_shared()
     {
         var followUp = await Submit(Calcium, Light, Old);
-        Assert.Equal((new Customer("1", "Pat"), new Visit("9", new DateOnly(2026, 12, 28)), "Alex", true, IssueStatus.ToReview),
+        Assert.Equal((new Customer("1", "Pat"), Dec28, "Alex", true, IssueStatus.ToReview),
             (followUp.Customer, followUp.Visit, followUp.Technician, followUp.EquipmentOff, followUp.Status));
         Assert.Equal([Calcium, Light, Old], followUp.Issues.Select(i => i.Entry));
         Assert.All(followUp.Issues, i => Assert.Equal(("Note", new Photo("photo")), (i.Note, Assert.Single(i.Photos))));
@@ -84,6 +86,17 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Equal(["FollowUpSubmitted", "IssueResolved", "ActionProposed"], Said(followUp));
         Assert.Equal(Office, followUp.Timeline[0].Stamp);
         Assert.Empty(await _events.Waiting(["FollowUpSubmitted"], default));
+    }
+
+    [Fact]
+    public async Task A_linked_visit_is_kept_and_can_be_replaced()
+    {
+        var followUp = await Submit(Calcium);
+        var right = new Visit(new("ION", "calendar entry", "10"), new DateOnly(2026, 12, 29), "Sam");
+        followUp.LinkVisit(right, Office);
+        await _followUps.Save([followUp], default);
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((right, right), (followUp.Visit, followUp.History.OfType<Domain.Events.VisitLinked>().Single().Visit));
     }
 
     [Fact]

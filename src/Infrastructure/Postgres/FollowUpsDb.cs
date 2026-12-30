@@ -108,6 +108,9 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(f => f.CustomerName).HasColumnName("customer_name");
             e.Property(f => f.VisitId).HasColumnName("visit_id");
             e.Property(f => f.VisitDate).HasColumnName("visit_date");
+            e.Property(f => f.VisitSystem).HasColumnName("visit_system");
+            e.Property(f => f.VisitKind).HasColumnName("visit_kind");
+            e.Property(f => f.VisitTechnician).HasColumnName("visit_technician");
             e.Property(f => f.Technician).HasColumnName("technician");
             e.Property(f => f.EquipmentOff).HasColumnName("equipment_off");
             e.Property(f => f.SplitFrom).HasColumnName("split_from");
@@ -165,8 +168,8 @@ internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);
 internal sealed record EstimateTemplateLineRow(Guid TemplateId, int Position, string Item, int Quantity, decimal Price, bool Taxed);
 internal sealed record CatalogVersionRow(int Id, int Version);
 
-internal sealed record FollowUpRow(Guid Id, int Version, string CustomerId, string CustomerName, string? VisitId, DateOnly? VisitDate,
-    string? Technician, bool EquipmentOff, Guid? SplitFrom);
+internal sealed record FollowUpRow(Guid Id, int Version, string CustomerId, string CustomerName, string? VisitSystem, string? VisitKind, string? VisitId, DateOnly? VisitDate,
+    string? VisitTechnician, string? Technician, bool EquipmentOff, Guid? SplitFrom);
 
 /// <param name="Matched">The catalog actions as they were when the lookup ran, so a sent follow-up keeps them.</param>
 internal sealed record IssueRow(Guid Id, Guid FollowUpId, int Position, Guid CatalogIssueId, string Note, string Photos, string Status, string? Resolution,

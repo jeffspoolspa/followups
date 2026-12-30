@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Application.FollowUps;
@@ -31,6 +32,11 @@ internal static class FollowUpApi
             return new { Email = NoticeEmail.For(notice, "#"), Page = notice };   // there is no link until it is sent
         }).AddEndpointFilter(Refusals.Say);
 
+        app.MapGet("/api/follow-ups/{id:guid}/visits", async (Guid id, FindVisits find, CancellationToken cancel) =>
+            (await find.Run(id, cancel)).Select(f => new { f.Visit.Link.Id, f.Visit.Date, f.Visit.Technician, f.Work })).AddEndpointFilter(Refusals.Say);
+
+        app.MapGet("/api/follow-ups/{id:guid}/visit-log", (Guid id, ViewVisitLog view, CancellationToken cancel) => view.Run(id, cancel)).AddEndpointFilter(Refusals.Say);
+
         app.MapPost("/api/follow-ups", async (New added, SubmitFollowUp submit, EventWorker worker, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
         {
             var submission = new Submission(new Customer(added.CustomerId.Trim(), added.CustomerName.Trim()), null, null, added.EquipmentOff,
@@ -61,6 +67,7 @@ internal static class FollowUpApi
     [JsonDerivedType(typeof(Estimate), "estimate")]
     [JsonDerivedType(typeof(Split), "split")]
     [JsonDerivedType(typeof(Note), "note")]
+    [JsonDerivedType(typeof(Link), "visit")]
     public abstract record Change
     {
         public abstract Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel);
@@ -117,9 +124,18 @@ internal static class FollowUpApi
         }
     }
 
+    public sealed record Link(string VisitId) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<LinkVisit>().Run(opened, VisitId, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
     private static object Shown(FollowUp f, IssueCatalog catalog) => new
     {
-        f.Id, f.Version, f.Customer, VisitDate = f.Visit?.Date, f.Technician, f.EquipmentOff, Status = f.Status.ToString(),
+        f.Id, f.Version, f.Customer, Visit = f.Visit is { } v ? new { v.Link.Id, v.Date, v.Technician } : null, f.Technician, f.EquipmentOff, Status = f.Status.ToString(),
         SubmittedAt = f.Timeline[0].Stamp.At,
         Issues = f.Issues.Select(i => new
         {
@@ -140,6 +156,7 @@ internal static class FollowUpApi
             FollowUpSubmitted => "Submitted",
             FollowUpSplit e => e.FollowUpId == on.Id ? "Split issues into their own follow-up" : "Split off from another follow-up",
             FollowUpSent e => $"Sent to {e.To}",
+            VisitLinked e => $"Linked the visit on {e.Visit.Date.ToString("MMM d", CultureInfo.InvariantCulture)} by {e.Visit.Technician}",
             FollowUpResolved => "Every issue resolved",
             ActionProposed e => $"Proposed {e.Action.Chosen.Name} for {Names(e)}",
             EstimateEdited e => $"Edited the estimate for {e.Action.Chosen.Name}",

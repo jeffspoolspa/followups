@@ -19,7 +19,8 @@ public sealed class SubmitFollowUp(IFollowUps followUps, ICatalogs catalogs)
     }
 }
 
-/// <param name="Visit">Empty, like the technician, when the office adds it.</param>
+/// <param name="Visit">Empty when it still has to be found. LinkVisit adds it then.</param>
+/// <param name="Technician">Empty when the office adds it.</param>
 public sealed record Submission(Customer Customer, Visit? Visit, string? Technician, bool EquipmentOff, IReadOnlyList<Found> Issues);
 
 public sealed record Found(Guid CatalogIssueId, string Note, IReadOnlyList<Photo> Photos);
