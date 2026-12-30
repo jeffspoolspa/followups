@@ -96,4 +96,15 @@ public class ConversationTests
         Assert.Throws<RuleBroken>(() => FollowUp.Checked(Way.Text, new string('a', 1001)));
         Assert.Equal(1001, FollowUp.Checked(Way.Email, new string('a', 1001)).Length);
     }
+
+    [Fact]
+    public void Looking_at_the_texts_leaves_an_email_new()
+    {
+        var (talk, at) = (new Conversation(Guid.NewGuid()), new DateTimeOffset(2026, 12, 30, 15, 0, 0, TimeSpan.Zero));
+        Assert.True(talk.IsNew(Way.Email, at));
+        talk.Seen(Way.Text, at);
+        Assert.True(talk.IsNew(Way.Email, at));
+        Assert.False(talk.IsNew(Way.Text, at));
+        Assert.True(talk.IsNew(Way.Text, at.AddMinutes(1)));
+    }
 }

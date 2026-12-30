@@ -23,7 +23,7 @@ export async function talk(id: string): Promise<Answer<Talk>> {
   return conversation(id);
 }
 
-export async function saw(id: string, upTo: Talk['upTo']): Promise<Answer<{ id: string }>> {
+export async function saw(id: string, upTo: Talk['upTo']): Promise<Answer<{ id: string; replied: boolean }>> {
   return sawConversation(id, upTo);
 }
 

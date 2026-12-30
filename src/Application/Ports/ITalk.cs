@@ -5,12 +5,12 @@ namespace Application.Ports;
 /// <summary>Texts, emails and calls with one customer, read live from the system that has them all.</summary>
 public interface ITalk
 {
-    /// <summary>What passed between us since then, oldest first, except what other apps sent and emails in another follow-up's thread.
+    /// <summary>What passed between us since then, oldest first, except what other apps sent. Emails are only those in this follow-up's own threads.
     /// A way that can't be read is named, and the rest still comes.</summary>
     /// <param name="ours">What this follow-up sent.</param>
     Task<Talk> Read(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel);
 
-    /// <summary>The customer's latest this way, or null if there is none. An email in another follow-up's thread isn't one. Throws when
+    /// <summary>The customer's latest this way, or null if there is none. An email outside this follow-up's own threads isn't one. Throws when
     /// it can't be asked.</summary>
     /// <param name="ours">What this follow-up sent.</param>
     Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel);

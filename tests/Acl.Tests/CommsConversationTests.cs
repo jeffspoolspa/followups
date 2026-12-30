@@ -16,8 +16,8 @@ public class CommsConversationTests
     private static readonly Guid Notice = Guid.NewGuid(), Written = Guid.NewGuid(), Other = Guid.NewGuid();
     private static readonly Guid[] Ours = [Notice, Written];
 
-    private static string Mail(string id, string thread, int minute, string direction = "inbound", string? reason = null, string kind = "follow_up_sent", Guid? about = null, string subject = "Re: Items") =>
-        JsonSerializer.Serialize(new { id, channel = "email", direction, status = "sent", reason, caller = reason is null ? null : "followups", subject, threadId = thread,
+    private static string Mail(string id, string thread, int minute, string direction = "inbound", string? reason = null, string kind = "follow_up_sent", Guid? about = null, string subject = "Re: Items", string to = "Pat@example.com") =>
+        JsonSerializer.Serialize(new { id, channel = "email", direction, status = "sent", reason, caller = reason is null ? null : "followups", subject, to, threadId = thread,
             occurredAt = Sent.AddMinutes(minute), references = about is { } it ? new[] { new { kind, id = $"{it}" } } : [] });
 
     private static string Item(string id, string channel, string direction, int minute, string status = "received", string? reason = null, string? caller = null, string? subject = null, int? seconds = null) =>
@@ -35,12 +35,14 @@ public class CommsConversationTests
     public async Task Texts_emails_and_calls_are_read_with_their_words_oldest_first_without_what_other_apps_sent()
     {
         string text = Item("t1", "text", "inbound", 5), ours = Item("t0", "text", "outbound", 0, "delivered", "follow_up_sent", "followups"),
-            typed = Item("t2", "text", "outbound", 6, "failed"), email = Item("e1", "email", "inbound", 3, subject: "Re: Items"),
-            notice = Item("e0", "email", "outbound", 1, "sent", "follow_up_sent", "followups", "Items reported"), invoice = Item("e2", "email", "outbound", 4, "sent", "invoice_sent", "billing"), call = Item("c1", "call", "inbound", 7, "answered", seconds: 185), ringing = Item("c2", "call", "outbound", 8, "sent");
+            typed = Item("t2", "text", "outbound", 6, "failed"), email = Mail("e1", "e0", 3),
+            notice = Mail("e0", "e0", 1, "outbound", "follow_up_sent", about: Notice, subject: "Items reported"), call = Item("c1", "call", "inbound", 7, "answered", seconds: 185), ringing = Item("c2", "call", "outbound", 8, "sent");
         using var comms = new Service
         {
             ["/v1/communications?phone=%28912%29%20555-0142&channel=text&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(typed, text, ours),
-            ["/v1/communications?email=pat%40example.com&channel=email&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(invoice, email, notice),
+            [$"/v1/communications?reference=follow_up_sent%3A{Notice}&channel=email&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(notice),
+            ["/v1/communications?thread=e0&channel=email&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(email, notice),
+            ["reference="] = Page(),
             ["/v1/communications?phone=%28912%29%20555-0142&channel=call&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(ringing, call),
             ["/v1/communications/e0"] = One(notice, new { html = "<p>All of the notice</p>" }),
             ["/v1/communications/t0"] = One(ours, new { body = "Items reported" }),
@@ -79,9 +81,10 @@ public class CommsConversationTests
     {
         using var comms = new Service { ["channel=email"] = Page() };
         Assert.Empty((await comms.Talk().Read(new("pat@example.com"), Sent, Ours, default)).Unread);
-        Assert.Single(comms.Asked);
+        Assert.All(comms.Asked, a => Assert.Contains("channel=email", a.Path));
+        var asked = comms.Asked.Count;
         Assert.Null(await comms.Talk().LastReply(new("pat@example.com"), Way.Text, Sent, Ours, default));
-        Assert.Single(comms.Asked);
+        Assert.Equal(asked, comms.Asked.Count);
     }
 
     [Fact]
@@ -94,50 +97,50 @@ public class CommsConversationTests
         await Assert.ThrowsAsync<HttpRequestException>(() => comms.Talk().LastReply(To, Way.Email, Sent, Ours, default));
     }
 
-    private static Service TwoFollowUps(params string[] listed) => new()
+    /// <summary>The follow-up went out as "mine", and the office wrote "wrote" from it by itself.</summary>
+    private static Service Threads(string[] mine, string[] wrote)
     {
-        ["/v1/communications/mine"] = One(Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice, subject: "Items"), new { html = "" }),
-        ["/v1/communications/other"] = One(Mail("other", "other", 1, "outbound", "follow_up_sent", about: Other, subject: "Items"), new { html = "" }),
-        ["/v1/communications/wrote"] = One(Mail("wrote", "wrote", 2, "outbound", "follow_up_message", "follow_up_message", Other), new { text = "Theirs" }),
-        ["/v1/communications/bill"] = One(Mail("bill", "bill", 2, "outbound", "invoice_sent", "invoice", Other), new { text = "Bill" }),
-        ["/v1/communications/r-mine"] = One(Mail("r-mine", "mine", 3), new { text = "To this one" }),
-        ["/v1/communications/new"] = One(Mail("new", "new", 4), new { text = "By itself" }),
-        ["/v1/communications/r-bill"] = One(Mail("r-bill", "bill", 5), new { text = "To the bill" }),
-        ["channel=email"] = Page(listed),
-    };
-
-    [Fact]
-    public async Task An_email_in_another_follow_ups_thread_shows_only_there()
-    {
-        using var comms = TwoFollowUps(Mail("r-wrote", "wrote", 7), Mail("r-other", "other", 6), Mail("r-bill", "bill", 5), Mail("new", "new", 4), Mail("r-mine", "mine", 3),
-            Mail("other", "other", 1, "outbound", "follow_up_sent", about: Other), Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice));
-        var read = await comms.Talk().Read(new("pat@example.com"), Sent, Ours, default);
-        Assert.Empty(read.Unread);
-        Assert.Equal(["mine", "r-mine", "new", "r-bill"], read.Said.Select(m => m.Id));
+        string notice = Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice, subject: "Items"), message = Mail("wrote", "wrote", 2, "outbound", "follow_up_message", "follow_up_message", Written);
+        var comms = new Service
+        {
+            [$"reference=follow_up_sent%3A{Notice}"] = Page(Mail("told", "told", 1, "outbound", "follow_up_not_sent", about: Notice, to: "office@example.com"), notice),
+            [$"reference=follow_up_message%3A{Written}"] = Page(message),
+            ["reference="] = Page(),
+            ["thread=mine&channel=email&direction=inbound"] = Page([.. mine.Where(m => m.Contains("inbound"))]),
+            ["thread=wrote&channel=email&direction=inbound"] = Page([.. wrote.Where(m => m.Contains("inbound"))]),
+            ["thread=mine"] = Page([.. mine, notice]),
+            ["thread=wrote"] = Page([.. wrote, message]),
+            // Mail about something else, with the customer's address on it
+            ["email="] = Page(Mail("voicemail", "voicemail", 9), Mail("new", "new", 8)),
+        };
+        foreach (var id in (string[])["mine", "wrote", "r-mine", "r-wrote", "typed", "passed-on"]) comms[$"/v1/communications/{id}"] = One(Mail(id, "", 0), new { text = id });
+        return comms;
     }
 
     [Fact]
-    public async Task The_latest_email_passes_over_another_follow_ups()
+    public async Task Only_emails_in_the_follow_ups_own_threads_show()
     {
-        using var comms = TwoFollowUps(Mail("r-other", "other", 6), Mail("r-mine", "mine", 3));
-        Assert.Equal("r-mine", (await comms.Talk().LastReply(To, Way.Email, Sent, Ours, default))!.Id);
-        using var only = TwoFollowUps(Mail("r-other", "other", 6));
-        Assert.Null(await only.Talk().LastReply(To, Way.Email, Sent, Ours, default));
+        using var comms = Threads([Mail("passed-on", "mine", 6, "outbound", to: "coworker@example.com"), Mail("typed", "mine", 5, "outbound"), Mail("r-mine", "mine", 3)], [Mail("r-wrote", "wrote", 4)]);
+        var read = await comms.Talk().Read(new("pat@example.com"), Sent, Ours, default);
+        Assert.Empty(read.Unread);
+        Assert.Equal(["mine", "wrote", "r-mine", "r-wrote", "typed"], read.Said.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task Only_an_email_in_its_own_threads_is_a_reply()
+    {
+        using var comms = Threads([Mail("r-mine", "mine", 3)], [Mail("r-wrote", "wrote", 4)]);
+        Assert.Equal("r-wrote", (await comms.Talk().LastReply(To, Way.Email, Sent, Ours, default))!.Id);
+        using var quiet = Threads([], []);
+        Assert.Null(await quiet.Talk().LastReply(To, Way.Email, Sent, Ours, default));
     }
 
     [Fact]
     public async Task An_email_goes_under_the_customers_latest_or_else_the_notice()
     {
-        using var replied = TwoFollowUps(Mail("r-mine", "mine", 3));
+        using var replied = Threads([Mail("r-mine", "mine", 3)], []);
         Assert.Equal("r-mine", (await replied.Talk().EmailToAnswer(To, Sent, Ours, default))!.Id);
-
-        using var quiet = new Service
-        {
-            ["direction=inbound"] = Page(),
-            [$"reference=follow_up_sent%3A{Notice}"] = Page(Mail("told", "told", 1, "outbound", "follow_up_not_sent", about: Notice, subject: "A follow-up didn't reach a customer"),
-                Mail("mine", "mine", 0, "outbound", "follow_up_sent", about: Notice, subject: "Items")),
-            ["reference=follow_up_sent"] = Page(),
-        };
+        using var quiet = Threads([], []);
         Assert.Equal(new Reply("mine", Sent, "Items"), await quiet.Talk().EmailToAnswer(To, Sent, Ours, default));
         Assert.Null(await quiet.Talk().EmailToAnswer(To, Sent, [Other], default));
     }

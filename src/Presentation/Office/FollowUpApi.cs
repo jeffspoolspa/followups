@@ -33,19 +33,18 @@ internal static class FollowUpApi
 
         app.MapGet("/api/follow-ups/{id:guid}/conversation", async (Guid id, ReadConversation read, CancellationToken cancel) =>
         {
-            var talk = await read.Run(id, cancel);
+            var (talk, upTo, isNew) = await read.Run(id, cancel);
             return new
             {
                 Messages = talk.Said.Select(m => new { m.Id, Way = $"{m.Way}", m.At, m.FromCustomer, m.Text, m.Subject, Went = m.Went?.ToString(), Call = m.Call is { } c ? new { How = $"{c.How}", c.Seconds } : null }),
                 Unread = talk.Unread.Select(w => $"{w}"), talk.Cut,
-                UpTo = talk.Said.Where(m => m.FromCustomer).GroupBy(m => m.Way).ToDictionary(g => $"{g.Key}", g => g.Max(m => m.At)),
+                UpTo = upTo.ToDictionary(u => $"{u.Key}", u => u.Value), New = isNew.Select(w => $"{w}"),
             };
         }).AddEndpointFilter(Refusals.Say);
 
         app.MapPost("/api/follow-ups/{id:guid}/conversation/seen", async (Guid id, Dictionary<Way, DateTimeOffset> upTo, SeeReplies see, CancellationToken cancel) =>
         {
-            await see.Run(id, upTo, cancel);
-            return new { id };
+            return new { id, Replied = await see.Run(id, upTo, cancel) };
         }).AddEndpointFilter(Refusals.Say);
 
         app.MapPost("/api/follow-ups/{id:guid}/messages", async (Guid id, Writing writing, WriteMessage write, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>

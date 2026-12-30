@@ -24,7 +24,7 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(Longest);
-        var read = await Task.WhenAll(Enum.GetValues<Way>().Where(way => Party(with, way) is not null).Select(async way =>
+        var read = await Task.WhenAll(Enum.GetValues<Way>().Where(way => Reaches(with, way)).Select(async way =>
         {
             try { return (Way: way, Got: ((IReadOnlyList<Message> Said, bool Cut)?)await Read(with, way, since, ours, limit.Token)); }
             catch (Exception e) when (e is HttpRequestException or JsonException or OperationCanceledException && !cancel.IsCancellationRequested) { return (way, null); }
@@ -34,21 +34,15 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
 
     public async Task<Reply?> LastReply(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel)
     {
-        if (Party(with, way) is not { } party) return null;
-        var theirs = (await List(party, way, since, "direction=inbound&", way == Way.Email ? Most : 1, cancel)).Communications;
-        return (await NotAnothers(theirs, ours, cancel)) is [var last, ..] ? Answerable(last) : null;
+        var latest = new List<Item>();
+        foreach (var party in await Parties(with, way, since, ours, cancel)) latest.AddRange((await List(party, way, since, "direction=inbound&", 1, cancel)).Communications);
+        return latest.MaxBy(l => l.OccurredAt) is { } last ? Answerable(last) : null;
     }
 
     public async Task<Reply?> EmailToAnswer(SendTo with, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel)
     {
         if (await LastReply(with, Way.Email, since, ours, cancel) is { } last) return last;
-        foreach (var sent in ours.Reverse())
-        {
-            // The office's own email about it has the same reference
-            var about = await List($"reference={Uri.EscapeDataString($"{Notice}:{sent}")}", Way.Email, since, "", Most, cancel);
-            if (about.Communications.FirstOrDefault(c => c.Reason == Notice) is { } notice) return Answerable(notice);
-        }
-        return null;
+        return (await SentAbout(since, ours, cancel)).Where(c => c.Reason == Notice).MaxBy(c => c.OccurredAt) is { } notice ? Answerable(notice) : null;
     }
 
     public async Task<Delivery> Write(Guid id, Way way, string to, string text, Reply? answers, CancellationToken cancel)
@@ -74,9 +68,19 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
 
     // ---- Reading ---------------------------------------------------------------------------------------------------
 
-    private static string? Party(SendTo with, Way way) => way == Way.Email
-        ? with.Email is { } email ? $"email={Uri.EscapeDataString(email)}" : null
-        : with.Phone is { } phone ? $"phone={Uri.EscapeDataString(phone)}" : null;
+    private static bool Reaches(SendTo with, Way way) => (way == Way.Email ? with.Email : with.Phone) is not null;
+
+    /// <summary>What to ask for: a number's texts and calls, but only the follow-up's own email threads. An address also gets and sends mail
+    /// about other things.</summary>
+    private async Task<IReadOnlyList<string>> Parties(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) =>
+        !Reaches(with, way) ? []
+        : way != Way.Email ? [$"phone={Uri.EscapeDataString(with.Phone!)}"]
+        : [.. (await SentAbout(since, ours, cancel)).Select(c => c.ThreadId).OfType<string>().Distinct().Select(thread => $"thread={Uri.EscapeDataString(thread)}")];
+
+    /// <summary>The emails this follow-up sent the customer. The office's own email about one has the same reference.</summary>
+    private async Task<IReadOnlyList<Item>> SentAbout(DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel) =>
+        [.. (await Task.WhenAll(ours.SelectMany(_ => Ours, (id, kind) => List($"reference={Uri.EscapeDataString($"{kind}:{id}")}", Way.Email, since, "", Most, cancel))))
+            .SelectMany(page => page.Communications).Where(c => Ours.Contains(c.Reason))];
 
     private async Task<Page> List(string party, Way way, DateTimeOffset since, string also, int most, CancellationToken cancel) =>
         await commsservice.GetFromJsonAsync<Page>(
@@ -85,23 +89,12 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
 
     private async Task<(IReadOnlyList<Message>, bool)> Read(SendTo with, Way way, DateTimeOffset since, IReadOnlyCollection<Guid> ours, CancellationToken cancel)
     {
-        var page = await List(Party(with, way)!, way, since, "", Most, cancel);
-        var shown = (await NotAnothers(page.Communications, ours, cancel)).Where(c => c.Direction == "inbound" || c.Caller is null || Ours.Contains(c.Reason));   // the rest are other apps' own
+        var pages = await Task.WhenAll((await Parties(with, way, since, ours, cancel)).Select(party => List(party, way, since, "", Most, cancel)));
+        var shown = pages.SelectMany(p => p.Communications).Where(c => c.Direction == "inbound" || c.Caller is null || Ours.Contains(c.Reason));   // the rest are other apps' own
+        if (way == Way.Email) shown = shown.Where(c => c.Direction == "inbound" || string.Equals(c.To, with.Email, StringComparison.OrdinalIgnoreCase));   // not one passed on to somebody else
         if (way == Way.Call) shown = shown.Where(c => End(c) is not null);   // still ringing, or never rang
-        return (await Task.WhenAll(shown.Select(c => Whole(c, way, cancel))), page.Next is not null);
+        return (await Task.WhenAll(shown.Select(c => Whole(c, way, cancel))), pages.Any(p => p.Next is not null));
     }
-
-    /// <summary>Without the emails in another follow-up's thread. A thread's id is that of its first email, which says whose it is.</summary>
-    private async Task<IReadOnlyList<Item>> NotAnothers(IReadOnlyList<Item> items, IReadOnlyCollection<Guid> ours, CancellationToken cancel)
-    {
-        var threads = items.Select(i => i.ThreadId).OfType<string>().Distinct();
-        var others = (await Task.WhenAll(threads.Select(async thread => (Thread: thread, Others: Anothers(items.FirstOrDefault(i => i.Id == thread) ?? (await One(thread, cancel)).Communication, ours)))))
-            .Where(t => t.Others).Select(t => t.Thread).ToHashSet();
-        return [.. items.Where(i => i.ThreadId is null || !others.Contains(i.ThreadId))];
-    }
-
-    private static bool Anothers(Item first, IReadOnlyCollection<Guid> ours) =>
-        Ours.Contains(first.Reason) && first.References?.Any(r => Ours.Contains(r.Kind) && Guid.TryParse(r.Id, out var id) && ours.Contains(id)) != true;
 
     private static Reply Answerable(Item item) => new(item.Id, item.OccurredAt, item.Subject);
 
@@ -127,8 +120,7 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
 
     private sealed record Page(IReadOnlyList<Item> Communications, string? Next);
     private sealed record Item(string Id, string Direction, string Status, string? Reason, string? Caller, string? Subject, DateTimeOffset OccurredAt, int? DurationSeconds,
-        string? ThreadId = null, IReadOnlyList<About>? References = null);
-    private sealed record About(string Kind, string Id);
+        string? To = null, string? ThreadId = null);
     private sealed record Detail(Item Communication, string? Html, string? Text, string? Body, Digest? Digest);
     private sealed record Digest(string? Summary);
 }

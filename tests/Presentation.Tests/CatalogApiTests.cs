@@ -445,7 +445,11 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal(["Thursday?", null], talk.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("text").GetString()));
         Assert.Equal("Missed", talk.GetProperty("messages")[1].GetProperty("call").GetProperty("how").GetString());
         Assert.Equal("Email", Assert.Single(talk.GetProperty("unread").EnumerateArray()).GetString());
-        Assert.Equal(HttpStatusCode.OK, (await web.PostAsJsonAsync($"{at}/conversation/seen", talk.GetProperty("upTo"))).StatusCode);
+        Assert.Equal("Text", Assert.Single(talk.GetProperty("new").EnumerateArray()).GetString());
+        var seen = await web.PostAsJsonAsync($"{at}/conversation/seen", talk.GetProperty("upTo"));
+        Assert.Equal(HttpStatusCode.OK, seen.StatusCode);
+        Assert.False((await seen.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replied").GetBoolean());
+        Assert.Empty((await web.GetFromJsonAsync<JsonElement>($"{at}/conversation")).GetProperty("new").EnumerateArray());
         Assert.False((await Only(web)).GetProperty("replied").GetBoolean());
         var message = Guid.NewGuid();
         Assert.Equal(HttpStatusCode.OK, (await web.PostAsJsonAsync($"{at}/messages", new { id = message, byEmail = true, text = " Yes " })).StatusCode);
