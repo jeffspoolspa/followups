@@ -12,6 +12,7 @@ internal sealed class FollowUpsInMemory : IFollowUps, IEvents
     private readonly List<Waiting> _waiting = [];
 
     public Task<FollowUp> Get(Guid id, CancellationToken cancel) => Task.FromResult(_saved.GetValueOrDefault(id) ?? throw new RuleBroken("There is no such follow-up."));
+    public Task<FollowUp?> ByLink(string linkKey, CancellationToken cancel) => Task.FromResult(_saved.Values.SingleOrDefault(f => f.LinkKey == linkKey));
     public Task<IReadOnlySet<Guid>> Known(IReadOnlyCollection<Guid> ids, CancellationToken cancel) => Task.FromResult<IReadOnlySet<Guid>>(ids.Where(_saved.ContainsKey).ToHashSet());
     public Task<IReadOnlyList<FollowUp>> Open(CancellationToken cancel) => Those(f => f.Status != IssueStatus.Resolved);
     public Task<IReadOnlyList<FollowUp>> Resolved(int most, CancellationToken cancel) => Those(f => f.Status == IssueStatus.Resolved);
@@ -22,8 +23,8 @@ internal sealed class FollowUpsInMemory : IFollowUps, IEvents
     {
         foreach (var f in followUps)
         {
-            _waiting.AddRange(f.TakeRaised().Where(e => e is FollowUpSubmitted or IssueChanged).Select(e => new Waiting(e.Id, e.GetType().Name, f.Id)));
-            _saved[f.Id] = FollowUp.Restore(f.Id, f.Version + 1, f.Customer, f.Visit, f.Technician, f.EquipmentOff, f.SplitFrom, f.Issues, f.History);
+            _waiting.AddRange(f.TakeRaised().Where(e => e is FollowUpSubmitted or IssueChanged or FollowUpSent).Select(e => new Waiting(e.Id, e.GetType().Name, f.Id)));
+            _saved[f.Id] = FollowUp.Restore(f.Id, f.Version + 1, f.Customer, f.Visit, f.Technician, f.EquipmentOff, f.SplitFrom, f.LinkKey, f.Issues, f.History);
         }
         return Task.CompletedTask;
     }

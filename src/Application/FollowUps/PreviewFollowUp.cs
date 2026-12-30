@@ -5,11 +5,21 @@ using Domain.FollowUps;
 
 namespace Application.FollowUps;
 
-/// <summary>Shows the office what the customer would be sent. Changes nothing.</summary>
-public sealed class PreviewFollowUp(IFollowUps followUps, ICatalogs catalogs)
+/// <summary>Shows the office what the customer would be sent, and the address on file for them. Changes nothing.</summary>
+public sealed class PreviewFollowUp(IFollowUps followUps, ICatalogs catalogs, ICustomers customers)
 {
-    public async Task<Notice> Run(Guid followUpId, CancellationToken cancel = default) =>
-        Notice.For(await followUps.Get(followUpId, cancel), (await catalogs.Get(cancel)).Issues);
+    public async Task<(Notice Notice, string? To)> Run(Guid followUpId, CancellationToken cancel = default)
+    {
+        var followUp = await followUps.Get(followUpId, cancel);
+        return (Notice.ToSend(followUp, (await catalogs.Get(cancel)).Issues), await OnFile(followUp.Customer, cancel));
+    }
+
+    /// <summary>Without it the preview still opens, and the office types the address.</summary>
+    private async Task<string?> OnFile(Customer customer, CancellationToken cancel)
+    {
+        try { return await customers.EmailOf(customer, cancel); }
+        catch (CantLookUp) { return null; }
+    }
 }
 
 /// <summary>What the customer reads, in the email and on the page its link opens. Both are made from this, so they always agree.
@@ -23,16 +33,39 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
     /// <summary>One estimate to answer, with every issue it fixes.</summary>
     /// <param name="Price">Before tax. Empty while the office still has to price it.</param>
     /// <param name="Taxed">Tax is added to some of it.</param>
-    public sealed record Item(Guid ActionId, string Name, string Reported, string NextStep, decimal? Price, bool Taxed);
+    /// <param name="Answer">The customer's, once they have given it.</param>
+    public sealed record Item(Guid ActionId, string Name, string Reported, string NextStep, decimal? Price, bool Taxed, Answer? Answer)
+    {
+        /// <summary>As the customer reads it, kept with their answer.</summary>
+        public string Words => $"{Name}. Reported: {Reported}. Recommended: {NextStep}, {PriceWords}.";
+        public string? PriceWords => Price is { } price ? price.ToString("$#,0.00", CultureInfo.InvariantCulture) + (Taxed ? " plus tax" : "") : null;
+    }
 
-    public static Notice For(FollowUp followUp, IssueCatalog catalog)
+    public IEnumerable<Item> Items => Groups.SelectMany(g => g.Items);
+
+    /// <summary>What the customer agrees to for the items they decline. One confirmation covers them all.</summary>
+    public static string Handling(int items) => $"You are responsible for handling {(items > 1 ? "these items" : "this item")}. Maintenance may be paused if equipment is not "
+        + "working, or if our technicians do not have all the materials they need on site to perform service.";
+
+    /// <summary>What would go out now.</summary>
+    public static Notice ToSend(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status == IssueStatus.ToReview);
+
+    /// <summary>What was sent and has no answer yet.</summary>
+    public static Notice ToAnswer(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status == IssueStatus.WaitingOnCustomer);
+
+    /// <summary>All that was sent, answered or not.</summary>
+    public static Notice Sent(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, i => i.Status != IssueStatus.ToReview);
+
+    public static Notice Whole(FollowUp followUp, IssueCatalog catalog) => For(followUp, catalog, _ => true);
+
+    private static Notice For(FollowUp followUp, IssueCatalog catalog, Func<Issue, bool> which)
     {
         var subtypes = catalog.Subtypes.ToDictionary(s => s.Id);
         var types = catalog.Types.ToDictionary(t => t.Id, t => t.Name);
         var groups =
             from issue in followUp.Issues
-            where issue is { Status: IssueStatus.ToReview, Action.Estimate: not null }
-            group issue by issue.Action into fixedBy
+            where issue.Action?.Estimate is not null && which(issue)
+            group issue by issue.Action! into fixedBy
             let first = subtypes[fixedBy.First().Entry.SubtypeId]
             group Shown(fixedBy.Key, [.. fixedBy], subtypes) by types[first.TypeId] into type
             select new Group(Sentence(type.Key), [.. type]);
@@ -46,7 +79,7 @@ public sealed record Notice(string AccountId, string? FirstName, DateOnly VisitD
         var estimate = action.Estimate!;
         return new(action.Id, Sentence(string.Join(", ", issues.Select(i => subtypes[i.Entry.SubtypeId].Name).Distinct())),
             Sentence(string.Join(", ", issues.Select(i => i.Entry.Name))), NextStep(action.Chosen, estimate),
-            estimate.NeedsPrice ? null : estimate.Total, estimate.Lines.Any(l => l.Taxed));
+            estimate.NeedsPrice ? null : estimate.Total, estimate.Lines.Any(l => l.Taxed), estimate.Outcome?.Answer);
     }
 
     /// <summary>An action without a template, such as an equipment replacement, only says what it is in the estimate's lines.</summary>

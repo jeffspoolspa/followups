@@ -20,6 +20,7 @@ public class CatalogApiTests : IAsyncDisposable
     private readonly Memory _catalogs = new();
     private readonly FollowUpsInMemory _followUps = new();
     private readonly VisitsInMemory _visits = new();
+    private MessagesInMemory? _messages;
     private readonly Supabase _supabase = new();
     private readonly WebApplicationFactory<Program> _app;
 
@@ -39,6 +40,8 @@ public class CatalogApiTests : IAsyncDisposable
             services.AddSingleton<IEvents>(_followUps);
             services.AddSingleton<IVisits>(_visits);
             services.AddSingleton<IPartsAndServices>(new ItemsInMemory());
+            services.AddSingleton<ICustomers>(new CustomersInMemory());
+            if (_messages is not null) services.AddSingleton<IMessages>(_messages);
             services.AddHttpClient<SupabaseAccounts>().ConfigurePrimaryHttpMessageHandler(() => _supabase);
         });
     });
@@ -283,6 +286,69 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal("7", lines[0].GetProperty("listed").GetProperty("id").GetString());
         Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("listed").ValueKind);
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/parts-and-services?words=pump")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_customer_answers_on_their_link_without_signing_in()
+    {
+        _messages = new();
+        var web = As(Office);
+        var (type, subtype, calcium, dead, clean, diagnose, template) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false, listed = new { system = "ION", kind = "item", id = "7" } } } });
+        await Save(web, 1, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" }, new { kind = "issue", id = dead, subtypeId = subtype, name = "Dead" },
+            new { kind = "action", id = clean, name = "Clean", needsEstimate = true, templateId = template }, new { kind = "action", id = diagnose, name = "Diagnose", needsEstimate = true, templateId = template },
+            new { kind = "matches", issueId = calcium, actionIds = new[] { clean } }, new { kind = "matches", issueId = dead, actionIds = new[] { diagnose } });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "SAMPLE, PAT", equipmentOff = false,
+            issues = new[] { new { catalogIssueId = calcium, note = "Private" }, new { catalogIssueId = dead, note = "" } } });
+        var shown = await Only(web);
+        Assert.Equal("pat@example.com", (await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/preview")).GetProperty("to").GetString());
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "send", to = "not an address" });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "send", to = " pat@example.com " });
+        await Change(web, await Only(web), HttpStatusCode.UnprocessableEntity, new { kind = "send", to = "pat@example.com" });
+
+        var link = $"/api/links/{Assert.Single(_messages.Links)}";
+        var customer = As(null);
+        Assert.Equal(HttpStatusCode.NotFound, (await customer.GetAsync("/api/links/guess")).StatusCode);
+        var page = await customer.GetStringAsync(link);
+        Assert.DoesNotContain("SAMPLE", page);
+        Assert.DoesNotContain("Private", page);
+        var ids = JsonDocument.Parse(page).RootElement.GetProperty("groups")[0].GetProperty("items").EnumerateArray().Select(i => i.GetProperty("actionId").GetGuid()).ToList();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await customer.PostAsJsonAsync(link, new { approved = new[] { ids[0] }, denied = Array.Empty<Guid>() })).StatusCode);
+        var answered = await customer.PostAsJsonAsync(link, new { approved = new[] { ids[0] }, denied = new[] { ids[1] } });
+        Assert.Equal(["Approved", "Denied"], (await answered.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("groups")[0].GetProperty("items").EnumerateArray().Select(i => i.GetProperty("answer").GetString()));
+
+        shown = await Only(web);
+        Assert.Equal("InProgress", shown.GetProperty("status").GetString());
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "phoned", actionId = ids[0], approved = false });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "phoned", actionId = ids[1], approved = true });
+        Assert.True((await Only(web)).GetProperty("actions")[1].GetProperty("outcome").GetProperty("byPhone").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_until_sending_is_set_up()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(web, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
+        var shown = await Only(web);
+        var answer = await web.PostAsJsonAsync($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}", new { version = shown.GetProperty("version").GetInt32(), change = new { kind = "send", to = "pat@example.com" } });
+        Assert.Equal("Sending to customers isn't turned on yet.", await Problem(answer));
+    }
+
+    private sealed class CustomersInMemory : ICustomers
+    {
+        public Task<string?> EmailOf(Customer customer, CancellationToken cancel) => Task.FromResult<string?>("pat@example.com");
+    }
+
+    private sealed class MessagesInMemory : IMessages
+    {
+        public List<string> Links { get; } = [];
+        public string? WhyNot(string to) => null;
+        public Task<bool> SendNotice(Guid key, string to, Application.FollowUps.Notice notice, string linkKey, CancellationToken cancel) { Links.Add(linkKey); return Task.FromResult(true); }
+        public Task TellOfficeNotSent(Guid key, Customer customer, string to, CancellationToken cancel) => Task.CompletedTask;
     }
 
     private sealed class ItemsInMemory : IPartsAndServices

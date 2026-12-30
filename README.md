@@ -5,7 +5,8 @@ Follow-ups from a pool visit, from the issues a technician finds to how each one
 ## The new app
 
 Online for the office, beside the live approval page until the switch. So far the office edits the catalogs, adds follow-ups and
-reviews them, and looks up visits, parts and services in ION. Nothing is sent to a customer or changed in ION yet.
+reviews them, looks up visits, parts and services in ION, and sends a follow-up to the customer, who approves or declines
+each item on their own page (`/r/…` in `web`, no sign-in). Nothing is changed in ION yet: the office makes the work orders.
 
 A workflow ends by saving its events. `src/Application/StartsOn.cs` says which workflow each one starts: it runs right after a
 save, and `EventWorker` tries again every half minute for any that failed.
@@ -32,6 +33,10 @@ It needs these, and makes its tables in the `followups` schema when it starts:
 | `Supabase__PublishableKey` | Its publishable key |
 | `Ion__Url` | ionservice's address, `https://….up.railway.app/` |
 | `Ion__Key` | A key for ionservice (secret). Without these two only the lookups fail |
+| `Comms__Url`, `Comms__Key` | commsservice's address, and a key for it (secret) |
+| `Comms__Office` | Who is told when a customer's email didn't go |
+| `Comms__Pages` | The address customers open their links on. It must open without a Vercel login. Nothing can be sent until these four are set |
+| `Comms__OnlyTo` | While trying it out: the only addresses a follow-up can go to, separated by commas. Leave it out to send to anyone |
 | `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
 | `Technicians__Emails` | Who else can use the technicians' form (`/api/form`), separated by commas. `@example.com` lets in every account there. Without it, only the office can |
 

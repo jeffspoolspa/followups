@@ -6,10 +6,10 @@ export type Issue = Named & {
   catalogIssueId: string; subtype: string; note: string; photos: string[]; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
   needsMatch: boolean; canReopen: boolean;
 };
-export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean };
+export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
-  issues: Issue[]; actions: Action[]; notes: { id: string; at: string; by: string; text: string }[];
+  issues: Issue[]; actions: Action[]; readOut: string; notes: { id: string; at: string; by: string; text: string }[];
   timeline: { id: string; at: string; by: string; said: string }[];
 };
 
@@ -22,7 +22,9 @@ export type Change =
   | { kind: 'estimate'; actionId: string; lines: Line[] }
   | { kind: 'split'; issueIds: string[] }
   | { kind: 'note'; text: string }
-  | { kind: 'visit'; visitId: string };
+  | { kind: 'visit'; visitId: string }
+  | { kind: 'send'; to: string }
+  | { kind: 'phoned'; actionId: string; approved: boolean };
 
 export type Visit = { id: string; date: string; technician: string };
 export type FoundVisit = Visit & { work: string };
@@ -33,18 +35,22 @@ export type VisitLog = {
   readings: { label: string; value: string }[]; chemicals: { name: string; quantity: number }[]; photos: { url: string; thumbnail: string }[];
 };
 
-/** What the customer would be sent (src/Application/FollowUps/PreviewFollowUp.cs). */
-export type Item = { actionId: string; name: string; reported: string; nextStep: string; price: number | null; taxed: boolean };
-export type Notice = { accountId: string; visitDate: string; technician: string | null; groups: { type: string; items: Item[] }[] };
-export type Preview = { email: { subject: string; html: string }; page: Notice };
+/** What the customer reads (src/Presentation/Customers/CustomerApi.cs). An item has an answer once they have given it. */
+export type Item = { actionId: string; name: string; reported: string; nextStep: string; price: number | null; taxed: boolean; answer: 'Approved' | 'Denied' | null };
+export type Notice = { accountId: string; visitDate: string; technician: string | null; handlingOne: string; handlingMany: string; groups: { type: string; items: Item[] }[] };
+/** `to` is the address on file, if it could be looked up. */
+export type Preview = { email: { subject: string; html: string }; page: Notice; to: string | null };
 
 export const stages: Record<Status, string> = { ToReview: 'To review', WaitingOnCustomer: 'Waiting on customer', InProgress: 'In progress', Resolved: 'Resolved' };
 export const resolutions = {
   Fixed: 'Fixed', CustomerHandling: 'Customer is handling it', NoActionNeeded: 'No action needed', NotAnIssue: 'Not an issue', ClosedByOffice: 'Closed by the office',
 };
 
-/** What the office has to do before it can go to the customer. */
+/** What the list says the office still has to do. */
 export const missing = (f: FollowUp) => f.issues.some(i => i.needsMatch) ? 'Needs an action' : f.status === 'ToReview' && f.actions.some(a => a.needsPrice) ? 'Needs a price' : null;
+
+/** Why it can’t go to the customer yet. */
+export const unsendable = (f: FollowUp) => missing(f) ?? (f.actions.some(a => a.needsPicking) ? 'Every estimate line needs picking from the list' : null);
 
 /** An office account's email reads as a name, as the notes from Airtable do. */
 export const who = (by: string) => by.includes('@') ? by[0]!.toUpperCase() + by.slice(1, by.indexOf('@')) : by;

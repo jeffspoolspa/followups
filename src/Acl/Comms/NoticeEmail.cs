@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using Application.FollowUps;
 using Stubble.Core.Builders;
 
-namespace Infrastructure.Email;
+namespace Acl.Comms;
 
 /// <summary>The email a follow-up goes out as.</summary>
 public sealed record NoticeEmail(string Subject, string Html)
@@ -37,7 +37,7 @@ public sealed record NoticeEmail(string Subject, string Html)
         ["name"] = item.Name,
         ["reported"] = item.Reported,
         ["next_step"] = item.NextStep,
-        ["price"] = item.Price is { } price ? price.ToString("$#,0.00", CultureInfo.InvariantCulture) + (item.Taxed ? " plus tax" : "") : null,
+        ["price"] = item.PriceWords,
         ["details"] = null,
     };
 

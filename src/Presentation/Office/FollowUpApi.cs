@@ -6,8 +6,9 @@ using Application.Ports;
 using Domain.Catalogs;
 using Domain.Events;
 using Domain.FollowUps;
-using Infrastructure.Email;
+using Acl.Comms;
 using Infrastructure.Workers;
+using Presentation.Customers;
 using Presentation.SignIn;
 
 namespace Presentation.Office;
@@ -28,8 +29,8 @@ internal static class FollowUpApi
 
         app.MapGet("/api/follow-ups/{id:guid}/preview", async (Guid id, PreviewFollowUp preview, CancellationToken cancel) =>
         {
-            var notice = await preview.Run(id, cancel);
-            return new { Email = NoticeEmail.For(notice, "#"), Page = notice };   // there is no link until it is sent
+            var (notice, to) = await preview.Run(id, cancel);
+            return new { Email = NoticeEmail.For(notice, "#"), Page = CustomerApi.Shown(notice), To = to };   // there is no link until it is sent
         }).AddEndpointFilter(Refusals.Say);
 
         app.MapGet("/api/follow-ups/{id:guid}/visits", async (Guid id, FindVisits find, CancellationToken cancel) =>
@@ -68,6 +69,8 @@ internal static class FollowUpApi
     [JsonDerivedType(typeof(Split), "split")]
     [JsonDerivedType(typeof(Note), "note")]
     [JsonDerivedType(typeof(Link), "visit")]
+    [JsonDerivedType(typeof(Send), "send")]
+    [JsonDerivedType(typeof(Phoned), "phoned")]
     public abstract record Change
     {
         public abstract Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel);
@@ -133,6 +136,25 @@ internal static class FollowUpApi
         }
     }
 
+    public sealed record Send(string To) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<SendToCustomer>().Run(opened, To.Trim(), stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
+    /// <summary>What the customer said on the phone.</summary>
+    public sealed record Phoned(Guid ActionId, bool Approved) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<RecordOutcome>().ByPhone(opened, ActionId, Approved ? Answer.Approved : Answer.Denied, stamp, cancel);
+            return opened.FollowUpId;
+        }
+    }
+
     private static object Shown(FollowUp f, IssueCatalog catalog) => new
     {
         f.Id, f.Version, f.Customer, Visit = f.Visit is { } v ? new { v.Link.Id, v.Date, v.Technician } : null, f.Technician, f.EquipmentOff, Status = f.Status.ToString(),
@@ -142,7 +164,9 @@ internal static class FollowUpApi
             i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note, Photos = i.Photos.Select(p => p.Key),
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen,
         }),
-        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true }),
+        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true,
+            Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null }),
+        ReadOut = Notice.Handling(1),   // the office reads this to a customer who declines by phone
         Notes = f.Timeline.OfType<NoteAdded>().Reverse().Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, e.Text }),
         Timeline = f.Timeline.Where(e => e is not NoteAdded).Select(e => new { e.Id, e.Stamp.At, e.Stamp.By, Said = Said(e, f) }),
     };

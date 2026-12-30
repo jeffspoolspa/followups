@@ -31,6 +31,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
 | Linked record | Record | A pointer to a record in another system: the work order an action's estimate became, its task, the visit a follow-up came from, or the listed item an estimate line was picked from. |
 | Notice | View | What the customer reads: the visit, and each item with what was reported, the next step and the price. The email and the page its link opens are both made from it. It never holds the technician's or the office's notes. |
+| Customer link | Record | The one address that opens a sent follow-up's page. It ends in a long random key, which is all that lets the customer in, so it holds no name or account number. |
 | Resolution | Record | How an issue ended. |
 | Office note | Event | What the office wrote on a follow-up, such as a call with the customer, with who and when. The technician's own words stay on the issue. |
 | History | Record | The domain events of one follow-up or one issue, in order, with who and when. The follow-up keeps what happened to the submission as a whole, and each issue keeps what happened to it. |
@@ -65,10 +66,10 @@ in one transaction, and are its history.
 |---|---|---|---|
 | FollowUpSubmitted | Follow-up | SubmitFollowUp | ProposeActions |
 | FollowUpSplit | Follow-up, both of them | SplitFollowUp | Nothing |
-| FollowUpSent | Follow-up | SendToCustomer | Nothing, the customer answers |
+| FollowUpSent | Follow-up | SendToCustomer | EmailNotice |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | VisitLinked | Follow-up | LinkVisit | Nothing |
-| NoteAdded | Follow-up | AddNote, ImportFollowUps | Nothing |
+| NoteAdded | Follow-up | AddNote, ImportFollowUps, EmailNotice when an email didn't go | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
 | EstimateEdited | Issue | EditEstimate | Nothing |
 | IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
@@ -131,15 +132,23 @@ Starts when the office writes a note on a follow-up, at any stage. It changes no
 
 ### PreviewFollowUp
 
-Starts when the office opens the preview of a follow-up that is to review. It makes the notice and shows it as the email and the page. It changes nothing, so it can be opened before every price is in.
+Starts when the office opens the preview of a follow-up that is to review. It makes the notice and shows it as the email and the page, with the customer's email address from ION. It changes nothing, so it can be opened before every price is in.
 
 ### SendToCustomer
 
-Starts when the office presses Send. The whole follow-up goes out as one link, and it can't be unsent. From then on catalog changes no longer reach it.
+Starts when the office presses Send, after checking the address. The whole follow-up goes out as one link, and it can't be unsent. From then on catalog changes no longer reach it.
+
+### EmailNotice
+
+Starts on FollowUpSent, and emails the notice with the customer link. It is tried again until it goes, always with the same key, so the customer never gets a second email. If the address is refused, the office gets an email and a note on the follow-up, and takes the answers by phone.
+
+### OpenLink
+
+Starts when the customer opens their link. It shows the notice with the answers given so far, and changes nothing.
 
 ### RecordOutcome
 
-Starts when the customer submits the page, or staff record a phone answer. Each outcome answers one estimate and raises one event, and the follow-up updates the issues that event covers. EstimateApproved moves the action and its issues to in progress. EstimateDenied resolves its issues as customer handling. The follow-up is resolved once all its issues are, so here only when nothing was approved. A customer who declined can still accept later: the new outcome moves the issues to in progress, and both stay in the history. One confirmation covers everything denied.
+Starts when the customer submits the page, which answers everything still waiting at once, or staff record a phone answer to one estimate. Each outcome keeps exactly what the customer was shown. Each outcome answers one estimate and raises one event, and the follow-up updates the issues that event covers. EstimateApproved moves the action and its issues to in progress. EstimateDenied resolves its issues as customer handling. The follow-up is resolved once all its issues are, so here only when nothing was approved. A customer who declined can still accept later: the new outcome moves the issues to in progress, and both stay in the history. One confirmation covers everything denied.
 
 ### CarryOutActions
 

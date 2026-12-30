@@ -1,3 +1,4 @@
+using Application.FollowUps;
 using Application.Ports;
 using Domain;
 
@@ -11,6 +12,7 @@ internal static class Refusals
         try { return await next(context); }
         catch (RuleBroken broken) { return Because(broken, StatusCodes.Status422UnprocessableEntity); }
         catch (Exception moved) when (moved is CatalogMoved or FollowUpMoved) { return Because(moved, StatusCodes.Status409Conflict); }
+        catch (NoSuchLink none) { return Because(none, StatusCodes.Status404NotFound); }
         catch (CantLookUp down) { return Because(down, StatusCodes.Status503ServiceUnavailable); }
     }
 

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Stubble.Core" Version="1.10.8" />
+    <EmbeddedResource Include="Comms\notice.html" LogicalName="notice.html" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Application\Application.csproj" />
   </ItemGroup>
 </Project>

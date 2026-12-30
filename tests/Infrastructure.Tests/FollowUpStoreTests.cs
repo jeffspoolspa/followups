@@ -24,18 +24,19 @@ public class FollowUpStoreTests : IAsyncLifetime
         Light = new(Guid.NewGuid(), SaltCell.Id, "Check cell light on"),
         Cracked = new(Guid.NewGuid(), SaltCell.Id, "Cracked"),
         Old = new(Guid.NewGuid(), SaltCell.Id, "Getting old", NeedsAction: false);
-    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false)]);
+    private static readonly EstimateTemplate CleanLines = new(Guid.NewGuid(), "Clean", [new("Clean", 1, 50, false, new("ION", "item", "7"))]);
     private static readonly CatalogAction Clean = new(Guid.NewGuid(), "Clean", Template: CleanLines), Replace = new(Guid.NewGuid(), "Replace the cell");
 
     private readonly CatalogStore _catalogs = new(FollowUpsDb.Options(Connection));
     private readonly FollowUpStore _followUps = new(FollowUpsDb.Options(Connection));
     private readonly EventStore _events = new(FollowUpsDb.Options(Connection));
+    private readonly MessagesInMemory _messages = new();
     private readonly StartsOn _starts;
     private readonly ReviewFollowUp _review;
 
     public FollowUpStoreTests()
     {
-        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System));
+        _starts = new(_events, new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, TimeProvider.System), new(_followUps, _catalogs, _messages, TimeProvider.System));
         _review = new(_followUps, _catalogs);
     }
 
@@ -190,5 +191,73 @@ public class FollowUpStoreTests : IAsyncLifetime
         Assert.Empty(await _followUps.Open(default));
         Assert.IsType<FollowUpResolved>(Assert.Single(await _followUps.Resolved(10, default)).History[^1]);
         await Assert.ThrowsAsync<RuleBroken>(() => _followUps.Get(Guid.NewGuid(), default));
+    }
+
+    [Fact]
+    public async Task Sending_emails_once_and_the_link_takes_every_answer_at_once()
+    {
+        var submission = new Submission(new("7", "SAMPLE, PAT"), null, "Alex", false, [new(Calcium.Id, "", []), new(Light.Id, "", [])]);
+        var id = await new SubmitFollowUp(_followUps, _catalogs).Run(submission, Office);
+        await _starts.Run();
+        var send = new SendToCustomer(_followUps, _messages);
+        await send.Run(new(id, (await _followUps.Get(id, default)).Version), "pat@example.com", Office);
+
+        _messages.Down = true;
+        await Assert.ThrowsAsync<AggregateException>(() => _starts.Run());
+        _messages.Down = false;
+        await _starts.Run();
+        await _starts.Run();
+        var (key, to, notice, link) = Assert.Single(_messages.Sent);
+        var sent = await _followUps.Get(id, default);
+        Assert.Equal((sent.History.OfType<FollowUpSent>().Single().Id, "pat@example.com", sent.LinkKey), (key, to, link));
+        Assert.Equal(IssueStatus.WaitingOnCustomer, sent.Status);
+        Assert.True(link.Length > 40);
+
+        var record = new RecordOutcome(_followUps, _catalogs);
+        var action = Assert.Single(notice.Items).ActionId;
+        await Assert.ThrowsAsync<NoSuchLink>(() => record.ByLink("guess", [action], [], Office.At));
+        await Assert.ThrowsAsync<RuleBroken>(() => record.ByLink(link, [], [], Office.At));
+        await record.ByLink(link, [], [action], Office.At);
+        var answered = await _followUps.Get(id, default);
+        Assert.Equal(IssueStatus.Resolved, answered.Status);
+        var outcome = answered.Actions[0].Estimate!.Outcome!;
+        Assert.Equal((Answer.Denied, RecordOutcome.Customer, Channel.Link), (outcome.Answer, outcome.By, outcome.How));
+        Assert.Equal($"Salt cell. Reported: Calcium build-up, check cell light on. Recommended: Clean, $50.00.\n{Notice.Handling(1)}", outcome.Shown);
+        await Assert.ThrowsAsync<RuleBroken>(() => record.ByLink(link, [action], [], Office.At));   // the link has nothing left to answer
+
+        await record.ByPhone(new(id, answered.Version), action, Answer.Approved, Office);
+        Assert.Equal((IssueStatus.InProgress, Answer.Approved), ((await _followUps.Get(id, default)).Status, Assert.Single((await new OpenLink(_followUps, _catalogs).Run(link)).Items).Answer));
+    }
+
+    [Fact]
+    public async Task A_refused_address_is_told_to_the_office_and_noted_once()
+    {
+        var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("7", "SAMPLE, PAT"), null, null, false, [new(Calcium.Id, "", [])]), Office);
+        await _starts.Run();
+        _messages.Refuse = true;
+        await new SendToCustomer(_followUps, _messages).Run(new(id, (await _followUps.Get(id, default)).Version), "pat@example.com", Office);
+        await _starts.Run();
+        await _starts.Run();
+        Assert.Equal(1, _messages.Told);
+        Assert.Contains("didn't go", Assert.Single((await _followUps.Get(id, default)).History.OfType<NoteAdded>()).Text);
+    }
+
+    private sealed class MessagesInMemory : IMessages
+    {
+        public List<(Guid Key, string To, Notice Notice, string Link)> Sent { get; } = [];
+        public int Told { get; private set; }
+        public bool Down { get; set; }
+        public bool Refuse { get; set; }
+
+        public string? WhyNot(string to) => null;
+
+        public Task<bool> SendNotice(Guid key, string to, Notice notice, string linkKey, CancellationToken cancel)
+        {
+            if (Down) throw new HttpRequestException();
+            if (!Refuse) Sent.Add((key, to, notice, linkKey));
+            return Task.FromResult(!Refuse);
+        }
+
+        public Task TellOfficeNotSent(Guid key, Customer customer, string to, CancellationToken cancel) { Told++; return Task.CompletedTask; }
     }
 }
