@@ -108,7 +108,6 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
         var words = way switch
         {
             Way.Text => whole.Body,
-            Way.Email when item.Reason == Notice => null,   // long, and its subject says what it is
             Way.Email => EmailWords.In(whole.Text, whole.Html),
             _ => whole.Digest?.Summary,
         };

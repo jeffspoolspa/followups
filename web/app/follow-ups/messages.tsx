@@ -4,7 +4,7 @@ import { Button } from '@/app/button';
 import { firstWay, isEmail, moment, spoken, type Draft, type FollowUp, type Said, type Talk } from '@/lib/follow-ups';
 import { talk as read } from './actions';
 
-const LONG = 500;
+const LONG = 1000;
 
 /** What passed between us and the customer since this was sent, read live, and a box to write to them. Emails and texts each show by themselves. */
 export function Messages({ followUp: f, draft, write, send, waiting, opened, seen }: {
@@ -62,6 +62,7 @@ function One({ said: m }: { said: Said }) {
   return <li className={m.fromCustomer ? '' : 'us'}>
     <div className="bubble">
       {m.call && <b>{spoken(m)}</b>}
+      {m.way === 'Email' && m.text && m.subject && !/^re:/i.test(m.subject) && <b>{m.subject}</b>}
       {m.text ? <p>{long && !all ? `${m.text.slice(0, LONG).trimEnd()}…` : m.text}</p> : !m.call && <p>{m.way === 'Text' ? 'A picture or an empty text' : m.subject ?? 'An empty email'}</p>}
       {long && <button type="button" className="text" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
     </div>

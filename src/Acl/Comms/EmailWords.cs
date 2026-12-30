@@ -26,7 +26,8 @@ public static partial class EmailWords
     [GeneratedRegex(@"^[> ]*On [^\n]*\d[^\n]*(\n[^\n]*)?wrote:[ ]*$|^-{2,} ?Original Message ?-{2,}|^_{10,}\s*\nFrom: |^From: [^\n]+\n(Sent|Date): |^>", RegexOptions.Multiline | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex Quoted();
 
-    [GeneratedRegex(@"<(style|script|head|blockquote)\b.*?</\1\s*>", RegexOptions.Singleline | RegexOptions.IgnoreCase, 1000)]
+    /// <summary>What a mail app doesn't show, such as the line that is only for the inbox list.</summary>
+    [GeneratedRegex(@"<(style|script|head|blockquote)\b.*?</\1\s*>|<(\w+)\b[^>]*\bdisplay:\s*none[^>]*>.*?</\2\s*>|<!--.*?-->", RegexOptions.Singleline | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex Hidden();
 
     [GeneratedRegex(@"\s+")]

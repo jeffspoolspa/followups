@@ -44,7 +44,7 @@ public class CommsConversationTests
             ["/v1/communications?thread=e0&channel=email&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(email, notice),
             ["reference="] = Page(),
             ["/v1/communications?phone=%28912%29%20555-0142&channel=call&since=2026-12-29T15%3A00%3A00.0000000%2B00%3A00&limit=20"] = Page(ringing, call),
-            ["/v1/communications/e0"] = One(notice, new { html = "<p>All of the notice</p>" }),
+            ["/v1/communications/e0"] = One(notice, new { html = "<div style=\"display:none;max-height:0\">Preview</div><p>All of the notice</p>" }),
             ["/v1/communications/t0"] = One(ours, new { body = "Items reported" }),
             ["/v1/communications/t1"] = One(text, new { body = "Thursday?" }),
             ["/v1/communications/t2"] = One(typed, new { body = "Yes" }),
@@ -58,7 +58,7 @@ public class CommsConversationTests
         Assert.Equal(
         [
             new("t0", Way.Text, Sent, false, "Items reported", null, Delivery.Taken),
-            new("e0", Way.Email, Sent.AddMinutes(1), false, null, "Items reported", Delivery.Taken),   // its subject says enough
+            new("e0", Way.Email, Sent.AddMinutes(1), false, "All of the notice", "Items reported", Delivery.Taken),
             new("e1", Way.Email, Sent.AddMinutes(3), true, "Go ahead.", "Re: Items", null),
             new("t1", Way.Text, Sent.AddMinutes(5), true, "Thursday?", null, null),
             new("t2", Way.Text, Sent.AddMinutes(6), false, "Yes", null, Delivery.Refused),
