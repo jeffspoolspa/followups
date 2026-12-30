@@ -79,3 +79,9 @@ summary{font-weight:600;cursor:pointer}.history{list-style:none;margin:10px 0 0;
 .row .top b{color:var(--ink);font-size:15px}.top .bad{flex:none}[aria-label^="Change "] svg{stroke-width:3.5}
 .notes{margin-top:4px}.notes li{grid-template-columns:60px 1fr auto}.notes span{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:820px){.history li{grid-template-columns:1fr}.end #find{flex:1 0 100%}}
+.part{display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 14px;padding:8px 0}.part .issue{padding:0}.part .issue+.issue{margin-top:12px}.card .part>h3,.subject span{margin:0;font-size:14px;line-height:22px;font-weight:600;color:var(--soft)}.part b{font-weight:600}.part strong.bad{display:block}.part form{margin:0}
+.stages{display:flex;flex-wrap:wrap;gap:4px;padding:12px 4px 10px}.stages button{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 14px;border-radius:20px;font-size:14px;font-weight:600;color:var(--soft);white-space:nowrap}.stages button:hover{background:var(--field)}.stages [aria-pressed=true]{background:var(--ink)!important;color:#fff}
+.count{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#e2e2e2;color:var(--ink);font-size:13px;line-height:1}
+.write{display:flex;align-items:flex-end;gap:10px}.write textarea{flex:1;background:var(--field)}
+.previewing{align-items:center}.previewing .views button{padding:0 20px}.subject{margin:0 0 10px;font-weight:600}.subject span{margin-right:8px}.email{display:block;width:100%;border:0;border-radius:22px;pointer-events:none}
+@media(max-width:820px){.part{grid-template-columns:1fr}}

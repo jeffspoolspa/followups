@@ -27,6 +27,7 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Estimate | Record | The parts and services that fulfill one action, with their prices. The customer approves or denies it, and once approved it becomes one work order. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it, and it can still change to approved. |
 | Linked record | Record | The id of an action's record in another system: the work order its estimate became, or its task. |
+| Notice | View | What the customer reads: the visit, and each item with what was reported, the next step and the price. The email and the page its link opens are both made from it. It never holds the technician's or the office's notes. |
 | Resolution | Record | How an issue ended. |
 | Office note | Event | What the office wrote on a follow-up, such as a call with the customer, with who and when. The technician's own words stay on the issue. |
 | History | Record | The domain events of one follow-up or one issue, in order, with who and when. The follow-up keeps what happened to the submission as a whole, and each issue keeps what happened to it. |
@@ -63,7 +64,7 @@ in one transaction, and are its history.
 | FollowUpSplit | Follow-up, both of them | SplitFollowUp | Nothing |
 | FollowUpSent | Follow-up | SendToCustomer | Nothing, the customer answers |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
-| NoteAdded | Follow-up | ImportFollowUps | Nothing |
+| NoteAdded | Follow-up | AddNote, ImportFollowUps | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | Nothing, the office reviews |
 | EstimateEdited | Issue | EditEstimate | Nothing |
 | IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
@@ -107,6 +108,14 @@ Starts when the office adds or changes the parts, services or prices on an estim
 ### SplitFollowUp
 
 Starts when the office moves one or more issues into their own follow-up, to track them separately. Only issues still to review can move. They keep their notes, photos, proposed actions and history, so the lookup doesn't run again.
+
+### AddNote
+
+Starts when the office writes a note on a follow-up, at any stage. It changes nothing else.
+
+### PreviewFollowUp
+
+Starts when the office opens the preview of a follow-up that is to review. It makes the notice and shows it as the email and the page. It changes nothing, so it can be opened before every price is in.
 
 ### SendToCustomer
 

@@ -1,21 +1,25 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { IconButton } from '@/app/icon-button';
 import { Lines } from '@/app/lines';
 import { money, type Book } from '@/lib/catalog';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
-import { day, moment, resolutions, stages, type Action, type Change, type FollowUp, type Issue } from '@/lib/follow-ups';
+import { day, missing, moment, resolutions, stages, who, type Action, type Change, type FollowUp, type Issue, type Preview } from '@/lib/follow-ups';
+import { preview } from './actions';
 import { IssuePicker } from './issue-picker';
+import { Previewed } from './previewed';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
 /** One follow-up. Each action is shown once, with the issues it fixes. */
-export function Detail({ followUp: f, book, busy, said, send, typing, close, closeName }: {
-  followUp: FollowUp; book: Book; busy: boolean; said?: string; send: (change: Change) => void; typing: (on: boolean) => void; close: () => void; closeName: string;
+export function Detail({ followUp: f, book, busy, said, note, write, send, typing, close, closeName }: {
+  followUp: FollowUp; book: Book; busy: boolean; said?: string; note: string; write: (note: string) => void; send: (change: Change) => void; typing: (on: boolean) => void; close: () => void; closeName: string;
 }) {
   const [doing, setDoing] = useState<Doing>();
   const [problem, setProblem] = useState<string | null>(null);
+  const [seen, setSeen] = useState<Preview>();
+  const [opening, startOpening] = useTransition();
   const start = (to?: Doing) => { setDoing(to); setProblem(null); typing(to?.kind === 'estimate'); };
   const splitting = doing?.kind === 'split' ? doing.issueIds : null;
 
@@ -50,11 +54,10 @@ export function Detail({ followUp: f, book, busy, said, send, typing, close, clo
     const editable = stage.status === 'ToReview' && a.lines;
     return (
       <section key={a.id} className="card">
-        <div className="top"><h3>{a.name}</h3>
-          {a.needsPrice ? <strong className="bad">Needs a price</strong> : a.total !== null && <strong>{money(a.total)}</strong>}</div>
         {stage.status !== f.status && <p className="hint">{stage.resolution ? resolutions[stage.resolution] : stages[stage.status]}</p>}
-        <ul>{issues.map(issue)}</ul>
-        {editing ? <form onSubmit={e => {
+        <div className="part"><h3>{issues.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{issues.map(issue)}</ul></div>
+        <div className="part"><h3>Action</h3><b>{a.name}</b></div>
+        {a.lines && <div className="part"><h3>Estimate</h3><div>{editing ? <form onSubmit={e => {
           e.preventDefault();
           const wrong = unreadableLine(editing.lines);
           setProblem(wrong);
@@ -62,12 +65,18 @@ export function Detail({ followUp: f, book, busy, said, send, typing, close, clo
         }}>
           <Lines lines={editing.lines} change={lines => { setDoing({ ...editing, lines }); setProblem(null); }} />
           <div className="foot"><button className="pill dark" disabled={busy}>Save estimate</button><button type="button" className="pill gray" onClick={() => start()}>Cancel</button><span role="status" className="bad">{problem ?? said}</span></div>
-        </form> : editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
-          onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines!.length ? 'Edit estimate' : 'Add parts and services'}</button>}
+        </form> : <>
+          {a.needsPrice && <strong className="bad">Needs a price</strong>}
+          {a.lines.map((l, n) => <div key={n} className="top"><span>{l.item}{l.quantity > 1 && ` × ${l.quantity}`}</span><b>{money(l.quantity * l.price)}{l.taxed && ' plus tax'}</b></div>)}
+          {a.lines.length > 1 && a.total !== null && <div className="top"><span>Total before tax</span><b>{money(a.total)}</b></div>}
+          {editable && !splitting && <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'}
+            onClick={() => start({ kind: 'estimate', actionId: a.id, lines: a.lines!.length ? typed(a.lines!) : [newLine()] })}>{a.lines.length ? 'Edit estimate' : 'Add parts and services'}</button>}
+        </>}</div></div>}
       </section>);
   };
 
   const unmatched = f.issues.filter(i => i.needsMatch), closed = f.issues.filter(i => !i.actionId && !i.needsMatch);
+  if (seen) return <Previewed seen={seen} missing={missing(f)} back={() => setSeen(undefined)} />;
   return <>
     <button type="button" className="back" onClick={close}>{closeName}</button>
     <div className="top"><h2>{f.customer.name}</h2>{f.equipmentOff && <strong className="bad">Equipment off</strong>}</div>
@@ -78,21 +87,32 @@ export function Detail({ followUp: f, book, busy, said, send, typing, close, clo
     </dl>
     {f.actions.map(card)}
     {unmatched.length > 0 && <section className="card">
-      <div className="top"><h3>Needs an action</h3><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog</Link></div>
-      <ul>{unmatched.map(issue)}</ul>
+      <div className="part"><h3>{unmatched.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{unmatched.map(issue)}</ul></div>
+      <div className="part"><h3>Action</h3><div><strong className="bad">Needs an action</strong><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog</Link></div></div>
     </section>}
     {(['NotAnIssue', 'NoActionNeeded', 'ClosedByOffice'] as const).map(r => {
       const those = closed.filter(i => i.resolution === r);
       return those.length > 0 && <section key={r} className="card"><h3>{resolutions[r]}</h3><ul>{those.map(issue)}</ul></section>;
     })}
+    {!splitting && f.actions.some(a => a.lines && f.issues.some(i => i.actionId === a.id && i.status === 'ToReview')) && <div className="foot">
+      <button type="button" className="pill gray" disabled={busy || opening || doing?.kind === 'estimate'} onClick={() => startOpening(async () => {
+        const answer = await preview(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
+        if ('problem' in answer) setProblem(answer.problem); else setSeen(answer.got);
+      })}>{opening ? 'Opening preview' : 'Preview email and page'}</button>
+      {doing?.kind !== 'estimate' && problem && <span role="alert" className="bad">{problem}</span>}
+    </div>}
     {splitting && <div className="foot">
       <button type="button" className="pill dark" disabled={busy || !splitting.length || splitting.length === f.issues.length} onClick={() => send({ kind: 'split', issueIds: splitting })}>Split into a new follow-up</button>
       <button type="button" className="pill gray" onClick={() => start()}>Cancel</button>
       {splitting.length === f.issues.length && <span className="hint-inline">At least one issue has to stay here.</span>}
     </div>}
     {doing?.kind !== 'estimate' && said && <p role="alert" className="bad">{said}</p>}
-    {f.notes.length > 0 && <section><h3>Office notes</h3>
-      <ol className="history notes">{f.notes.map(n => <li key={n.id}><time dateTime={n.at}>{day(n.at)}</time><span>{n.text}</span><span className="by">{n.by}</span></li>)}</ol></section>}
-    <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}</span><span className="by">{e.by}</span></li>)}</ol></details>
+    <section><h3>Office notes</h3>
+      <form className="write" onSubmit={e => { e.preventDefault(); send({ kind: 'note', text: note }); }}>
+        <textarea className="f" rows={2} aria-label="New note" placeholder="Write a note" value={note} onChange={e => write(e.target.value)} />
+        <button className="pill gray" disabled={busy || !note.trim() || doing?.kind === 'estimate'}>Add note</button>
+      </form>
+      {f.notes.length > 0 && <ol className="history notes">{f.notes.map(n => <li key={n.id}><time dateTime={n.at}>{day(n.at)}</time><span>{n.text}</span><span className="by">{who(n.by)}</span></li>)}</ol>}</section>
+    <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}</span><span className="by">{who(e.by)}</span></li>)}</ol></details>
   </>;
 }

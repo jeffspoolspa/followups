@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import type { Book, Edit } from './catalog';
-import type { Change, FollowUp, New } from './follow-ups';
+import type { Change, FollowUp, New, Preview } from './follow-ups';
 import { needed } from './needed';
 import { supabase } from './supabase';
 
@@ -14,6 +14,7 @@ export const catalog = (save?: { version: number; edits: Edit[] }) => call<Book>
 export const followUps = (resolved: boolean) => call<FollowUp[]>(`/api/follow-ups?resolved=${resolved}`);
 export const addFollowUp = (added: New) => call<{ id: string }>('/api/follow-ups', added);
 export const changeFollowUp = (id: string, version: number, change: Change) => call<{ id: string }>(`/api/follow-ups/${encodeURIComponent(id)}`, { version, change });
+export const previewFollowUp = (id: string) => call<Preview>(`/api/follow-ups/${encodeURIComponent(id)}/preview`);
 export const importFile = (file: object) => call<{ added: number; already: number }>('/api/import', file);
 
 /** Asks the API as the person signed in. It checks the token and who it belongs to. */

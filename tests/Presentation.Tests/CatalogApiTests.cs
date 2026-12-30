@@ -173,12 +173,21 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal(["Submitted", "Proposed Clean for Calcium"], shown.GetProperty("timeline").EnumerateArray().Select(e => e.GetProperty("said").GetString()));
 
         await Change(web, shown, HttpStatusCode.OK, new { kind = "estimate", actionId = shown.GetProperty("actions")[0].GetProperty("id").GetGuid(), lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false } } });
+        var preview = await web.GetFromJsonAsync<JsonElement>($"/api/follow-ups/{shown.GetProperty("id").GetGuid()}/preview");
+        var item = preview.GetProperty("page").GetProperty("groups")[0].GetProperty("items")[0];
+        Assert.Equal(("Salt cell", "Calcium", 50), (item.GetProperty("name").GetString(), item.GetProperty("reported").GetString(), item.GetProperty("price").GetDecimal()));
+        Assert.Contains("$50.00<", preview.GetProperty("email").GetProperty("html").GetString());
+        Assert.DoesNotContain("White flakes", preview.ToString());
         await Change(web, shown, HttpStatusCode.Conflict, new { kind = "dismiss", issueId = shown.GetProperty("issues")[1].GetProperty("id").GetGuid() });
         shown = await Only(web);
         Assert.Equal(50, shown.GetProperty("actions")[0].GetProperty("total").GetDecimal());
         await Change(web, shown, HttpStatusCode.OK, new { kind = "correct", issueId = shown.GetProperty("issues")[1].GetProperty("id").GetGuid(), catalogIssueId = calcium });
         shown = await Only(web);
         Assert.Equal(2, shown.GetProperty("actions").GetArrayLength());
+        await Change(web, shown, HttpStatusCode.UnprocessableEntity, new { kind = "note", text = " " });
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "note", text = "Left a voicemail" });
+        shown = await Only(web);
+        Assert.Equal((Office, "Left a voicemail"), (shown.GetProperty("notes")[0].GetProperty("by").GetString(), shown.GetProperty("notes")[0].GetProperty("text").GetString()));
         await Change(web, shown, HttpStatusCode.OK, new { kind = "split", issueIds = new[] { shown.GetProperty("issues")[1].GetProperty("id").GetGuid() } });
         Assert.Equal(2, (await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).GetArrayLength());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/follow-ups")).StatusCode);

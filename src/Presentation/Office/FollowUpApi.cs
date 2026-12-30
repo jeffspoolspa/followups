@@ -5,6 +5,7 @@ using Application.Ports;
 using Domain.Catalogs;
 using Domain.Events;
 using Domain.FollowUps;
+using Infrastructure.Email;
 using Infrastructure.Workers;
 using Presentation.SignIn;
 
@@ -23,6 +24,12 @@ internal static class FollowUpApi
             var found = resolved == true ? await followUps.Resolved(MostResolved, cancel) : await followUps.Open(cancel);
             return found.Select(f => Shown(f, issues));
         });
+
+        app.MapGet("/api/follow-ups/{id:guid}/preview", async (Guid id, PreviewFollowUp preview, CancellationToken cancel) =>
+        {
+            var notice = await preview.Run(id, cancel);
+            return new { Email = NoticeEmail.For(notice, "#"), Page = notice };   // there is no link until it is sent
+        }).AddEndpointFilter(Refusals.Say);
 
         app.MapPost("/api/follow-ups", async (New added, SubmitFollowUp submit, EventWorker worker, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
         {
@@ -53,6 +60,7 @@ internal static class FollowUpApi
     [JsonDerivedType(typeof(Reopen), "reopen")]
     [JsonDerivedType(typeof(Estimate), "estimate")]
     [JsonDerivedType(typeof(Split), "split")]
+    [JsonDerivedType(typeof(Note), "note")]
     public abstract record Change
     {
         public abstract Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel);
@@ -98,6 +106,15 @@ internal static class FollowUpApi
     {
         public override Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel) =>
             services.GetRequiredService<SplitFollowUp>().Run(opened, IssueIds, stamp, cancel);
+    }
+
+    public sealed record Note(string Text) : Change
+    {
+        public override async Task<Guid> Run(IServiceProvider services, Opened opened, Stamp stamp, CancellationToken cancel)
+        {
+            await services.GetRequiredService<AddNote>().Run(opened, Text, stamp, cancel);
+            return opened.FollowUpId;
+        }
     }
 
     private static object Shown(FollowUp f, IssueCatalog catalog) => new
