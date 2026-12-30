@@ -8,16 +8,16 @@ public sealed class Issue
 {
     private readonly List<IssueEvent> _history = [];
 
-    internal Issue(ReportedIssue reported) => (Entry, Under, Note, Photos) = (reported.Entry, reported.Under, reported.Note, reported.Photos);
+    internal Issue(ReportedIssue reported) => (Entry, Other, Note, Photos) = (reported.Entry, reported.Other, reported.Note, reported.Photos);
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
 
     /// <summary>Empty when the technician picked Other, until the office links it to the catalog.</summary>
     public CatalogIssue? Entry { get; internal set; }
 
-    /// <summary>Where in the catalog the technician picked Other. Empty for an issue picked from it.</summary>
-    public Place? Under { get; }
-    public string Name => Entry?.Name ?? "Other";
+    /// <summary>What the technician called it when they picked Other. Empty for an issue picked from the catalog.</summary>
+    public Other? Other { get; }
+    public string Name => Entry?.Name ?? Other!.Label;
 
     /// <summary>The technician's own words about this issue.</summary>
     public string Note { get; }
@@ -53,8 +53,8 @@ public sealed class Issue
 }
 
 /// <summary>An issue as it was submitted.</summary>
-/// <param name="Entry">Empty when the catalog doesn't have it. Then <paramref name="Under"/> says how far into the catalog the technician got.</param>
-public sealed record ReportedIssue(CatalogIssue? Entry, string Note, IReadOnlyList<Photo> Photos, Place? Under = null);
+/// <param name="Entry">Empty when the catalog doesn't have it. Then <paramref name="Other"/> says what it is.</param>
+public sealed record ReportedIssue(CatalogIssue? Entry, string Note, IReadOnlyList<Photo> Photos, Other? Other = null);
 
 /// <param name="Key">Where the photo store keeps it.</param>
 public sealed record Photo(string Key);

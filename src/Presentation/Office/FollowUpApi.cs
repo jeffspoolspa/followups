@@ -172,7 +172,7 @@ internal static class FollowUpApi
         SubmittedAt = f.Timeline[0].Stamp.At,
         Issues = f.Issues.Select(i => new
         {
-            i.Id, CatalogIssueId = i.Entry?.Id, i.Name, Within = Within(i, catalog), i.Under?.TypeId, i.Under?.SubtypeId, i.Note, Photos = i.Photos.Select(p => p.Key),
+            i.Id, CatalogIssueId = i.Entry?.Id, i.Name, Within = Within(i, catalog), i.Other?.TypeId, i.Other?.SubtypeId, i.Note, Photos = i.Photos.Select(p => p.Key),
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsLink, i.NeedsMatch, i.CanReopen,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true,
@@ -184,8 +184,8 @@ internal static class FollowUpApi
 
     /// <summary>The subtype an issue is in. For Other, as much of its place as the technician picked.</summary>
     private static string? Within(Issue issue, IssueCatalog catalog) =>
-        (issue.Entry?.SubtypeId ?? issue.Under?.SubtypeId) is { } subtype ? catalog.Subtypes.Single(s => s.Id == subtype).Name
-        : issue.Under?.TypeId is { } type ? catalog.Types.Single(t => t.Id == type).Name : null;
+        (issue.Entry?.SubtypeId ?? issue.Other?.SubtypeId) is { } subtype ? catalog.Subtypes.Single(s => s.Id == subtype).Name
+        : issue.Other?.TypeId is { } type ? catalog.Types.Single(t => t.Id == type).Name : null;
 
     /// <summary>An event in the office's words.</summary>
     private static string Said(DomainEvent happened, FollowUp on)
@@ -200,7 +200,7 @@ internal static class FollowUpApi
             FollowUpResolved => "Every issue resolved",
             ActionProposed e => $"Proposed {e.Action.Chosen.Name} for {Names(e)}",
             EstimateEdited e => $"Edited the estimate for {e.Action.Chosen.Name}",
-            IssueChanged { Was: null } e => $"Linked Other to {e.Now.Name}",
+            IssueChanged { Was: null } e => $"Linked {e.Issues[0].Other?.Label} to {e.Now.Name}",
             IssueChanged e => $"Changed {e.Was!.Name} to {e.Now.Name}",
             EstimateApproved e => $"Approved {e.Action.Chosen.Name}",
             EstimateDenied e => $"Declined {e.Action.Chosen.Name}",

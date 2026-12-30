@@ -138,7 +138,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
     {unlinked.map(i => <section key={i.id} className="card">
       <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
       <div className="part"><h3>Catalog</h3><div><strong className="bad">Not in the catalog</strong>
-        <LinkIssue book={book} typeId={i.typeId} subtypeId={i.subtypeId} busy={waiting} link={catalogIssueId => send({ kind: 'correct', issueId: i.id, catalogIssueId })} add={made => send({ kind: 'add', issueId: i.id, made })} />
+        <LinkIssue label={i.name} book={book} typeId={i.typeId} subtypeId={i.subtypeId} busy={waiting} link={catalogIssueId => send({ kind: 'correct', issueId: i.id, catalogIssueId })} add={made => send({ kind: 'add', issueId: i.id, made })} />
       </div></div>
     </section>)}
     {unmatched.length > 0 && <section className="card">

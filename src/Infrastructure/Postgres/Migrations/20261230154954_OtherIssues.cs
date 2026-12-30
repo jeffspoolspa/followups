@@ -21,7 +21,7 @@ namespace Infrastructure.Postgres.Migrations
                 oldType: "uuid");
 
             migrationBuilder.AddColumn<string>(
-                name: "under",
+                name: "other",
                 schema: "followups",
                 table: "issue",
                 type: "jsonb",
@@ -32,7 +32,7 @@ namespace Infrastructure.Postgres.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "under",
+                name: "other",
                 schema: "followups",
                 table: "issue");
 

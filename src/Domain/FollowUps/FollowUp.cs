@@ -69,8 +69,7 @@ public sealed class FollowUp
         Unless(customer.Id.Length > 0 && customer.Name.Length > 0, "A follow-up needs a customer.");
         Unless(reported.Count > 0, "A follow-up needs at least one issue.");
         Unless(reported.All(r => r.Entry is not { Retired: true }), "One of those issues is no longer in the catalog.");
-        Unless(reported.All(r => r.Entry is null == r.Under is not null), "An issue is picked from the catalog, or is Other.");
-        Unless(reported.All(r => r.Entry is not null || r.Note.Trim().Length > 0), "Say what you found. It isn't in the catalog.");
+        Unless(reported.All(r => r.Entry is null == r.Other is not null), "An issue is picked from the catalog, or is Other.");
         var followUp = new FollowUp(customer, visit, technician, equipmentOff, reported.Select(r => new Issue(r))) { Id = id ?? Guid.CreateVersion7() };
         followUp.Raise(new FollowUpSubmitted(followUp.Id, stamp));
         followUp.Resolve([.. followUp._issues.Where(i => i.Entry is { NeedsAction: false })], Resolution.NoActionNeeded, stamp);

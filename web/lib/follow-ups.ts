@@ -50,7 +50,7 @@ export const resolutions = {
   Fixed: 'Fixed', CustomerHandling: 'Customer is handling it', NoActionNeeded: 'No action needed', NotAnIssue: 'Not an issue', ClosedByOffice: 'Closed by the office',
 };
 
-/** An issue in its subtype. Other is in as much of the catalog as the technician picked. */
+/** An issue in its subtype. One the catalog lacks is in as much of it as the technician picked. */
 export const called = (i: Issue) => i.within ? `${i.within}: ${i.name}` : i.name;
 
 /** What the list says the office still has to do. */

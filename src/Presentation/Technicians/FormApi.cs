@@ -35,7 +35,7 @@ internal static class FormApi
         {
             if (sent.Id.Version != 7) throw new RuleBroken("A follow-up needs its own id.");
             var submission = new Submission(new Customer(sent.CustomerId.Trim(), sent.CustomerName.Trim()), null, sent.Technician.Trim(), sent.EquipmentOff,
-                [.. sent.Issues.Select(i => new Found(i.CatalogIssueId, i.Note.Trim(), [.. i.Photos.Select(key => new Photo(key))], i.TypeId, i.SubtypeId))], sent.Id);
+                [.. sent.Issues.Select(i => new Found(i.CatalogIssueId, i.Note.Trim(), [.. i.Photos.Select(key => new Photo(key))], i.TypeId, i.SubtypeId, i.Label))], sent.Id);
             var id = await submit.Run(submission, new Stamp(person.Email(), clock.GetUtcNow()), cancel);
             await worker.RunNow(cancel);
             return new { id };
@@ -44,6 +44,6 @@ internal static class FormApi
 
     /// <param name="Id">Made on the phone, in time order, so sending it again after a lost signal adds nothing.</param>
     public sealed record Sent(Guid Id, string CustomerId, string CustomerName, string Technician, bool EquipmentOff, IReadOnlyList<SentIssue> Issues);
-    /// <param name="CatalogIssueId">Empty for Other, with the type and subtype it was picked under, if any.</param>
-    public sealed record SentIssue(Guid? CatalogIssueId, Guid? TypeId, Guid? SubtypeId, string Note, IReadOnlyList<string> Photos);
+    /// <param name="CatalogIssueId">Empty for Other, with its label and the type and subtype it was picked under, if any.</param>
+    public sealed record SentIssue(Guid? CatalogIssueId, Guid? TypeId, Guid? SubtypeId, string Note, IReadOnlyList<string> Photos, string? Label = null);
 }

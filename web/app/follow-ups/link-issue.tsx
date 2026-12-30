@@ -5,12 +5,12 @@ import type { NewIssue } from '@/lib/follow-ups';
 
 const adding = 'new';
 
-/** Finds an issue the technician wrote in its place in the catalog, or makes that place, starting from what they picked. */
-export function LinkIssue({ book, typeId, subtypeId, busy, link, add }: {
-  book: Book; typeId: string | null; subtypeId: string | null; busy: boolean; link: (catalogIssueId: string) => void; add: (made: NewIssue) => void;
+/** Finds an issue the technician wrote in its place in the catalog, or makes that place, starting from what they picked and called it. */
+export function LinkIssue({ label: called, book, typeId, subtypeId, busy, link, add }: {
+  label: string; book: Book; typeId: string | null; subtypeId: string | null; busy: boolean; link: (catalogIssueId: string) => void; add: (made: NewIssue) => void;
 }) {
   const [at, setAt] = useState({ type: typeId ?? '', subtype: subtypeId ?? '', issue: '' });
-  const [names, setNames] = useState({ type: '', subtype: '', issue: '' });
+  const [names, setNames] = useState({ type: '', subtype: '', issue: called });
   const levels = [
     { level: 'type', label: 'Type', rows: book.types, on: true },
     { level: 'subtype', label: 'Subtype', rows: subtypesOf(book, at.type), on: !!at.type },

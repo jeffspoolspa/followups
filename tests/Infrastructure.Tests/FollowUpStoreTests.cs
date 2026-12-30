@@ -93,11 +93,11 @@ public class FollowUpStoreTests : IAsyncLifetime
     public async Task An_issue_the_catalog_lacks_is_kept_until_it_is_added_and_linked()
     {
         var id = await new SubmitFollowUp(_followUps, _catalogs).Run(new(new("1", "Pat"), Dec28, "Alex", false,
-            [new(null, "Cracked housing", [], Equipment.Id, SaltCell.Id), new(null, "Gate is locked", [])]), Office);
+            [new(null, "Two inches long", [], Equipment.Id, SaltCell.Id, "Cracked housing"), new(null, "", [], Label: "Gate locked")]), Office);
         await _starts.Run();
         var followUp = await _followUps.Get(id, default);
         Assert.All(followUp.Issues, i => Assert.True(i.NeedsLink));
-        Assert.Equal([new Place(Equipment.Id, SaltCell.Id), new Place(null, null)], followUp.Issues.Select(i => i.Under));
+        Assert.Equal([new Other("Cracked housing", Equipment.Id, SaltCell.Id), new Other("Gate locked", null, null)], followUp.Issues.Select(i => i.Other));
 
         var add = new AddIssueToCatalog(_followUps, _catalogs);
         await Assert.ThrowsAsync<RuleBroken>(() => add.Run(Now(followUp), followUp.Issues[0].Id, new(new(Equipment.Id, ""), new(SaltCell.Id, ""), "cracked"), Office));

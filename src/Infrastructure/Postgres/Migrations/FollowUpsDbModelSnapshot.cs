@@ -435,6 +435,10 @@ namespace Infrastructure.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("note");
 
+                    b.Property<string>("Other")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("other");
+
                     b.Property<string>("Photos")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -452,10 +456,6 @@ namespace Infrastructure.Postgres.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
-
-                    b.Property<string>("Under")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("under");
 
                     b.HasKey("Id");
 
