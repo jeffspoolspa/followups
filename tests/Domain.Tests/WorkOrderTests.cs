@@ -115,6 +115,23 @@ public class WorkOrderTests
     }
 
     [Fact]
+    public void A_linked_estimate_replaces_ours_and_needs_no_picking()
+    {
+        var followUp = _make.FollowUp(Calcium);
+        var action = followUp.Actions[0];
+        followUp.LinkWorkOrder(action, Found("1", lines: new Line("Not priced", 1, 0, false)), Office);
+        Assert.Equal(CleanLines.Lines, action.Estimate!.Lines);
+        Line theirs = new("Not on the list", 1, 60, false);
+        followUp.LinkWorkOrder(action, Found("2", lines: theirs), Office);
+        Assert.Equal([theirs], action.Estimate.Lines);
+        Assert.Equal((IssueStatus.ToReview, false), (followUp.Status, FollowUp.NeedsPicking(action)));
+        followUp.UnlinkRecord(action, Office);
+        Assert.True(FollowUp.NeedsPicking(action));
+        followUp.LinkWorkOrder(action, Found("2", lines: theirs), Office);
+        followUp.Send("pat@example.com", "key", Office);
+    }
+
+    [Fact]
     public void One_linked_to_an_action_is_not_brought_up_for_another()
     {
         var followUp = _make.FollowUp(Calcium, Dead);
