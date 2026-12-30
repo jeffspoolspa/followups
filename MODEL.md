@@ -15,20 +15,19 @@ happened. Changing a catalog row changes what the app does, without new code.
 | Type | Catalog | The broad group an issue belongs to, such as equipment or chemical refill. The office adds it first, then adds subtypes to it and removes them from it. |
 | Subtype | Catalog | A choice within one type, such as salt cell under equipment or bicarb under chemical refill. The office adds issues to it and removes them from it. |
 | Catalog issue | Catalog | One specific thing a technician can report, such as calcium build-up on a salt cell. It is added to one subtype and stays there, and says whether it needs an action. |
-| Catalog action | Catalog | Something we can do about an issue, such as a salt cell clean. It has no price. It says whether it needs an estimate, and can have a default template for it. A return visit needs none. |
+| Catalog action | Catalog | Something we can do about an issue, such as a salt cell clean. It has no price. It says whether it needs an estimate, and can have a default template for it. One that needs none is a visit, such as a quality control visit: the office starts it, and it becomes a task. |
 | Match | Catalog | Says that a catalog action fixes a catalog issue, and in what order of preference. Many issues can match the same action. |
 | Estimate template | Catalog | Saved parts and services, each with its quantity, its price and whether it is taxed. As an action's default, it fills in that action's estimate. The office can also pick one to fill in a blank estimate. |
 | Action lookup | Domain service | Takes one issue and returns the actions that match it, best first. Nothing else reads the action catalog. |
 | Visit | Record | The stop at a customer's pool that a follow-up came from. It is linked once a person confirms the match, and only the link, day and technician are kept. |
 | Lookup | View | A live question to another system, asked in our terms. Its results are shown, never saved. |
-| Quality control visit | Record | A visit the office asks for to look at something before it decides. The office picks the day, the technician and what to check, it becomes a task in ION, and its log opens from the follow-up. The issues stay where they are. It is worked out from the history, not kept apart. |
 | Visit log | View | What the technician recorded at a visit: readings, chemicals, notes and photos. It is read live each time and never saved. |
 | Listed item | View | A part or service on the other system's live list, with its name, part number, price and whether it is taxed. Only what can go on a work order is listed. |
 | Listed work order | View | An estimate or a work order as ION has it now: its date, stage (estimate, scheduled or done), lines and total. In ION an estimate is a work order of the type ESTIMATE. |
 | Possible match | Record | A listed work order the check found for this customer that may already cover an estimate. It waits for the office, which links it or says none of these. One the office answered isn't brought up again. It is worked out from the history, not kept apart. |
 | Follow-up | Record | One submission from a visit. It holds every issue found, and issues with the same best match share one action and its estimate. A blank estimate stays with one issue, because each may need a different part. Its status is worked out from its issues: the earliest stage any of them is at. |
 | Domain event | Event | Something that just happened to a follow-up, an issue or a catalog, named in the past tense. Other workflows can start from it. |
-| Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one action, and a status: to review, waiting on customer, in progress or resolved. |
+| Issue | Record | One catalog issue found on one visit. It has its own note, photos, matches, at most one action at a time, and a status: to review, waiting on customer, in progress or resolved. |
 | Action | Record | What we do about one or more issues, from the action catalog. It goes from proposed to in progress to completed, and holds its estimate and its linked record. The office can't change which action an issue gets. To change it, they edit the catalog. |
 | Estimate | Record | The parts and services that fulfill one action, with their prices. The customer approves or denies it, and once approved it becomes one work order: the ION estimate it is linked to, or a new one if it isn't linked. It starts as a copy of the action's default template, or blank if there is none, and the office can edit it until it is sent. |
 | Outcome | Record | The customer's answer to one estimate: approved or denied, by whom and when. Denied means the customer will handle it. A denied one can be reopened and answered again, and the history keeps both. An approval stands. |
@@ -49,13 +48,13 @@ stateDiagram-v2
     [*] --> ToReview: submitted
     [*] --> Resolved: needs no action
     ToReview --> WaitingOnCustomer: sent
-    ToReview --> InProgress: office starts an action with no estimate or handles it internally, or customer approves by phone
+    ToReview --> InProgress: office starts a visit or handles it internally, or customer approves by phone
     ToReview --> InProgress: linked to a work order already scheduled
     ToReview --> Resolved: not an issue, skipped, needs no action, or linked to a work order already done
     WaitingOnCustomer --> InProgress: EstimateApproved
     WaitingOnCustomer --> Resolved: EstimateDenied
     InProgress --> Resolved: ActionFinished, or the office marks it done
-    InProgress --> ToReview: job cancelled, or one handled internally is reopened
+    InProgress --> ToReview: job cancelled, or one handled internally or visited is reopened or changed
     Resolved --> WaitingOnCustomer: a declined issue is reopened after it was sent
     Resolved --> ToReview: any other declined, dismissed or skipped issue is reopened, or a wrong link is undone
     InProgress --> ToReview: a wrong link is undone
@@ -75,18 +74,16 @@ in one transaction, and are its history.
 | FollowUpSent | Follow-up | SendToCustomer | EmailNotice |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | VisitLinked | Follow-up | LinkVisit | Nothing |
-| QualityVisitAsked | Follow-up | AskQualityVisit | ScheduleQualityVisit |
-| QualityVisitScheduled, QualityVisitRefused | Follow-up | ScheduleQualityVisit | Nothing, the office opens the log or asks again |
 | NoteAdded | Follow-up | AddNote, ImportFollowUps, EmailNotice when an email didn't go | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | CheckWorkOrders, and the office reviews |
 | EstimateEdited | Issue | EditEstimate, LinkWorkOrder when it fills in a blank one | CheckWorkOrders |
 | WorkOrdersFound | Issue | CheckWorkOrders | Nothing, the office answers |
 | MatchesDismissed | Issue | LinkWorkOrder | Nothing |
 | WorkOrderAsked | Issue | LinkWorkOrder, when the office adds our estimate to ION | CarryOutActions |
-| WorkOrderRefused | Issue | CarryOutActions | Nothing, the office makes it in ION and links it |
+| WorkOrderRefused | Issue | CarryOutActions | Nothing. The office makes a work order in ION and links it, or starts a visit again |
 | IssueChanged | Issue | ReviewFollowUp | ProposeActions, for that issue |
 | EstimateApproved | Issue | RecordOutcome | Its action and issues move to in progress, and CarryOutActions starts |
-| ActionStarted | Issue | ReviewFollowUp, for an action with no estimate | The same |
+| ActionStarted | Issue | StartAction, for an action with no estimate, with its day, technician and what to check | The same |
 | EstimateDenied | Issue | RecordOutcome | Its issues are resolved |
 | IssueHandledInternally | Issue | ReviewFollowUp | Its issues move to in progress, and no other workflow starts |
 | RecordLinked | Issue | CarryOutActions, LinkWorkOrder | Nothing, ION does the work |
@@ -118,9 +115,9 @@ Starts on CatalogChanged, for every open follow-up that has not been sent. It re
 
 ### ReviewFollowUp
 
-Starts when the office opens a follow-up that is to review. It shows the actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, skip it, handle it internally, or start an action that has no estimate. Marking it as not an issue or skipping it drops its proposed action and resolves it. Handling it internally keeps the action and leaves it out of the notice, until the office marks it done.
+Starts when the office opens a follow-up that is to review. It shows the actions as saved, and the office can correct an issue (which gets it a new proposed action), mark it as not an issue, skip it, or handle it internally. An action that has no estimate is started with StartAction. Marking it as not an issue or skipping it drops its proposed action and resolves it. Handling it internally keeps the action and leaves it out of the notice, until the office marks it done.
 
-The office can reopen an issue that was declined, dismissed, skipped or handled internally, with every issue sharing its action, also once the follow-up is sent. A declined one that was sent waits on the customer again, so they can answer on the same link or the office can record it. Anything else goes back to review. EditEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
+The office can reopen an issue that was declined, dismissed, skipped, handled internally or visited, with every issue sharing its action, also once the follow-up is sent. A declined one that was sent waits on the customer again, so they can answer on the same link or the office can record it. Anything else goes back to review. EditEstimate and SplitFollowUp are part of this stage too, each as its own workflow.
 
 ### EditEstimate
 
@@ -149,11 +146,11 @@ FindVisits starts when the office presses Find visit. It asks the system that ha
 
 ### ViewVisitLog
 
-Starts when someone opens the log of the linked visit or of a quality control visit. It is read live and changes nothing.
+Starts when someone opens the log of the linked visit, or of the visit an action was started with. It is read live and changes nothing.
 
-### AskQualityVisit and ScheduleQualityVisit
+### StartAction
 
-AskQualityVisit starts when the office wants someone to look before it decides, on any follow-up that isn't resolved. It saves the day, the technician and what to check. ScheduleQualityVisit starts on QualityVisitAsked and creates a one-day task in ION with the quality control service and profile. It is tried again until ION answers, always with the same key, so there is never a second task. If ION refuses it, the follow-up says why. Once the visit is done, the office opens its log and decides what to do with the issues, which have been waiting where they were.
+Starts when the office presses Start visit on an action that needs no estimate, such as a quality control visit. It saves the day, the technician and what to check, and moves the action and its issues to in progress. CarryOutActions makes the task and links it to the action. Once the visit is done, the office opens its log from the action and decides: mark it done, change the issue to what was found, which gets it the action the catalog has for that, or put it back to review. The history keeps the visit and still opens its log.
 
 ### FindPartsAndServices
 
@@ -185,9 +182,9 @@ Starts when the customer submits the page, which answers everything still waitin
 
 ### CarryOutActions
 
-Starts on EstimateApproved, and on WorkOrderAsked. An approved estimate always becomes its own work order in ION. If it isn't linked, a new general work order is made with its lines. If it is linked, that ION estimate becomes the work order: ionservice can't change one yet, so for now a note tells the office to change its type, mark it accepted and check its lines. WorkOrderAsked makes an ION estimate instead. Either is tried again until ION answers, always with the same key, so there is never a second one, and is then linked to the action. If ION refuses it, the follow-up says why, and the office links one by hand. A declined estimate is left as it is in ION.
+Starts on EstimateApproved, on ActionStarted and on WorkOrderAsked. An approved estimate always becomes its own work order in ION. If it isn't linked, a new general work order is made with its lines. If it is linked, that ION estimate becomes the work order: ionservice can't change one yet, so for now a note tells the office to change its type, mark it accepted and check its lines. WorkOrderAsked makes an ION estimate instead. Either is tried again until ION answers, always with the same key, so there is never a second one, and is then linked to the action. If ION refuses it, the follow-up says why, and the office links one by hand. A declined estimate is left as it is in ION.
 
-ActionStarted, for an action with no estimate, will make a task here. That isn't built yet. Combining several estimates on one work order can be added later.
+ActionStarted makes a one-day task in ION, for now always with the quality control service and profile, tried again the same way and linked to the action. If ION refuses it, the office can start it again. Combining several estimates on one work order can be added later.
 
 ### FinishAction
 

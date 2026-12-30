@@ -32,8 +32,8 @@ public class StartsOnTests
         Waiting submitted = new(Guid.NewGuid(), "FollowUpSubmitted", Guid.NewGuid()), one = new(Guid.NewGuid(), "CatalogChanged", null), two = one with { Id = Guid.NewGuid() },
             later = new(Guid.NewGuid(), "ActionProposed", Guid.NewGuid());
         var fake = new Fake(submitted, one, two, later);
-        using var starts = new StartsOn(fake, new(fake, fake, TimeProvider.System), new(fake, fake, TimeProvider.System), new(fake, fake, null!, TimeProvider.System), new(fake, null!, TimeProvider.System),
-            new(fake, null!, TimeProvider.System), new(fake, null!, TimeProvider.System));
+        using var starts = new StartsOn(fake, new(fake, fake, TimeProvider.System), new(fake, fake, TimeProvider.System), new(fake, fake, null!, TimeProvider.System),
+            new(fake, null!, null!, TimeProvider.System), new(fake, null!, TimeProvider.System));
         await Assert.ThrowsAsync<AggregateException>(() => starts.Run());
         Assert.Equal([one.Id, two.Id], fake.Done);
         Assert.Equal(1, fake.Refreshed);
