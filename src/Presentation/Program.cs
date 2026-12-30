@@ -33,6 +33,7 @@ builder.Services.AddSingleton(services => new IonItems(Ionservice(), services.Ge
 builder.Services.AddSingleton<IPartsAndServices>(services => services.GetRequiredService<IonItems>());
 builder.Services.AddSingleton<IWorkOrders>(services => new IonWorkOrders(Ionservice(), services.GetRequiredService<IonItems>()));
 builder.Services.AddSingleton<CheckWorkOrders>();
+builder.Services.AddSingleton<CheckSentEstimates>();
 builder.Services.AddSingleton<FindWorkOrders>();
 builder.Services.AddSingleton<LinkWorkOrder>();
 builder.Services.AddSingleton<CarryOutActions>();

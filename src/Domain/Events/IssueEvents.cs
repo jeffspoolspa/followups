@@ -39,8 +39,11 @@ public sealed record WorkOrderAsked(IReadOnlyList<Issue> Issues, Action Action, 
 /// <summary>The other system refused it, so the office makes it there and links it, or asks again.</summary>
 public sealed record WorkOrderRefused(IReadOnlyList<Issue> Issues, Action Action, string Why, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
-/// <param name="Sent">The day the customer was sent it from the other system, for an estimate that already was.</param>
-public sealed record RecordLinked(IReadOnlyList<Issue> Issues, Action Action, LinkedRecord Link, Stamp Stamp, DateOnly? Sent = null) : IssueEvent(Issues, Stamp);
+public sealed record RecordLinked(IReadOnlyList<Issue> Issues, Action Action, LinkedRecord Link, Stamp Stamp) : IssueEvent(Issues, Stamp);
+
+/// <summary>The other system had sent the customer the linked estimate, so its issues wait on them.</summary>
+/// <param name="Sent">The day it did.</param>
+public sealed record LinkedEstimateSent(IReadOnlyList<Issue> Issues, Action Action, LinkedRecord Link, DateOnly Sent, Stamp Stamp) : IssueEvent(Issues, Stamp);
 
 /// <summary>It was the wrong one.</summary>
 public sealed record RecordUnlinked(IReadOnlyList<Issue> Issues, Action Action, LinkedRecord Link, Stamp Stamp) : IssueEvent(Issues, Stamp);

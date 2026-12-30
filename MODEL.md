@@ -89,6 +89,7 @@ in one transaction, and are its history.
 | EstimateDenied | Issue | RecordOutcome | Its issues are resolved |
 | IssueHandledInternally | Issue | ReviewFollowUp | Its issues move to in progress, and no other workflow starts |
 | RecordLinked | Issue | CarryOutActions, LinkWorkOrder | Nothing, ION does the work |
+| LinkedEstimateSent | Issue | LinkWorkOrder, CheckSentEstimates | Its issues wait on the customer |
 | RecordUnlinked | Issue | LinkWorkOrder | Nothing |
 | ActionFinished | Issue | FinishAction | Its issues are resolved, or go back to review if the job was cancelled |
 | IssueResolved | Issue | Whichever workflow ends the issue | Nothing |
@@ -143,11 +144,15 @@ Starts when the office adds or changes the parts, services or prices on an estim
 
 Starts on ActionProposed and EstimateEdited, so also when a template fills an estimate in. For an estimate in review that isn't blank or linked, it asks ION for the customer's open estimates from the last 12 months, and for work orders dated from 30 days before the follow-up was submitted. Those sharing a part or service come first. It only brings up possible matches the office hasn't answered. It never links anything and never makes a work order. The estimate can't be sent or approved until the office answers them.
 
+### CheckSentEstimates
+
+Runs every five minutes. For each linked estimate still in review, it reads ION again. Once ION has sent it to the customer, its issues wait on the customer and our estimate takes its lines, as in LinkWorkOrder. It never sends anything.
+
 ### FindWorkOrders and LinkWorkOrder
 
 FindWorkOrders starts when the office opens the possible matches or presses Find in ION, which shows everything from the last 12 months. LinkWorkOrder saves what the office decides:
 
-- It links one. A linked estimate leaves the issue in review, and fills our estimate in if ours is blank. If ION already sent it to the customer, the issues wait on the customer without anything being sent, and our estimate takes its lines, because that is the one they answer. It stays off our email and customer page, and the office records the answer by phone. This is read when it is linked, so an estimate ION sends later is linked again to mark it. A linked work order that is scheduled moves the issues to in progress, and one that is done resolves them as fixed, so either way the customer isn't asked.
+- It links one. A linked estimate leaves the issue in review, and fills our estimate in if ours is blank. If ION already sent it to the customer, the issues wait on the customer without anything being sent, and our estimate takes its lines, because that is the one they answer. It stays off our email and customer page, and the office records the answer by phone. CheckSentEstimates does the same for one ION sends after it was linked. A linked work order that is scheduled moves the issues to in progress, and one that is done resolves them as fixed, so either way the customer isn't asked.
 - None of those found is for this estimate.
 - It unlinks a wrong one, until we ask the customer or an answer is recorded. If the link had moved the issues, they go back to review.
 - It adds our estimate to ION as an estimate, once it is priced, picked and has no possible match waiting. CarryOutActions makes it.
