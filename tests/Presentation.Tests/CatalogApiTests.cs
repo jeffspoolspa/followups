@@ -32,6 +32,7 @@ public class CatalogApiTests : IAsyncDisposable
     {
         host.UseSetting("Migrate", "false");
         host.UseSetting("Office:Emails", emails);
+        host.UseSetting("Airtable:SyncKey", "sync-key");
         host.UseSetting("Technicians:Emails", $"{Technician}, @techs.example.com");
         host.UseSetting("Supabase:Url", "https://supabase.test");
         host.UseSetting("Supabase:PublishableKey", "publishable");
@@ -501,6 +502,78 @@ public class CatalogApiTests : IAsyncDisposable
         Assert.Equal(["Lee: Approved", "Sam: Called"], shown.GetProperty("notes").EnumerateArray().Select(n => $"{n.GetProperty("by").GetString()}: {n.GetProperty("text").GetString()}"));
         Assert.DoesNotContain("Called", shown.GetProperty("timeline").ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).PostAsJsonAsync("/api/import", File("Calcium"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_sync_adds_new_tickets_and_notes_and_leaves_the_offices_work_alone()
+    {
+        var office = As(Office);
+        var sync = As(null);
+        sync.DefaultRequestHeaders.Add("X-Sync-Key", "sync-key");
+        object Ticket(int n, string? closed = null, params string[] notes) => new
+        {
+            id = Guid.Parse($"019b0000-0000-7000-8000-00000000000{n}"), customer = new { id = $"{n}", name = $"Pat {n}" }, technician = "Alex", reportedAt = $"2026-10-16T14:0{n}:00Z",
+            equipmentOff = true, label = "Zero Chlorine", note = "None on arrival", photos = new[] { "a/b.jpg" },
+            notes = notes.Select(t => new { by = "Sam", at = "2026-10-16T16:00:00Z", text = t }), closed,
+        };
+        async Task<string> Sync(params object[] tickets)
+        {
+            var answer = await sync.PostAsJsonAsync("/api/sync", tickets);
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            return await answer.Content.ReadAsStringAsync();
+        }
+        async Task<JsonElement> Shown(int n) => (await office.GetFromJsonAsync<JsonElement>("/api/follow-ups")).EnumerateArray().Single(f => f.GetProperty("customer").ToString().Contains($"Pat {n}"));
+        string Status(JsonElement f) => f.GetProperty("issues")[0].GetProperty("status").GetString()!;
+
+        Assert.Equal("""{"added":3,"changed":0,"problems":[]}""", await Sync(Ticket(1, null, "Called"), Ticket(2), Ticket(3), Ticket(4, "Done")));
+        Assert.Equal("""{"added":0,"changed":0,"problems":[]}""", await Sync(Ticket(1, null, "Called"), Ticket(2), Ticket(3), Ticket(4, "Done")));
+        Assert.Contains("Zero Chlorine", (await Shown(1)).ToString());
+
+        Assert.Equal("""{"added":0,"changed":2,"problems":[]}""", await Sync(Ticket(1, null, "Approved", "Called"), Ticket(2, "Scheduled")));
+        Assert.Equal(2, (await Shown(1)).GetProperty("notes").GetArrayLength());
+        Assert.Equal(("ToReview", "InProgress"), (Status(await Shown(1)), Status(await Shown(2))));
+
+        // Reopened here, it stays open however often the ticket comes again
+        var second = await Shown(2);
+        await Change(office, second, HttpStatusCode.OK, new { kind = "reopen", issueId = second.GetProperty("issues")[0].GetProperty("id").GetGuid() });
+        Assert.Equal("""{"added":0,"changed":0,"problems":[]}""", await Sync(Ticket(2, "Scheduled")));
+        Assert.Equal("ToReview", Status(await Shown(2)));
+
+        await Sync(Ticket(3, "Done"));
+        Assert.Contains(await _followUps.Resolved(9, default), f => f.Customer.Name == "Pat 3" && f.Issues[0].Resolution == Resolution.Fixed);
+        Assert.Equal("""{"added":0,"changed":0,"problems":[]}""", await Sync(Ticket(3, "Done")));
+    }
+
+    [Fact]
+    public async Task What_the_office_already_worked_on_only_gets_a_note_when_its_ticket_closes()
+    {
+        var id = Guid.CreateVersion7();
+        var entry = new CatalogIssue(Guid.NewGuid(), Guid.NewGuid(), "Calcium");
+        var worked = FollowUp.Submit(new("1", "Pat"), null, "Alex", false, [new(entry, "Flakes", [])], new("Alex", DateTimeOffset.UtcNow), id);
+        var clean = new CatalogAction(Guid.NewGuid(), "Clean");
+        worked.ProposeActions(new(new ActionCatalog([clean], [new(entry.Id, clean.Id, 0)])), new("Alex", DateTimeOffset.UtcNow));
+        worked.EditEstimate(worked.Actions[0], [new("Clean", 1, 50, false)], new("Pat", DateTimeOffset.UtcNow));
+        await _followUps.Save([worked], default);
+
+        var sync = As(null);
+        sync.DefaultRequestHeaders.Add("X-Sync-Key", "sync-key");
+        await sync.PostAsJsonAsync("/api/sync", new[] { new { id, customer = new { id = "1", name = "Pat" }, technician = "Alex", reportedAt = DateTimeOffset.UtcNow, equipmentOff = false,
+            label = "Equipment Issue", note = "Flakes", photos = Array.Empty<string>(), notes = Array.Empty<object>(), closed = "Done" } });
+        var now = await _followUps.Get(id, default);
+        Assert.Equal((IssueStatus.ToReview, "Marked Done in Airtable."), (now.Status, now.History.OfType<NoteAdded>().Single().Text));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
+    public async Task The_sync_needs_its_key_which_opens_nothing_else(string? key)
+    {
+        var web = As(null);
+        if (key is not null) web.DefaultRequestHeaders.Add("X-Sync-Key", key);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await web.PostAsJsonAsync("/api/sync", Array.Empty<object>())).StatusCode);
+        web.DefaultRequestHeaders.Remove("X-Sync-Key");
+        web.DefaultRequestHeaders.Add("X-Sync-Key", "sync-key");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await web.GetAsync("/api/follow-ups")).StatusCode);
     }
 
     private static async Task<JsonElement> Only(HttpClient web) => Assert.Single((await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).EnumerateArray());

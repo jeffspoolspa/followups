@@ -51,6 +51,7 @@ builder.Services.AddSingleton<OpenLink>();
 builder.Services.AddSingleton<RecordOutcome>();
 builder.Services.AddSingleton<ImportCatalog>();
 builder.Services.AddSingleton<ImportFollowUps>();
+builder.Services.AddSingleton<SyncTickets>();
 builder.Services.AddSingleton<StartsOn>();
 builder.Services.AddSingleton<EventWorker>();
 builder.Services.AddHostedService(services => services.GetRequiredService<EventWorker>());
@@ -66,6 +67,7 @@ app.MapGet("/health", () => "ok").AllowAnonymous();
 app.MapCatalogApi();
 app.MapFollowUpApi();
 app.MapImportApi();
+app.MapSyncApi(settings["Airtable:SyncKey"]);
 app.MapFormApi();
 app.MapCustomerApi();
 

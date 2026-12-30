@@ -75,7 +75,7 @@ in one transaction, and are its history.
 | FollowUpSent | Follow-up | SendToCustomer | EmailNotice |
 | FollowUpResolved | Follow-up | Whichever workflow resolves the last open issue | Nothing |
 | VisitLinked | Follow-up | LinkVisit | Nothing |
-| NoteAdded | Follow-up | AddNote, ImportFollowUps, EmailNotice when an email didn't go | Nothing |
+| NoteAdded | Follow-up | AddNote, ImportFollowUps, SyncTickets, EmailNotice when an email didn't go | Nothing |
 | ActionProposed | Issue | ProposeActions, RefreshProposedActions | CheckWorkOrders, and the office reviews |
 | EstimateEdited | Issue | EditEstimate, LinkWorkOrder when it fills in a blank one | CheckWorkOrders |
 | WorkOrdersFound | Issue | CheckWorkOrders | Nothing, the office answers |
@@ -105,6 +105,16 @@ Starts when a technician submits a visit's issues, or the office adds one. The f
 ### ImportCatalog and ImportFollowUps
 
 Used only for the move from Airtable, and removed after the switch. ImportCatalog adds the catalog rows in a file that aren't there yet, by name, and never changes a row the office already has. ImportFollowUps submits each follow-up in the file with the technician and time it was reported, and adds each dated line of its Airtable notes as an office note. Each has its own id, so running a file twice adds nothing. From there they go through ProposeActions like any other.
+
+### SyncTickets
+
+Used only until the technicians' form is live. Every few minutes it gets the Brunswick tickets from Airtable, one way: nothing goes back.
+
+- An open ticket that isn't here yet is submitted as one follow-up with one issue, which comes in as Other with Airtable's issue as its label. The office links it to the catalog.
+- A note written there since is added here, with who wrote it and the day.
+- A ticket marked Scheduled there is handled internally here, and one marked Done is marked done. If the office already worked on it here (sent it, edited its estimate, or linked it to ION), only a note says so.
+
+It never changes or removes anything the office did here, and a follow-up from the technicians' form is left out.
 
 ### ProposeActions
 

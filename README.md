@@ -38,6 +38,7 @@ It needs these, and makes its tables in the `followups` schema when it starts:
 | `Comms__Pages` | The address customers open their links on. It must open without a Vercel login. Nothing can be sent until these four are set |
 | `Comms__OnlyTo` | While trying it out: the only addresses a follow-up can go to, separated by commas. Leave it out to send to anyone |
 | `Office__Emails` | Who can sign in, separated by commas. Technicians have accounts there too, so only these are let in |
+| `Airtable__SyncKey` | The key the Airtable sync sends to `/api/sync` (secret). Without it the sync is closed |
 | `Technicians__Emails` | Who else can use the technicians' form (`/api/form`), separated by commas. `@example.com` lets in every account there. Without it, only the office can |
 
 On Railway it is built from `src/Presentation/Dockerfile` (`RAILWAY_DOCKERFILE_PATH`), listens on 8080 and answers `/health`.
