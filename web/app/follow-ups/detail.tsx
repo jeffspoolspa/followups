@@ -76,10 +76,19 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
   };
 
   const unmatched = f.issues.filter(i => i.needsMatch), closed = f.issues.filter(i => !i.actionId && !i.needsMatch);
+  const canPreview = f.actions.some(a => a.lines && f.issues.some(i => i.actionId === a.id && i.status === 'ToReview'));
+  const open = () => startOpening(async () => {
+    const answer = await preview(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
+    if ('problem' in answer) setProblem(answer.problem); else setSeen(answer.got);
+  });
   if (seen) return <Previewed seen={seen} missing={missing(f)} back={() => setSeen(undefined)} />;
   return <>
     <button type="button" className="back" onClick={close}>{closeName}</button>
-    <div className="top"><h2>{f.customer.name}</h2>{f.equipmentOff && <strong className="bad">Equipment off</strong>}</div>
+    <div className="top title">
+      <div><h2>{f.customer.name}</h2>{f.equipmentOff && <strong className="bad">Equipment off</strong>}</div>
+      {canPreview && <button type="button" className="pill gray" disabled={busy || opening || !!splitting || doing?.kind === 'estimate'} onClick={open}>{opening ? 'Opening' : 'Preview'}</button>}
+    </div>
+    {doing?.kind !== 'estimate' && problem && <p role="alert" className="bad">{problem}</p>}
     <dl>
       {f.visitDate ? <div><dt>Visit</dt><dd>{day(`${f.visitDate}T12:00:00Z`)}</dd></div> : <div><dt>Submitted</dt><dd>{day(f.submittedAt)}</dd></div>}
       {f.technician && <div><dt>Technician</dt><dd>{f.technician}</dd></div>}
@@ -94,13 +103,6 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       const those = closed.filter(i => i.resolution === r);
       return those.length > 0 && <section key={r} className="card"><h3>{resolutions[r]}</h3><ul>{those.map(issue)}</ul></section>;
     })}
-    {!splitting && f.actions.some(a => a.lines && f.issues.some(i => i.actionId === a.id && i.status === 'ToReview')) && <div className="foot">
-      <button type="button" className="pill gray" disabled={busy || opening || doing?.kind === 'estimate'} onClick={() => startOpening(async () => {
-        const answer = await preview(f.id).catch(() => ({ problem: 'Can’t reach the server. Check your connection and try again.' }));
-        if ('problem' in answer) setProblem(answer.problem); else setSeen(answer.got);
-      })}>{opening ? 'Opening preview' : 'Preview email and page'}</button>
-      {doing?.kind !== 'estimate' && problem && <span role="alert" className="bad">{problem}</span>}
-    </div>}
     {splitting && <div className="foot">
       <button type="button" className="pill dark" disabled={busy || !splitting.length || splitting.length === f.issues.length} onClick={() => send({ kind: 'split', issueIds: splitting })}>Split into a new follow-up</button>
       <button type="button" className="pill gray" onClick={() => start()}>Cancel</button>
