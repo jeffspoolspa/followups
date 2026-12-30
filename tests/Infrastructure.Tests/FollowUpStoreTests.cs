@@ -353,6 +353,23 @@ public class FollowUpStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_estimate_ION_sends_after_it_was_linked_is_noticed_once()
+    {
+        var followUp = await Submit(Calcium);
+        _orders.Has = [Order("5", WorkStage.Estimate)];
+        await new LinkWorkOrder(_followUps, _orders).Run(Now(followUp), followUp.Actions[0].Id, "5", Office);
+        var check = new CheckSentEstimates(_followUps, _orders, TimeProvider.System);
+        await check.Run();
+        Assert.Equal(IssueStatus.ToReview, (await _followUps.Get(followUp.Id, default)).Status);
+        _orders.Has = [Order("5", WorkStage.Estimate) with { Sent = new(2026, 12, 29) }];
+        await check.Run();
+        await check.Run();
+        followUp = await _followUps.Get(followUp.Id, default);
+        Assert.Equal((IssueStatus.WaitingOnCustomer, new DateOnly(2026, 12, 29)), (followUp.Status, followUp.SentThere(followUp.Actions[0])));
+        Assert.Single(followUp.Timeline.OfType<LinkedEstimateSent>());
+    }
+
+    [Fact]
     public async Task An_approved_estimate_nobody_linked_becomes_one_new_work_order()
     {
         var followUp = await Submit(Calcium);

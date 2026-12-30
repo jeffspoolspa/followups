@@ -321,22 +321,34 @@ public sealed class FollowUp
         Unless(reviewing || action is { Status: ActionStatus.InProgress, Link: null }, $"{action.Chosen.Name} can't be linked now.");
         if (reviewing) NotBeingMade(issues);
         action.Link = null;   // a wrong pick is replaced
-        LinkRecord(action, found.Link, stamp, reviewing ? found.Sent : null);
+        LinkRecord(action, found.Link, stamp);
 
         if (found.Stage == WorkStage.Estimate)
         {
             if (!reviewing) return;
-            if (found.Lines.Count > 0 && (action.Estimate!.IsBlank || (found.Sent is not null && !action.Estimate.Lines.SequenceEqual(found.Lines)))) EditEstimate(action, found.Lines, stamp);
-            if (found.Sent is not null) foreach (var issue in issues) issue.Status = IssueStatus.WaitingOnCustomer;
+            if (found.Sent is not null) NoticeSent(action, found, stamp);
+            else if (action.Estimate!.IsBlank && found.Lines.Count > 0) EditEstimate(action, found.Lines, stamp);
             return;
         }
         Start(issues, action);
         if (found.Stage == WorkStage.Done) FinishRecord(found.Link, cancelled: false, stamp);
     }
 
+    /// <summary>Linked and still to review, so the other system may send it.</summary>
+    public IReadOnlyList<Action> LinkedToReview => [.. Actions.Where(a => a is { Link: not null, Estimate: not null } && Covered(a).All(i => i.Status == IssueStatus.ToReview))];
+
+    /// <summary>Marks a linked estimate the other system sent, whether before or after it was linked. Doing it again changes nothing.</summary>
+    /// <param name="now">The linked one, as the other system has it now.</param>
+    public void NoticeSent(Action action, ListedWorkOrder now, Stamp stamp)
+    {
+        if (now is not { Stage: WorkStage.Estimate, Sent: { } sent } || action.Link != now.Link || !LinkedToReview.Contains(action)) return;
+        if (now.Lines.Count > 0 && !action.Estimate!.Lines.SequenceEqual(now.Lines)) EditEstimate(action, now.Lines, stamp);
+        Raise(new LinkedEstimateSent(Covered(action), action, now.Link, sent, stamp));
+    }
+
     /// <summary>The day the customer was sent this estimate from the other system. Null if it is ours to send, or was sent from here.</summary>
     public DateOnly? SentThere(Action action) =>
-        action.Link is { } link ? Covered(action)[0].History.OfType<RecordLinked>().LastOrDefault(e => e.Link == link)?.Sent : null;
+        action.Link is { } link ? Covered(action)[0].History.OfType<LinkedEstimateSent>().LastOrDefault(e => e.Link == link)?.Sent : null;
 
     /// <summary>The link came from the office and no answer rests on it, so it can be undone. Not once we sent the customer the estimate.</summary>
     public bool CanUnlink(Action action) => action is { Link: not null, Estimate: { Outcome: null } }
@@ -456,14 +468,14 @@ public sealed class FollowUp
     // ---- Carrying out ----------------------------------------------------------------------------------------------
 
     /// <summary>Ties an action to its work order or task. Doing it again changes nothing.</summary>
-    public void LinkRecord(Action action, LinkedRecord link, Stamp stamp, DateOnly? sent = null)
+    public void LinkRecord(Action action, LinkedRecord link, Stamp stamp)
     {
         var issues = Covered(action);
         if (action.Link == link) return;
         Unless(action.Link is null && (action.Status == ActionStatus.InProgress || issues.All(i => i.Status == IssueStatus.ToReview)), $"{action.Chosen.Name} can't be linked to {link.Kind} {link.Id}.");
         Unless(Actions.All(a => a.Link != link), $"Another action is already linked to {link.Kind} {link.Id}.");
         action.Link = link;
-        Raise(new RecordLinked(issues, action, link, stamp, sent));
+        Raise(new RecordLinked(issues, action, link, stamp));
     }
 
     /// <summary>The linked record is finished in its own system. Doing it again changes nothing.</summary>
@@ -571,6 +583,7 @@ public sealed class FollowUp
             case EstimateApproved e: Start(e.Issues, e.Action); break;
             case ActionStarted e: Start(e.Issues, e.Action); break;
             case IssueHandledInternally e: foreach (var issue in e.Issues) Start([issue], issue.Action); break;
+            case LinkedEstimateSent e: foreach (var issue in e.Issues) issue.Status = IssueStatus.WaitingOnCustomer; break;
             case EstimateDenied e: Resolve(e.Issues, Resolution.CustomerHandling, e.Stamp); break;
             case ActionFinished e: Finish(e); break;
         }

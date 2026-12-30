@@ -83,7 +83,9 @@ public class WorkOrderTests
         var action = followUp.Actions[0];
         var sent = Found("1", lines: new Line("Card fee", 1, 60, false)) with { Sent = new(2026, 12, 8) };
         followUp.LinkWorkOrder(action, sent, Office);
-        Assert.Equal(["RecordLinked", "EstimateEdited"], Raised(followUp));
+        Assert.Equal(["RecordLinked", "EstimateEdited", "LinkedEstimateSent"], Raised(followUp));
+        followUp.NoticeSent(action, sent, Office);
+        Assert.Empty(Raised(followUp));
         Assert.Equal([IssueStatus.WaitingOnCustomer, IssueStatus.WaitingOnCustomer, IssueStatus.ToReview], followUp.Issues.Select(i => i.Status));
         Assert.Equal((60m, new DateOnly(2026, 12, 8), false, null), (action.Estimate!.Total, followUp.SentThere(action), followUp.Sent, followUp.LinkKey));
 
