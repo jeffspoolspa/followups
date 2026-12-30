@@ -3,7 +3,7 @@ import type { Line, Named } from './catalog';
 /** Follow-ups as the API gives them (src/Presentation/Office/FollowUpApi.cs). */
 export type Status = 'ToReview' | 'WaitingOnCustomer' | 'InProgress' | 'Resolved';
 export type Issue = Named & {
-  catalogIssueId: string; subtype: string; note: string; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
+  catalogIssueId: string; subtype: string; note: string; photos: string[]; status: Status; resolution: keyof typeof resolutions | null; actionId: string | null;
   needsMatch: boolean; canReopen: boolean;
 };
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean };

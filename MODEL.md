@@ -87,7 +87,7 @@ Each workflow is one file in the application layer. All but EditCatalog are trac
 
 ### SubmitFollowUp
 
-Starts when a technician submits a visit's issues, or the office adds one. The form reads its choices (type, then subtype, then issue) straight from the issue catalog, leaves out retired rows, and submits catalog issue ids. It saves the follow-up and ends by raising FollowUpSubmitted.
+Starts when a technician submits a visit's issues, or the office adds one. The form reads its choices (type, then subtype, then issue) straight from the issue catalog, leaves out retired rows, and submits catalog issue ids. The form brings the follow-up's id, so sending it again after a lost signal adds nothing. It saves the follow-up and ends by raising FollowUpSubmitted.
 
 ### ImportCatalog and ImportFollowUps
 

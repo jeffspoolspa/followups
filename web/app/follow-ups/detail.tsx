@@ -11,6 +11,7 @@ import { log, preview, visits } from './actions';
 import { IssuePicker } from './issue-picker';
 import { Previewed } from './previewed';
 import { LogView } from './log-view';
+import { Photos } from './photos';
 
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
@@ -34,6 +35,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, send, typin
       <div>
         <b>{i.subtype}: {i.name}</b>
         {i.note && <p>{i.note}</p>}
+        {i.photos.length > 0 && <Photos keys={i.photos} />}
         {doing?.kind === 'correct' && doing.issueId === i.id && <div className="correct">
           <IssuePicker book={book} value={i.catalogIssueId} pick={id => { if (id && id !== i.catalogIssueId) send({ kind: 'correct', issueId: i.id, catalogIssueId: id }); }} />
           <button type="button" className="text" onClick={() => start()}>Cancel</button>

@@ -1,5 +1,6 @@
 'use server';
 import { addFollowUp, changeFollowUp, findVisits, followUps, previewFollowUp, visitLog, type Answer } from '@/lib/api';
+import { photoLinks } from '@/lib/photos';
 import type { Change, FollowUp, FoundVisit, New, Preview, VisitLog } from '@/lib/follow-ups';
 
 type Then = Answer<{ id: string; list: FollowUp[] }>;
@@ -27,6 +28,10 @@ export async function visits(id: string): Promise<Answer<FoundVisit[]>> {
 
 export async function log(id: string): Promise<Answer<VisitLog[]>> {
   return visitLog(id);
+}
+
+export async function photos(keys: string[]): Promise<Record<string, string>> {
+  return photoLinks(keys);
 }
 
 async function then(saved: Answer<{ id: string }>, resolved: boolean): Promise<Then> {

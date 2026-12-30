@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Presentation;
 using Presentation.Office;
 using Presentation.SignIn;
+using Presentation.Technicians;
 
 var builder = WebApplication.CreateBuilder(args);
 var settings = builder.Configuration;
@@ -49,6 +50,7 @@ app.MapGet("/health", () => "ok").AllowAnonymous();
 app.MapCatalogApi();
 app.MapFollowUpApi();
 app.MapImportApi();
+app.MapFormApi();
 
 if (settings.GetValue("Migrate", true))
 {

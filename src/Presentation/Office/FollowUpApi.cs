@@ -139,7 +139,7 @@ internal static class FollowUpApi
         SubmittedAt = f.Timeline[0].Stamp.At,
         Issues = f.Issues.Select(i => new
         {
-            i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note,
+            i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note, Photos = i.Photos.Select(p => p.Key),
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen,
         }),
         Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true }),

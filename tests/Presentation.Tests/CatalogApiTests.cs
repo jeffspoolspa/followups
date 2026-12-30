@@ -16,7 +16,7 @@ namespace Presentation.Tests;
 /// <summary>The API over its real routes, with the catalogs in memory and Supabase played by <see cref="Supabase"/>.</summary>
 public class CatalogApiTests : IAsyncDisposable
 {
-    private const string Office = "pat@example.com", Technician = "tech@example.com";
+    private const string Office = "pat@example.com", Technician = "tech@example.com", Newcomer = "new@techs.example.com";
     private readonly Memory _catalogs = new();
     private readonly FollowUpsInMemory _followUps = new();
     private readonly VisitsInMemory _visits = new();
@@ -29,6 +29,7 @@ public class CatalogApiTests : IAsyncDisposable
     {
         host.UseSetting("Migrate", "false");
         host.UseSetting("Office:Emails", emails);
+        host.UseSetting("Technicians:Emails", $"{Technician}, @techs.example.com");
         host.UseSetting("Supabase:Url", "https://supabase.test");
         host.UseSetting("Supabase:PublishableKey", "publishable");
         host.ConfigureTestServices(services =>
@@ -195,6 +196,49 @@ public class CatalogApiTests : IAsyncDisposable
         await Change(web, shown, HttpStatusCode.OK, new { kind = "split", issueIds = new[] { shown.GetProperty("issues")[1].GetProperty("id").GetGuid() } });
         Assert.Equal(2, (await web.GetFromJsonAsync<JsonElement>("/api/follow-ups")).GetArrayLength());
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).GetAsync("/api/follow-ups")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_technician_reads_the_issues_and_submits_what_they_found_once()
+    {
+        var (office, web) = (As(Office), As(Technician));
+        var (type, subtype, calcium) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await Save(office, 0, new { kind = "type", id = type, name = "Equipment" }, new { kind = "type", id = Guid.NewGuid(), name = "Empty" },
+            new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" }, new { kind = "subtype", id = Guid.NewGuid(), typeId = type, name = "Nothing yet" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" });
+
+        var shown = Assert.Single((await web.GetFromJsonAsync<JsonElement>("/api/form/issues")).EnumerateArray());
+        Assert.Equal(calcium, Assert.Single(Assert.Single(shown.GetProperty("subtypes").EnumerateArray()).GetProperty("issues").EnumerateArray()).GetProperty("id").GetGuid());
+
+        object Found(Guid id, Guid issue) => new { id, customerId = "7", customerName = "Pat", technician = "Alex Tech", equipmentOff = true,
+            issues = new[] { new { catalogIssueId = issue, note = " White flakes ", photos = new[] { "alex/1.jpg" } } } };
+        var id = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await web.PostAsJsonAsync("/api/form/follow-ups", Found(Guid.NewGuid(), calcium))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await web.PostAsJsonAsync("/api/form/follow-ups", Found(id, Guid.NewGuid()))).StatusCode);
+        foreach (var _ in new[] { "sent", "sent again" })
+        {
+            var answer = await web.PostAsJsonAsync("/api/form/follow-ups", Found(id, calcium));
+            Assert.True(answer.IsSuccessStatusCode, await answer.Content.ReadAsStringAsync());
+            Assert.Equal(id, (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+        }
+
+        var saved = await Only(office);
+        Assert.Equal((id, "Alex Tech", true), (saved.GetProperty("id").GetGuid(), saved.GetProperty("technician").GetString(), saved.GetProperty("equipmentOff").GetBoolean()));
+        Assert.Equal(("White flakes", "alex/1.jpg"), (saved.GetProperty("issues")[0].GetProperty("note").GetString(), saved.GetProperty("issues")[0].GetProperty("photos")[0].GetString()));
+        Assert.Equal(Technician, saved.GetProperty("timeline")[0].GetProperty("by").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("stranger@example.com", HttpStatusCode.Forbidden)]
+    [InlineData("x@techs.example.com.evil.test", HttpStatusCode.Forbidden)]
+    [InlineData(Technician, HttpStatusCode.OK)]
+    [InlineData(Newcomer, HttpStatusCode.OK)]
+    [InlineData(Office, HttpStatusCode.OK)]
+    public async Task The_form_is_for_technicians_and_the_office(string? token, HttpStatusCode expected)
+    {
+        Assert.Equal(expected, (await As(token).GetAsync("/api/form/issues")).StatusCode);
+        if (token != Office) Assert.NotEqual(HttpStatusCode.OK, (await As(token).GetAsync("/api/follow-ups")).StatusCode);
     }
 
     [Fact]
