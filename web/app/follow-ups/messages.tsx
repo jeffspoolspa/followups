@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Button } from '@/app/button';
 import { firstWay, moment, spoken, type Draft, type FollowUp, type Said, type Talk } from '@/lib/follow-ups';
 import { talk as read } from './actions';
 
@@ -38,7 +39,7 @@ export function Messages({ followUp: f, draft, write, send, waiting, opened, see
     </>}
     <form className="write" onSubmit={e => { e.preventDefault(); if (draft) send(draft); }}>
       <textarea className="f" rows={2} aria-label="New message" placeholder={byEmail ? `Email ${email}` : `Text ${phone}`} value={text} onChange={e => now({ text: e.target.value })} />
-      <button className="pill dark" disabled={waiting || !text.trim()}>{byEmail ? 'Send email' : 'Send text'}</button>
+      <Button className="pill dark" disabled={waiting || !text.trim()}>{byEmail ? 'Send email' : 'Send text'}</Button>
     </form>
   </section>;
 }

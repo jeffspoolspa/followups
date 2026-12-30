@@ -1,13 +1,14 @@
 'use client';
 import { useState } from 'react';
+import { Button } from '@/app/button';
 import { find, issuesOf, subtypesOf, type Book, type Named } from '@/lib/catalog';
 import type { NewIssue } from '@/lib/follow-ups';
 
 const adding = 'new';
 
 /** Finds an issue the technician wrote in its place in the catalog, or makes that place, starting from what they picked and called it. */
-export function LinkIssue({ label: called, book, typeId, subtypeId, busy, link, add }: {
-  label: string; book: Book; typeId: string | null; subtypeId: string | null; busy: boolean; link: (catalogIssueId: string) => void; add: (made: NewIssue) => void;
+export function LinkIssue({ label: called, book, typeId, subtypeId, link, add }: {
+  label: string; book: Book; typeId: string | null; subtypeId: string | null; link: (catalogIssueId: string) => void; add: (made: NewIssue) => void;
 }) {
   const [at, setAt] = useState({ type: typeId ?? '', subtype: subtypeId ?? '', issue: '' });
   const [names, setNames] = useState({ type: '', subtype: '', issue: called });
@@ -38,6 +39,6 @@ export function LinkIssue({ label: called, book, typeId, subtypeId, busy, link, 
       </select>
       {at[level] === adding && <input className="f" aria-label={`New ${label.toLowerCase()} name`} placeholder={`${label} name`} value={names[level]} onChange={e => setNames({ ...names, [level]: e.target.value })} />}
     </div>)}</div>
-    <button className="pill dark" disabled={busy || !ready}>{made.length ? 'Add to catalog' : 'Link issue'}</button>
+    <Button className="pill dark" disabled={!ready}>{made.length ? 'Add to catalog' : 'Link issue'}</Button>
   </form>;
 }

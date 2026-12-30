@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Button } from '@/app/button';
 import { IconButton } from '@/app/icon-button';
 import type { Book } from '@/lib/catalog';
 import { newId } from '@/lib/draft';
@@ -8,7 +9,7 @@ import { IssuePicker } from './issue-picker';
 
 const blank = () => ({ key: newId(), catalogIssueId: '', note: '' });
 
-export function NewFollowUp({ book, busy, said, send, typed, back }: { book: Book; busy: boolean; said?: string; send: (added: New) => void; typed: () => void; back: () => void }) {
+export function NewFollowUp({ book, said, send, typed, back }: { book: Book; said?: string; send: (added: New) => void; typed: () => void; back: () => void }) {
   const [name, setName] = useState(''), [account, setAccount] = useState(''), [off, setOff] = useState(false), [issues, setIssues] = useState(() => [blank()]);
   const set = (key: string, to: object) => setIssues(issues.map(i => i.key === key ? { ...i, ...to } : i));
   const ready = name.trim() && account.trim() && issues.every(i => i.catalogIssueId);
@@ -36,6 +37,6 @@ export function NewFollowUp({ book, busy, said, send, typed, back }: { book: Boo
         <button className="pill gray more" type="button" onClick={() => setIssues([...issues, blank()])}>Add issue</button>
       </div>
       <label className="check"><input type="checkbox" checked={off} onChange={e => setOff(e.target.checked)} />Equipment was left off</label>
-      <div className="foot"><button className="pill dark" disabled={busy || !ready}>Submit follow-up</button><span id="said" role="status" className="bad">{said}</span></div>
+      <div className="foot"><Button className="pill dark" disabled={!ready}>Submit follow-up</Button><span id="said" role="status" className="bad">{said}</span></div>
     </form>);
 }

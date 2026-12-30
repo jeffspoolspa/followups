@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Button } from '@/app/button';
 import type { Named } from '@/lib/catalog';
 import { called, date, officeDay, type Action, type Change, type Issue } from '@/lib/follow-ups';
 
@@ -15,19 +16,19 @@ export function VisitPart({ action: a, issues, waiting, technicians, openLog, se
     {a.beingMade && <span className="hint-inline">Being added to ION</span>}
     {a.notMade && <p className="bad">Not added: {a.notMade}</p>}
     {a.order && <p className="hint">ION task {a.order}</p>}
-    {people ? <VisitForm issues={issues} people={people} busy={waiting} cancel={() => setPeople(undefined)}
+    {people ? <VisitForm issues={issues} people={people} cancel={() => setPeople(undefined)}
       send={(on, technicianId, check) => send({ kind: 'start', actionId: a.id, date: on, technicianId, check })} />
       : <div className="foot">
-        {a.order && <button type="button" className="pill gray" disabled={waiting} onClick={openLog}>Open log</button>}
-        {toStart && <button type="button" className="pill gray" disabled={waiting} onClick={() => technicians(setPeople)}>{a.notMade ? 'Try again' : 'Start visit'}</button>}
-        {first.visited && a.order && <button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: first.id })}>Mark done</button>}
-        {first.visited && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: first.id })}>Back to review</button>}
+        {a.order && <Button type="button" className="pill gray" disabled={waiting} onClick={openLog}>Open log</Button>}
+        {toStart && <Button type="button" className="pill gray" disabled={waiting} onClick={() => technicians(setPeople)}>{a.notMade ? 'Try again' : 'Start visit'}</Button>}
+        {first.visited && a.order && <Button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: first.id })}>Mark done</Button>}
+        {first.visited && <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: first.id })}>Back to review</Button>}
       </div>}
   </div></div>;
 }
 
-function VisitForm({ issues, people, busy, send, cancel }: {
-  issues: Issue[]; people: Named[]; busy: boolean; send: (date: string, technicianId: string, check: string) => void; cancel: () => void;
+function VisitForm({ issues, people, send, cancel }: {
+  issues: Issue[]; people: Named[]; send: (date: string, technicianId: string, check: string) => void; cancel: () => void;
 }) {
   const [on, setOn] = useState(officeDay(1)), [who, setWho] = useState('');
   const [check, setCheck] = useState(issues.map(called).join('\n'));
@@ -38,6 +39,6 @@ function VisitForm({ issues, people, busy, send, cancel }: {
         <label><span>Technician</span><select className="f" required value={who} onChange={e => setWho(e.target.value)}><option value="" disabled>Pick one</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       </div>
       <label><span>What to check</span><textarea className="f" rows={4} required value={check} onChange={e => setCheck(e.target.value)} /></label>
-      <div className="foot"><button className="pill dark" disabled={busy}>{busy ? 'Adding to ION' : 'Add to ION'}</button><button type="button" className="pill gray" onClick={cancel}>Cancel</button></div>
+      <div className="foot"><Button className="pill dark">Add to ION</Button><button type="button" className="pill gray" onClick={cancel}>Cancel</button></div>
     </form>);
 }

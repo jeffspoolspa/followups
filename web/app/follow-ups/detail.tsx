@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
+import { Button, LinkRing, Working } from '@/app/button';
 import { IconButton } from '@/app/icon-button';
 import { Lines } from '@/app/lines';
 import { money, type Book } from '@/lib/catalog';
@@ -46,16 +47,17 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
         {doing?.kind === 'correct' && doing.issueId === i.id && <div className="correct">
           <IssuePicker book={book} value={i.catalogIssueId ?? ''} pick={id => { if (id && id !== i.catalogIssueId) send({ kind: 'correct', issueId: i.id, catalogIssueId: id }); }} />
           <button type="button" className="text" onClick={() => start()}>Cancel</button>
+          {busy && <i className="ring" />}
         </div>}
       </div>
-      {!splitting && !i.actionId && i.canReopen && <button type="button" className="text" disabled={busy} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</button>}
+      {!splitting && !i.actionId && i.canReopen && <Button type="button" className="text" onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</Button>}
       {!splitting && changeable(i) && <div className="menu" onKeyDown={e => { if (e.key === 'Escape' && doing?.kind === 'menu') { e.stopPropagation(); e.preventDefault(); start(); } }}
-        onBlur={e => { if (doing?.kind === 'menu' && !e.currentTarget.contains(e.relatedTarget)) start(); }}>
+        onBlur={e => { if (doing?.kind === 'menu' && !busy && !e.currentTarget.contains(e.relatedTarget)) start(); }}>
         <IconButton icon="more" label={`Change ${i.name}`} open={doing?.kind === 'menu' && doing.issueId === i.id}
           onClick={() => start(doing?.kind === 'menu' && doing.issueId === i.id ? undefined : { kind: 'menu', issueId: i.id })} disabled={busy || doing?.kind === 'estimate'} />
         {doing?.kind === 'menu' && doing.issueId === i.id && <div className="items">
           {i.catalogIssueId && <button type="button" onClick={() => start({ kind: 'correct', issueId: i.id })}>Change issue</button>}
-          {!i.visited && <button type="button" onClick={() => { start(); send({ kind: 'dismiss', issueId: i.id }); }}>Not an issue</button>}
+          {!i.visited && <Button type="button" onClick={() => send({ kind: 'dismiss', issueId: i.id })}>Not an issue</Button>}
           {!i.visited && f.issues.length > 1 && <button type="button" onClick={() => start({ kind: 'split', issueIds: [i.id] })}>Split into its own follow-up</button>}
         </div>}
       </div>}
@@ -63,13 +65,13 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
 
   /** Leaves these out of what the customer is sent. */
   const instead = (issues: Issue[]) => !splitting && issues[0]!.status === 'ToReview' && <div className="foot instead">
-    <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'internal', issueIds: issues.map(i => i.id) })}>Handle internally</button>
-    <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'skip', issueIds: issues.map(i => i.id) })}>Skip</button>
+    <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'internal', issueIds: issues.map(i => i.id) })}>Handle internally</Button>
+    <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'skip', issueIds: issues.map(i => i.id) })}>Skip</Button>
   </div>;
   const internally = (i: Issue) => i.internal && <div className="part"><h3>Handled</h3><div><b>Internally</b>
     {i.status === 'InProgress' && !splitting && <div className="foot">
-      <button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: i.id })}>Mark done</button>
-      <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</button></div>}</div></div>;
+      <Button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: i.id })}>Mark done</Button>
+      <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</Button></div>}</div></div>;
 
   const card = (a: Action) => {
     const issues = f.issues.filter(i => i.actionId === a.id), editing = doing?.kind === 'estimate' && doing.actionId === a.id ? doing : null;
@@ -89,7 +91,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
           if (!wrong) send({ kind: 'estimate', actionId: a.id, lines: read(editing.lines) });
         }}>
           <Lines lines={editing.lines} change={lines => { setDoing({ ...editing, lines }); setProblem(null); }} />
-          <div className="foot"><button className="pill dark" disabled={busy}>Save estimate</button><button type="button" className="pill gray" onClick={() => start()}>Cancel</button><span role="status" className="bad">{problem ?? said}</span></div>
+          <div className="foot"><Button className="pill dark">Save estimate</Button><button type="button" className="pill gray" onClick={() => start()}>Cancel</button><span role="status" className="bad">{problem ?? said}</span></div>
         </form> : <>
           {a.needsPrice && !stage.internal && <strong className="bad">Needs a price</strong>}
           {a.lines.map((l, n) => <div key={n} className="top"><span>{l.item}{l.quantity > 1 && ` × ${l.quantity}`}</span><b>{money(l.quantity * l.price)}{l.taxed && ' plus tax'}</b></div>)}
@@ -103,12 +105,12 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
         {a.lines && !editing && !splitting && <WorkOrderPart action={a} status={stage.status} waiting={waiting} look={then => ask(id => workOrders(id, a.id), then)} send={send} />}
         {(a.outcome || (canAnswer && !splitting && !editing)) && <div className="part"><h3>Answer</h3><div>
           {a.outcome && <b>{a.outcome.approved ? 'Approved' : 'Declined'} {!a.outcome.byPhone && 'online '}{day(a.outcome.at)}</b>}
-          {a.outcome && stage.canReopen && !splitting && <button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: stage.id })}>Reopen</button>}
+          {a.outcome && stage.canReopen && !splitting && <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: stage.id })}>Reopen</Button>}
           {canAnswer && !splitting && (phoning ? <div className="answer">
             <p>If they decline, tell them this: “{f.readOut}”</p>
             <div className="foot">
-              <button type="button" className="pill dark" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: true })}>Approved</button>
-              <button type="button" className="pill gray" disabled={busy} onClick={() => send({ kind: 'phoned', actionId: a.id, approved: false })}>Declined</button>
+              <Button type="button" className="pill dark" onClick={() => send({ kind: 'phoned', actionId: a.id, approved: true })}>Approved</Button>
+              <Button type="button" className="pill gray" onClick={() => send({ kind: 'phoned', actionId: a.id, approved: false })}>Declined</Button>
               <button type="button" className="text" onClick={() => start()}>Cancel</button>
             </div></div>
             : <button type="button" className="text" disabled={busy || doing?.kind === 'estimate'} onClick={() => start({ kind: 'phone', actionId: a.id })}>Record answer</button>)}
@@ -130,11 +132,11 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
   const find = () => ask(visits, setFound);
   if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={(to, phone) => send({ kind: 'send', to, phone })} back={() => setSeen(undefined)} />;
   if (logs) return <LogView {...logs} back={() => setLogs(undefined)} />;
-  return <>
+  return <Working value={busy || opening}>
     <button type="button" className="back" onClick={close}>{closeName}</button>
     <div className="top title">
       <div><h2>{f.customer.name}</h2>{f.equipmentOff && <strong className="bad">Equipment off</strong>}</div>
-      {canPreview && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(preview, setSeen)}>Preview</button>}
+      {canPreview && <Button type="button" className="pill gray" disabled={waiting} onClick={() => ask(preview, setSeen)}>Preview</Button>}
     </div>
     {doing?.kind !== 'estimate' && problem && <p role="alert" className="bad">{problem}</p>}
     <dl>
@@ -143,17 +145,17 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
       <div><dt>ION account ID</dt><dd>{f.customer.id}</dd></div>
     </dl>
     {!found && <div className="foot">
-      {f.visit && <button type="button" className="pill gray" disabled={waiting} onClick={() => ask(log, got => setLogs({ title: 'Visit log', visit: f.visit!, logs: got }))}>Open visit log</button>}
-      <button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={find}>{f.visit ? 'Change visit' : 'Find visit'}</button>
-      {opening && <span role="status" className="hint-inline">Looking</span>}
+      {f.visit && <Button type="button" className="pill gray" disabled={waiting} onClick={() => ask(log, got => setLogs({ title: 'Visit log', visit: f.visit!, logs: got }))}>Open visit log</Button>}
+      <Button type="button" className={f.visit ? 'text' : 'pill gray'} disabled={waiting} onClick={find}>{f.visit ? 'Change visit' : 'Find visit'}</Button>
     </div>}
+    <span role="status" className="sr">{busy ? 'Saving' : opening ? 'Looking' : ''}</span>
     {found && <section className="card visits">
       <h3>{found.length ? 'Which visit was it?' : 'No visits found'}</h3>
       {!found.length && <p className="hint">ION has none for this account within three days of {day(f.submittedAt)}.</p>}
       <ul>{found.map(v => <li key={v.id}>
         <div><b>{date(v.date)}, {v.technician}</b>{v.work && <p>{v.work}</p>}</div>
         {v.id === f.visit?.id ? <span className="hint-inline">Linked now</span>
-          : <button type="button" className="pill gray" disabled={waiting} aria-label={`Link the visit on ${date(v.date)} by ${v.technician}`} onClick={() => send({ kind: 'visit', visitId: v.id })}>Link</button>}
+          : <Button type="button" className="pill gray" disabled={waiting} aria-label={`Link the visit on ${date(v.date)} by ${v.technician}`} onClick={() => send({ kind: 'visit', visitId: v.id })}>Link</Button>}
       </li>)}</ul>
       <button type="button" className="text" onClick={() => setFound(undefined)}>Cancel</button>
     </section>}
@@ -161,13 +163,13 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
     {unlinked.map(i => <section key={i.id} className="card">
       <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
       <div className="part"><h3>Catalog</h3><div><strong className="bad">Not in the catalog</strong>
-        <LinkIssue label={i.name} book={book} typeId={i.typeId} subtypeId={i.subtypeId} busy={waiting} link={catalogIssueId => send({ kind: 'correct', issueId: i.id, catalogIssueId })} add={made => send({ kind: 'add', issueId: i.id, made })} />
+        <LinkIssue label={i.name} book={book} typeId={i.typeId} subtypeId={i.subtypeId} link={catalogIssueId => send({ kind: 'correct', issueId: i.id, catalogIssueId })} add={made => send({ kind: 'add', issueId: i.id, made })} />
       </div></div>
       {instead([i])}
     </section>)}
     {unmatched.map(i => <section key={i.id} className="card">
       <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
-      <div className="part"><h3>Action</h3><div><strong className="bad">Needs an action</strong><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog</Link></div></div>
+      <div className="part"><h3>Action</h3><div><strong className="bad">Needs an action</strong><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog<LinkRing /></Link></div></div>
       {instead([i])}
     </section>)}
     {closed.filter(i => i.internal).map(i => <section key={i.id} className="card"><div className="part"><h3>Issue</h3><ul>{issue({ ...i, canReopen: false })}</ul></div>{internally(i)}</section>)}
@@ -176,18 +178,18 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
       return those.length > 0 && <section key={r} className="card"><h3>{resolutions[r]}</h3><ul>{those.map(issue)}</ul></section>;
     })}
     {splitting && <div className="foot">
-      <button type="button" className="pill dark" disabled={busy || !splitting.length || splitting.length === f.issues.length} onClick={() => send({ kind: 'split', issueIds: splitting })}>Split into a new follow-up</button>
+      <Button type="button" className="pill dark" disabled={!splitting.length || splitting.length === f.issues.length} onClick={() => send({ kind: 'split', issueIds: splitting })}>Split into a new follow-up</Button>
       <button type="button" className="pill gray" onClick={() => start()}>Cancel</button>
       {splitting.length === f.issues.length && <span className="hint-inline">At least one issue has to stay here.</span>}
     </div>}
-    {f.sentTo && <Messages followUp={f} draft={draft} write={compose} send={message} waiting={busy || doing?.kind === 'estimate'} opened={opened} seen={saw} />}
+    {f.sentTo && <Messages followUp={f} draft={draft} write={compose} send={message} waiting={doing?.kind === 'estimate'} opened={opened} seen={saw} />}
     {doing?.kind !== 'estimate' && said && <p role="alert" className="bad">{said}</p>}
     <section><h3>Office notes</h3>
       <form className="write" onSubmit={e => { e.preventDefault(); send({ kind: 'note', text: note }); }}>
         <textarea className="f" rows={2} aria-label="New note" placeholder="Write a note" value={note} onChange={e => write(e.target.value)} />
-        <button className="pill gray" disabled={busy || !note.trim() || doing?.kind === 'estimate'}>Add note</button>
+        <Button className="pill gray" disabled={!note.trim() || doing?.kind === 'estimate'}>Add note</Button>
       </form>
       {f.notes.length > 0 && <ol className="history notes">{f.notes.map(n => <li key={n.id}><time dateTime={n.at}>{day(n.at)}</time><span>{n.text}</span><span className="by">{who(n.by)}</span></li>)}</ol>}</section>
-    <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}{e.logOf && <> <button type="button" className="text" disabled={waiting} onClick={() => openLog(e.logOf!)}>Open log</button></>}</span><span className="by">{who(e.by)}</span></li>)}</ol></details>
-  </>;
+    <details><summary>History</summary><ol className="history">{f.timeline.map(e => <li key={e.id}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.said}{e.logOf && <> <Button type="button" className="text" disabled={waiting} onClick={() => openLog(e.logOf!)}>Open log</Button></>}</span><span className="by">{who(e.by)}</span></li>)}</ol></details>
+  </Working>;
 }

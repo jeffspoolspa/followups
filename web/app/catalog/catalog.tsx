@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
 import { signOut } from '@/app/sign-in/actions';
+import { Button, Working } from '@/app/button';
 import { Pages } from '@/app/pages';
 import type { Book } from '@/lib/catalog';
 import { blank, edits, open, tabs, unreadable, type Draft, type Tab } from '@/lib/draft';
@@ -81,7 +82,7 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
   }
 
   const inUse = draft?.kind === 'template' && book.actions.some(a => a.templateId === draft.id);
-  return <>
+  return <Working value={saving}>
     <header>
       <Pages on="catalog" mayLeave={mayLeave} />
       <nav aria-label="Catalog">{(Object.keys(tabs) as Tab[]).map(t =>
@@ -89,21 +90,21 @@ export function Catalog({ start, startTab }: { start: Book; startTab: Tab }) {
       <div className="end">
         <input id="find" type="search" aria-label="Search" placeholder="Search" value={search} onChange={e => setSearch(e.target.value)} />
         <button className="pill white" onClick={add}>New {tabs[tab].adds}</button>
-        <form action={signOut} onSubmit={e => { if (!mayLeave()) e.preventDefault(); }}><button className="pill">Sign out</button></form>
+        <form action={signOut} onSubmit={e => { if (!mayLeave()) e.preventDefault(); }}><Button className="pill">Sign out</Button></form>
       </div>
     </header>
-    <main className={editing ? 'open' : ''}>
+    <main className={editing ? 'open' : ''} aria-busy={saving}>
       <List book={book} tab={tab} chosen={state === 'new' ? undefined : draft?.id} search={search} choose={id => { if (mayLeave()) { show(tab, id); setEditing(true); } }} />
       {draft ? <section className="panel" id="edit">
         <button className="back" onClick={() => setEditing(false)}>Back</button>
         <input key={draft.id} className="name" aria-label="Name" placeholder="Name" autoFocus={state === 'new'} value={draft.name} onChange={e => change({ ...draft, name: e.target.value })} />
         <Fields key={`fields ${draft.id}`} isNew={state === 'new'} book={book} draft={draft} change={change} go={(to, id) => { if (mayLeave()) show(to, id); }} />
         <div className="foot">
-          <button className="pill dark" disabled={saving || state === 'saved'} onClick={() => send(draft, false)}>Save {draft.kind}</button>
+          <Button className="pill dark" disabled={state === 'saved'} onClick={() => send(draft, false)}>Save {draft.kind}</Button>
           <span id="said" role="status" className={said?.bad ? 'bad' : ''}>{said?.text}</span>
-          {state !== 'new' && draft.kind !== 'issue' && !inUse && <button className="pill quiet" disabled={saving} onClick={retire}>Retire</button>}
+          {state !== 'new' && draft.kind !== 'issue' && !inUse && <Button className="pill quiet" onClick={retire}>Retire</Button>}
         </div>
       </section> : <span id="said" role="status">{said?.text}</span>}
     </main>
-  </>;
+  </Working>;
 }
