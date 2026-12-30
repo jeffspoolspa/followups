@@ -39,7 +39,7 @@ internal static class FollowUpApi
         app.MapGet("/api/follow-ups/{id:guid}/visit-log", (Guid id, Guid? actionId, ViewVisitLog view, CancellationToken cancel) => view.Run(id, actionId, cancel)).AddEndpointFilter(Refusals.Say);
 
         app.MapGet("/api/follow-ups/{id:guid}/actions/{actionId:guid}/work-orders", async (Guid id, Guid actionId, FindWorkOrders find, CancellationToken cancel) =>
-            (await find.Run(id, actionId, cancel)).Select(c => new { c.Order.Link.Id, c.Order.Date, Stage = c.Order.Stage.ToString(), c.Order.Work, c.Order.About, c.Order.Total, Lines = c.Order.Lines.Select(l => l.Item), c.Possible })).AddEndpointFilter(Refusals.Say);
+            (await find.Run(id, actionId, cancel)).Select(c => new { c.Order.Link.Id, c.Order.Date, Stage = c.Order.Stage.ToString(), c.Order.Work, c.Order.About, c.Order.Total, c.Order.Sent, Lines = c.Order.Lines.Select(l => l.Item), c.Possible })).AddEndpointFilter(Refusals.Say);
 
         app.MapGet("/api/technicians", async (StartAction start, CancellationToken cancel) =>
             (await start.Technicians(cancel)).Select(t => new { t.Link.Id, t.Name })).AddEndpointFilter(Refusals.Say);
@@ -252,7 +252,8 @@ internal static class FollowUpApi
             i.Id, CatalogIssueId = i.Entry.Id, i.Entry.Name, Subtype = catalog.Subtypes.Single(s => s.Id == i.Entry.SubtypeId).Name, i.Note,
             Status = i.Status.ToString(), Resolution = i.Resolution?.ToString(), ActionId = i.Action?.Id, i.NeedsMatch, i.CanReopen, i.Internal, i.Visited,
         }),
-        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, NeedsPrice = a.Estimate?.NeedsPrice == true, NeedsPicking = a.Estimate?.NeedsPicking == true,
+        Actions = f.Actions.Select(a => new { a.Id, a.Chosen.Name, a.Estimate?.Lines, a.Estimate?.Total, SentThere = f.SentThere(a),
+            NeedsPrice = a.Estimate?.NeedsPrice == true && f.SentThere(a) is null, NeedsPicking = a.Estimate?.NeedsPicking == true && f.SentThere(a) is null,
             Outcome = a.Estimate?.Outcome is { } o ? new { Approved = o.Answer == Answer.Approved, o.At, o.By, ByPhone = o.How == Channel.Phone } : null,
             Order = a.Link?.Id, Possible = f.PossibleMatches(a).Count, CanUnlink = f.CanUnlink(a), BeingMade = f.BeingMade(a), NotMade = f.WhyNotMade(a),
             Visit = f.VisitFor(a.Id) is { } p ? new { p.Visit.Date, Technician = p.Visit.Technician.Name, p.Visit.Check } : null }),
@@ -285,6 +286,7 @@ internal static class FollowUpApi
             MatchesDismissed e => $"None of those found in ION is for {e.Action.Chosen.Name}",
             WorkOrderAsked e => $"Asked to add the estimate for {e.Action.Chosen.Name} to ION",
             WorkOrderRefused e => $"{e.Action.Chosen.Name} wasn't added to ION: {e.Why}",
+            RecordLinked { Sent: { } sent } e => $"Linked ION {e.Link.Kind} {e.Link.Id} to {e.Action.Chosen.Name}, already sent to the customer {Day(sent)}",
             RecordLinked e => $"Linked ION {e.Link.Kind} {e.Link.Id} to {e.Action.Chosen.Name}",
             RecordUnlinked e => $"Unlinked ION {e.Link.Kind} {e.Link.Id} from {e.Action.Chosen.Name}",
             ActionFinished e => e.Cancelled ? $"{e.Action.Chosen.Name} was cancelled" : $"Finished {e.Action.Chosen.Name}",

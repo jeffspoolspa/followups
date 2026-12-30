@@ -32,7 +32,8 @@ public sealed class IonWorkOrders(HttpClient ionservice, IonItems items) : IWork
         var listed = await items.ByCode(cancel);
         return [.. rows.Where(r => !r.NumberOnly && r.WorkOrder is { Date: not null }).Select(r => r.WorkOrder).Where(Counts).Select(w => new ListedWorkOrder(
             new(Ion, WorkOrder, w.WorkOrderNumber), w.Date!.Value, w.Type?.Id == Estimate ? WorkStage.Estimate : w.ScheduleStatus == "Closed" ? WorkStage.Done : WorkStage.Scheduled,
-            Text(w.Type?.Label) is { } work ? IonItems.Sentence(work) : "Work order", Text(w.Description) ?? "", [.. (w.Lines ?? []).Select(l => Shown(l, listed))], w.TotalCharges ?? 0))];
+            Text(w.Type?.Label) is { } work ? IonItems.Sentence(work) : "Work order", Text(w.Description) ?? "", [.. (w.Lines ?? []).Select(l => Shown(l, listed))], w.TotalCharges ?? 0,
+            w.Type?.Id == Estimate && w.LastSent is { } sent ? FollowUp.OfficeDay(sent) : null))];
     }
 
     private static bool Counts(Order w) => w.Type?.Id != CancelledType && w.ScheduleStatus != "Cancelled" && !(w.Type?.Id == Estimate && w.ScheduleStatus == "Closed");
@@ -93,7 +94,9 @@ public sealed class IonWorkOrders(HttpClient ionservice, IonItems items) : IWork
 
     /// <param name="NumberOnly">ION no longer shows it.</param>
     private sealed record Row(Order WorkOrder, bool NumberOnly);
-    private sealed record Order(string WorkOrderNumber, DateOnly? Date, Coded? Type, string? ScheduleStatus, string? Description, decimal? TotalCharges, IReadOnlyList<OrderLine>? Lines);
+
+    /// <param name="LastSent">When ION last emailed it to the customer.</param>
+    private sealed record Order(string WorkOrderNumber, DateOnly? Date, Coded? Type, string? ScheduleStatus, string? Description, decimal? TotalCharges, IReadOnlyList<OrderLine>? Lines, DateTimeOffset? LastSent);
     private sealed record Coded(string? Id, string? Label);
 
     /// <param name="SalesPrice">Of the whole line.</param>

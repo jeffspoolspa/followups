@@ -7,10 +7,10 @@ export type Issue = Named & {
   needsMatch: boolean; canReopen: boolean; internal: boolean; visited: boolean;
 };
 export type Action = Named & { lines: Line[] | null; total: number | null; needsPrice: boolean; needsPicking: boolean; outcome: { approved: boolean; at: string; by: string; byPhone: boolean } | null;
-  order: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null;
+  order: string | null; sentThere: string | null; possible: number; canUnlink: boolean; beingMade: boolean; notMade: string | null;
   visit: { date: string; technician: string; check: string } | null };
 /** An estimate or work order in ION, read live. `possible` ones were found by the check and wait for an answer. */
-export type WorkOrder = { id: string; date: string; stage: 'Estimate' | 'Scheduled' | 'Done'; work: string; about: string; total: number; lines: string[]; possible: boolean };
+export type WorkOrder = { id: string; date: string; stage: 'Estimate' | 'Scheduled' | 'Done'; work: string; about: string; total: number; sent: string | null; lines: string[]; possible: boolean };
 export type FollowUp = {
   id: string; version: number; customer: Named; visit: Visit | null; technician: string | null; equipmentOff: boolean; status: Status; submittedAt: string;
   issues: Issue[]; actions: Action[]; readOut: string; notes: { id: string; at: string; by: string; text: string }[];
