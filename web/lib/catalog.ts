@@ -35,4 +35,7 @@ export const sections = { WhyItMatters: 'Why it matters', WhatsIncluded: 'Whatâ€
 export const find = <T extends Named>(rows: T[], id: string | null | undefined) => rows.find(r => r.id === id);
 export const subtypesOf = (book: Book, typeId: string) => book.subtypes.filter(s => s.typeId === typeId);
 export const issuesOf = (book: Book, subtypeId: string) => book.issues.filter(i => i.subtypeId === subtypeId);
+export const within = (book: Book, issue: Issue) => `${find(book.subtypes, issue.subtypeId)?.name}: ${issue.name}`;
+/** The issues that show this details template. */
+export const usersOf = (book: Book, detailsId: string) => book.issues.filter(i => i.detailsId === detailsId);
 export const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });

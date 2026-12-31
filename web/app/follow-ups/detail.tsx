@@ -4,11 +4,12 @@ import { useState, useTransition } from 'react';
 import { Button, LinkRing, Working } from '@/app/button';
 import { IconButton } from '@/app/icon-button';
 import { Lines } from '@/app/lines';
-import { money, type Book } from '@/lib/catalog';
+import { find as inBook, money, type Book } from '@/lib/catalog';
 import type { Answer } from '@/lib/api';
 import { newLine, read, typed, unreadableLine, type DraftLine } from '@/lib/draft';
 import { called, date, day, moment, resolutions, stages, unsendable, who, type Action, type Change, type Draft, type FollowUp, type FoundVisit, type Issue, type Preview, type Talk, type Visit, type VisitLog } from '@/lib/follow-ups';
-import { log, preview, visits, workOrders } from './actions';
+import { book as catalogNow, log, preview, visits, workOrders } from './actions';
+import { DetailsEditor } from './details-editor';
 import { IssuePicker } from './issue-picker';
 import { LinkIssue } from './link-issue';
 import { Messages } from './messages';
@@ -21,15 +22,17 @@ import { WorkOrderPart } from './work-order';
 type Doing = { kind: 'menu' | 'correct'; issueId: string } | { kind: 'phone'; actionId: string } | { kind: 'split'; issueIds: string[] } | { kind: 'estimate'; actionId: string; lines: DraftLine[] };
 
 /** One follow-up. Each action is shown once, with the issues it fixes. */
-export function Detail({ followUp: f, book, busy, said, note, write, draft, compose, message, opened, saw, send, typing, close, closeName }: {
+export function Detail({ followUp: f, book, busy, said, note, write, draft, compose, message, opened, saw, send, typing, close, closeName, resolved, detailsSaved }: {
   followUp: FollowUp; book: Book; busy: boolean; said?: string; note: string; write: (note: string) => void;
   draft?: Draft; compose: (draft: Draft) => void; message: (draft: Draft) => void; opened: boolean; saw: (upTo: Talk['upTo']) => void; send: (change: Change) => void; typing: (on: boolean) => void; close: () => void; closeName: string;
+  resolved: boolean; detailsSaved: (got: { book: Book; list: FollowUp[] }) => void;
 }) {
   const [doing, setDoing] = useState<Doing>();
   const [problem, setProblem] = useState<string | null>(null);
   const [seen, setSeen] = useState<Preview>();
   const [found, setFound] = useState<FoundVisit[]>();
   const [logs, setLogs] = useState<{ title: string; visit?: Visit; logs: VisitLog[] }>();
+  const [telling, setTelling] = useState<{ book: Book; issueIds: string[] }>();   // the issues whose details text is being edited
   const [opening, startOpening] = useTransition();
   const waiting = busy || opening || doing?.kind === 'split' || doing?.kind === 'estimate';
   const start = (to?: Doing) => { setDoing(to); setProblem(null); typing(to?.kind === 'estimate'); };
@@ -73,6 +76,14 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
       <Button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'done', issueId: i.id })}>Mark done</Button>
       <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'reopen', issueId: i.id })}>Reopen</Button></div>}</div></div>;
 
+  /** What the customer can open to read about these issues. Each template once. */
+  const details = (issues: Issue[]) => {
+    const known = issues.flatMap(i => inBook(book.issues, i.catalogIssueId) ?? []), ids = [...new Set(known.map(i => i.detailsId))];
+    return known.length > 0 && <div className="part"><h3>Details</h3><div>{ids.map(id => <div key={id ?? 'none'}>{id && <div>{inBook(book.details, id)?.name}</div>}
+      <Button type="button" className="text" disabled={waiting} aria-label={id ? `Edit details ${inBook(book.details, id)?.name}` : undefined}
+        onClick={() => ask(() => catalogNow(), now => setTelling({ book: now, issueIds: known.filter(i => i.detailsId === id).map(i => i.id) }))}>{id ? 'Edit details' : 'Add details'}</Button></div>)}</div></div>;
+  };
+
   const card = (a: Action) => {
     const issues = f.issues.filter(i => i.actionId === a.id), editing = doing?.kind === 'estimate' && doing.actionId === a.id ? doing : null;
     const stage = issues[0]!;
@@ -84,6 +95,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
         {stage.status !== f.status && <p className="hint">{stage.resolution ? resolutions[stage.resolution] : stages[stage.status]}</p>}
         <div className="part"><h3>{issues.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{issues.map(issue)}</ul></div>
         <div className="part"><h3>Action</h3><b>{a.name}</b></div>
+        {a.lines && !stage.internal && !splitting && (stage.status === 'ToReview' || stage.status === 'WaitingOnCustomer') && details(issues)}
         {a.lines && (!stage.internal || a.lines.length > 0) && <div className="part"><h3>Estimate</h3><div>{editing ? <form onSubmit={e => {
           e.preventDefault();
           const wrong = unreadableLine(editing.lines);
@@ -131,6 +143,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
   const openLog = (actionId: string) => ask(id => log(id, actionId), got => setLogs({ title: 'Visit log', logs: got }));
   const find = () => ask(visits, setFound);
   if (seen) return <Previewed seen={seen} missing={unsendable(f)} busy={busy} said={said} send={(to, phone) => send({ kind: 'send', to, phone })} back={() => setSeen(undefined)} />;
+  if (telling) return <DetailsEditor {...telling} resolved={resolved} typing={typing} back={() => setTelling(undefined)} saved={got => { setTelling(undefined); detailsSaved(got); }} />;
   if (logs) return <LogView {...logs} back={() => setLogs(undefined)} />;
   return <Working value={busy || opening}>
     <button type="button" className="back" onClick={close}>{closeName}</button>
