@@ -12,7 +12,10 @@ public sealed record DetailsTemplate(Guid Id, string Name, IReadOnlyList<Details
     }
 }
 
-/// <param name="Text">What's included has one thing on each line.</param>
+/// <param name="Text">
+/// Each line is a paragraph, or one of these: "- a bullet", "1. a numbered step", "![caption](photo:id/800x600)" for a <see cref="DetailsPhoto"/>.
+/// Inside a line, **bold**, _italic_ and [a link](https://…). A backslash keeps the next character as it is.
+/// </param>
 public sealed record DetailsSection(Section About, string Text)
 {
     /// <summary>As it was typed, without blank lines and stray spaces.</summary>

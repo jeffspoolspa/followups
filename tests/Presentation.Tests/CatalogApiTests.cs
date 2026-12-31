@@ -40,6 +40,7 @@ public class CatalogApiTests : IAsyncDisposable
         host.ConfigureTestServices(services =>
         {
             services.AddSingleton<ICatalogs>(_catalogs);
+            services.AddSingleton<IDetailsPhotos>(new PhotosInMemory());
             services.AddSingleton<IFollowUps>(_followUps);
             services.AddSingleton<IEvents>(_followUps);
             services.AddSingleton<IConversations>(_conversations);
@@ -107,6 +108,28 @@ public class CatalogApiTests : IAsyncDisposable
         var older = await web.PostAsJsonAsync("/api/catalog", new { version = 7, edits = new[] { new { kind = "type", id = Guid.NewGuid(), name = "Water" } } });
         Assert.Equal(HttpStatusCode.Conflict, older.StatusCode);
         Assert.Empty(_catalogs.Happened);
+    }
+
+    [Fact]
+    public async Task The_office_adds_a_details_photo_and_a_customer_opens_it()
+    {
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 7];
+        Assert.Equal(HttpStatusCode.Unauthorized, (await As(null).PostAsJsonAsync("/api/details-photos", new { jpeg })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Technician).PostAsJsonAsync("/api/details-photos", new { jpeg })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await As(Office).PostAsJsonAsync("/api/details-photos", new { jpeg = "<svg/>"u8.ToArray() })).StatusCode);
+
+        var added = await (await As(Office).PostAsJsonAsync("/api/details-photos", new { jpeg })).Content.ReadFromJsonAsync<JsonElement>();
+        var shown = await As(null).GetAsync($"/api/details-photos/{added.GetProperty("id").GetGuid()}");
+        Assert.Equal("image/jpeg", shown.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(jpeg, await shown.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await As(null).GetAsync($"/api/details-photos/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    private sealed class PhotosInMemory : IDetailsPhotos
+    {
+        private readonly Dictionary<Guid, DetailsPhoto> _photos = [];
+        public Task Add(DetailsPhoto photo, Stamp stamp, CancellationToken cancel) { _photos.Add(photo.Id, photo); return Task.CompletedTask; }
+        public Task<DetailsPhoto?> Get(Guid id, CancellationToken cancel) => Task.FromResult(_photos.GetValueOrDefault(id));
     }
 
     [Fact]

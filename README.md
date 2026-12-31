@@ -52,6 +52,7 @@ cd web
 npm ci
 cp .env.example .env.local     # fill it in; never commit it
 npm run dev
+npm test
 npm run build                  # checks the types too
 ```
 

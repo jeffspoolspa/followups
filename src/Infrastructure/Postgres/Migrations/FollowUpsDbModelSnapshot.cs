@@ -236,6 +236,31 @@ namespace Infrastructure.Postgres.Migrations
                     b.ToTable("conversation", "followups");
                 });
 
+            modelBuilder.Entity("Infrastructure.Postgres.DetailsPhotoRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("by");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("jpeg");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("details_photo", "followups");
+                });
+
             modelBuilder.Entity("Infrastructure.Postgres.DetailsTemplateRow", b =>
                 {
                     b.Property<Guid>("Id")

@@ -11,6 +11,8 @@ export type Answer<T> = { got: T } | Refused;
 /** Reads the catalogs, or saves the edits and reads them back. */
 export const catalog = (save?: { version: number; edits: Edit[] }) => call<Book>('/api/catalog', save);
 
+export const addPhoto = (jpeg: string) => call<{ id: string }>('/api/details-photos', { jpeg });
+
 export const followUps = (resolved: boolean) => call<FollowUp[]>(`/api/follow-ups?resolved=${resolved}`);
 export const addFollowUp = (added: New) => call<{ id: string }>('/api/follow-ups', added);
 export const changeFollowUp = (id: string, version: number, change: Change) => call<{ id: string }>(`/api/follow-ups/${encodeURIComponent(id)}`, { version, change });

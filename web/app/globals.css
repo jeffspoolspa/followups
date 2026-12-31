@@ -32,7 +32,7 @@ label>span{display:block;margin-bottom:6px;font-weight:600}
 input.f,select.f{width:100%;height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--field)}
 .hint{margin:10px 0 0;color:var(--soft)}.sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .acts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.acts li{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--field)}
+.acts>li{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--field)}
 .acts div,.acts .open{flex:1}.acts .open{text-align:left;min-height:36px}.acts .open:hover{text-decoration:underline}
 .icon{width:36px;height:36px;border-radius:18px;display:grid;place-items:center}.icon:hover{background:#fff}.acts .icon:disabled{visibility:hidden}
 .icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -74,7 +74,10 @@ input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ink)}
 .picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;flex:1}.correct{margin-top:10px}.correct .text{margin-top:6px}
 .found{display:flex;flex-direction:column;gap:10px}.found li{padding:12px;border-radius:18px;background:var(--field);display:grid;gap:8px}.pick{display:flex;gap:6px;align-items:center}
 textarea.f{width:100%;padding:10px 14px;border:0;border-radius:12px;font:inherit;color:inherit;resize:vertical}
-.sections li{flex-wrap:wrap}.sections h3{flex:1;margin:0}.sections textarea{field-sizing:content;min-height:84px;background:#fff;margin:0 8px 8px 0}.views.alone{align-self:flex-start}
+.sections li{flex-wrap:wrap}.sections h3{flex:1;margin:0}.sections .write-up{flex:1 0 100%;padding:0 8px 8px 0}.write-up .tiptap{min-height:84px;padding:10px 14px;border-radius:12px;background:#fff;overflow-wrap:anywhere}
+.tiptap>*{margin:0}.tiptap>*+*{margin-top:8px}.tiptap ul,.tiptap ol{padding-left:22px}.tiptap li p{margin:0}.tiptap a{color:inherit;text-decoration:underline}.tiptap strong{font-weight:700}
+.tiptap ul{list-style:disc}.tiptap figure{position:relative;margin:0;width:fit-content;border-radius:12px}.tiptap figure.ProseMirror-selectednode{outline:2px solid var(--ink);outline-offset:2px}.tiptap img{display:block;width:auto;height:auto;max-width:100%;max-height:260px;border-radius:12px}.tiptap figure .f{margin-top:6px}.tiptap figure .icon{position:absolute;top:8px;right:8px;background:#fff}
+.format{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:6px;padding:6px 0;background:#fff}.format .icon:first-child{margin-left:-8px}.format .icon{border-radius:12px;font-size:16px}.format .icon:hover,.format .icon[aria-pressed=true]{background:var(--field)}.format .icon:disabled{opacity:.35}.format form{display:flex;flex:1 1 260px;align-items:center;gap:6px}.format .bad{flex:1 0 100%}.views.alone{align-self:flex-start}
 .check{display:flex;align-items:center;gap:10px;font-weight:600}
 summary{font-weight:600;cursor:pointer}.history{list-style:none;margin:10px 0 0;padding:0}.history li{display:grid;grid-template-columns:130px 1fr auto;gap:4px 14px;padding:6px 0}.history time,.by{color:var(--soft)}
 .row .top b{color:var(--ink);font-size:15px}.top .bad{flex:none}[aria-label^="Change "] svg{stroke-width:3.5}
