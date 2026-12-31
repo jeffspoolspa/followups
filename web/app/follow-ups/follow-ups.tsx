@@ -12,8 +12,9 @@ import { NewFollowUp } from './new-follow-up';
 
 const line = (f: FollowUp) => f.issues.map(called).join(', ');
 
-export function FollowUps({ start, startResolved, startBoard, startStage, book }: { start: FollowUp[]; startResolved: boolean; startBoard: boolean; startStage: Status; book: Book }) {
+export function FollowUps({ start, startResolved, startBoard, startStage, book: startBook }: { start: FollowUp[]; startResolved: boolean; startBoard: boolean; startStage: Status; book: Book }) {
   const [list, setList] = useState(start);
+  const [book, setBook] = useState(startBook);
   const [resolved, setResolved] = useState(startResolved);
   const [board, setBoard] = useState(startBoard);
   const [stage, setStage] = useState(startStage);   // the list shows one stage at a time
@@ -126,6 +127,7 @@ export function FollowUps({ start, startResolved, startBoard, startStage, book }
         send={added => run(() => add(added), got => { setResolved(false); next(got); })} />
     : at && <section className="panel" id="edit" aria-label="Follow-up">
         <Detail key={`${at.id} ${at.version}`} followUp={at} book={book} busy={busy} said={said} typing={setTyping} close={() => show()} closeName={onBoard ? 'Close' : 'Back'}
+          resolved={resolved} detailsSaved={got => { setBook(got.book); setList(got.list); setTyping(false); }}
           note={notes[at.id] ?? ''} write={text => setNotes(were => ({ ...were, [at.id]: text }))}
           draft={drafts[at.id]} compose={draft => setDrafts(were => ({ ...were, [at.id]: draft }))} opened={chosen === at.id}
           message={draft => run(() => message(at.id, draft, resolved), got => { setDrafts(({ [at.id]: _, ...rest }) => rest); next(got); })}

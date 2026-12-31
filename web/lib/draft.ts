@@ -36,11 +36,13 @@ export const read = (lines: DraftLine[]): Line[] =>
 export const total = (lines: { quantity: number | string; price: number | string }[]) =>
   lines.reduce((sum, l) => sum + (Number(l.quantity) * Number(l.price) || 0), 0);
 
+export const emptySections = (): Section[] => (Object.keys(sections) as About[]).map(about => ({ about, text: '' }));
+
 export function blank(kind: Added): Draft {
   const row = { id: newId(), name: '' };
   if (kind === 'type') return { ...row, kind, items: [] };
   if (kind === 'action') return { ...row, kind, tool: 'CreateEstimate', templateId: null };
-  if (kind === 'details') return { ...row, kind, sections: (Object.keys(sections) as About[]).map(about => ({ about, text: '' })) };
+  if (kind === 'details') return { ...row, kind, sections: emptySections() };
   return { ...row, kind, lines: [newLine()] };
 }
 
