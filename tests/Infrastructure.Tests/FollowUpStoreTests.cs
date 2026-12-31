@@ -464,6 +464,22 @@ public class FollowUpStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_first_load_gets_the_photos_it_came_in_without()
+    {
+        var id = new Guid("01a29ea1-b2bc-7021-a306-6292a08c7364");
+        await _followUps.Save([FollowUp.Submit(new("1", "Pat"), null, "Alex", false,
+            [new(Calcium, "Salt cell needs to be cleaned.", []), new(Light, "Inspect cell light on.", [])], Office, id)], default);
+        await using var db = new FollowUpsDb(FollowUpsDb.Options(Connection));
+        await db.Database.MigrateAsync("20261230212346_DetailsTemplates");
+        await db.Database.MigrateAsync();
+        Assert.Equal([4, 0], (await _followUps.Get(id, default)).Issues.Select(i => i.Photos.Count));
+        Assert.EndsWith(".jpg", (await _followUps.Get(id, default)).Issues[0].Photos[0].Key);
+        await db.Database.MigrateAsync("20261230212346_DetailsTemplates");
+        Assert.Equal([0, 0], (await _followUps.Get(id, default)).Issues.Select(i => i.Photos.Count));
+        await db.Database.MigrateAsync();
+    }
+
+    [Fact]
     public async Task What_the_check_finds_waits_for_the_office_and_every_answer_is_kept()
     {
         var followUp = await Submit(Calcium);
