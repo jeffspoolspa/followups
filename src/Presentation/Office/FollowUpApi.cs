@@ -370,7 +370,7 @@ internal static class FollowUpApi
             WorkOrdersFound { Records: [] } => "What may have matched is no longer in ION",
             WorkOrdersFound e => $"Found {e.Records.Count} possible {(e.Records.Count == 1 ? "match" : "matches")} in ION for {e.Action.Chosen.Name}",
             MatchesDismissed e => $"None of those found in ION is for {e.Action.Chosen.Name}",
-            WorkOrderAsked e => $"Asked to add the estimate for {e.Action.Chosen.Name} to ION",
+            WorkOrderAsked e => $"Asked to add {e.Action.Chosen.Name} to ION",
             WorkOrderRefused e => $"{e.Action.Chosen.Name} didn't go into ION: {e.Why}",
             RecordLinked e => $"Linked ION {e.Link.Kind} {e.Link.Id} to {e.Action.Chosen.Name}",
             LinkedEstimateSent e => $"ION sent the customer estimate {e.Link.Id} on {Day(e.Sent)}",

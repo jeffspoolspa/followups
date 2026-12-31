@@ -4,8 +4,8 @@ using Domain.FollowUps;
 
 namespace Application.FollowUps;
 
-/// <summary>Starts on ActionStarted, on EstimateApproved, and on WorkOrderAsked when the office adds our estimate before the customer answers. Every try
-/// carries the event's id, so trying again never makes a second one.</summary>
+/// <summary>Starts on ActionStarted, on EstimateApproved, and on WorkOrderAsked when the office adds our estimate before the customer answers or asks
+/// again for a work order that was refused. Every try carries the event's id, so trying again never makes a second one.</summary>
 public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IVisits visits, ITasks tasks, TimeProvider clock)
 {
     public async Task Run(Guid followUpId, Guid asked, CancellationToken cancel = default)
@@ -19,7 +19,7 @@ public sealed class CarryOutActions(IFollowUps followUps, IWorkOrders orders, IV
         var happened = followUp.Timeline.Single(e => e.Id == asked);
         var issues = string.Join(", ", followUp.Issues.Where(i => i.Action == action).Select(i => i.Name));
         var made = happened is ActionStarted started ? await Use(started.Input, asked, followUp.Customer, cancel)
-            : await orders.Make(asked, new(followUp.Customer, happened is EstimateApproved ? WorkStage.Scheduled : WorkStage.Estimate,
+            : await orders.Make(asked, new(followUp.Customer, action.Status == ActionStatus.InProgress ? WorkStage.Scheduled : WorkStage.Estimate,
                 FollowUp.OfficeDay(happened.Stamp.At), $"{action.Chosen.Name}: {issues}", action.Estimate!), cancel);
 
         followUp = await followUps.Get(followUpId, cancel);   // it can take a while, and the office may have saved since

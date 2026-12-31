@@ -37,9 +37,15 @@ internal sealed class WorkOrdersInMemory : IWorkOrders
 {
     public List<ListedWorkOrder> Has { get; } = [];
     public int Made { get; private set; }
+    public string? Refuses { get; set; }
+    public WorkStage? LastStage { get; private set; }
 
     public Task<IReadOnlyList<ListedWorkOrder>> Find(Customer customer, DateOnly since, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ListedWorkOrder>>(Has);
-    public Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel) => Task.FromResult(new Made(new("ION", "work order", $"{++Made}00"), null));
+    public Task<Made> Make(Guid key, NewWorkOrder order, CancellationToken cancel)
+    {
+        LastStage = order.Stage;
+        return Task.FromResult(Refuses is { } why ? new Made(null, why) : new Made(new("ION", "work order", $"{++Made}00"), null));
+    }
     public Task<Accepted> Accept(Guid key, LinkedRecord estimate, CancellationToken cancel) => Task.FromResult(new Accepted(50, null));
 }
 

@@ -12,6 +12,7 @@ export function WorkOrderPart({ action: a, status, waiting, look, send }: {
 }) {
   const [found, setFound] = useState<{ those: WorkOrder[]; possible: boolean }>();
   const reviewing = status === 'ToReview', toAdd = reviewing && a.lines && !a.needsPrice && !a.needsPicking && a.possible === 0;
+  const again = status === 'InProgress' && a.notMade !== null;
   const open = (possible: boolean) => look(those => setFound({ those: possible ? those.filter(w => w.possible) : those, possible }));
 
   if (a.order) return <div className="part"><h3>ION</h3><div>
@@ -36,6 +37,7 @@ export function WorkOrderPart({ action: a, status, waiting, look, send }: {
         <button type="button" className="text" onClick={() => setFound(undefined)}>Cancel</button>
       </div>
     </> : <div className="foot">
+      {again && <Button type="button" className="pill gray" disabled={waiting} onClick={() => send({ kind: 'addorder', actionId: a.id })}>Try again</Button>}
       {a.possible > 0 && <Button type="button" className="pill gray" disabled={waiting} onClick={() => open(true)}>See {a.possible === 1 ? 'match' : 'matches'}</Button>}
       {a.possible === 0 && <Button type="button" className="text" disabled={waiting} onClick={() => open(false)}>Find in ION</Button>}
       {toAdd && <Button type="button" className="text" disabled={waiting} onClick={() => send({ kind: 'addorder', actionId: a.id })}>Add to ION</Button>}

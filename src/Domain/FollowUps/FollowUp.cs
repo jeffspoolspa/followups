@@ -427,10 +427,11 @@ public sealed class FollowUp
         Raise(new RecordUnlinked(issues, action, link, stamp));
     }
 
-    /// <summary>Puts our estimate in the other system too. Approved, that one becomes the work order instead of a new one.</summary>
+    /// <summary>Puts our estimate in the other system too. Approved, that one becomes the work order instead of a new one. An approved one whose
+    /// work order was refused is asked for again.</summary>
     public void AskWorkOrder(Action action, Stamp stamp)
     {
-        InReview(Covered(action));
+        if (action.Status != ActionStatus.InProgress || WhyNotMade(action) is null) InReview(Covered(action));
         Unless(action.Estimate is not null, $"{action.Chosen.Name} doesn't have an estimate.");
         Unless(action.Link is null, $"{action.Chosen.Name} is already linked.");
         Ready(action);
