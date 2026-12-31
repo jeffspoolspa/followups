@@ -27,9 +27,18 @@ internal static class CatalogApi
             await worker.RunNow(cancel);
             return Shown.From(await catalogs.Get(cancel));
         }).AddEndpointFilter(Refusals.Say);
+
+        app.MapPost("/api/details-photos", async (Uploaded photo, AddDetailsPhoto add, TimeProvider clock, ClaimsPrincipal person, CancellationToken cancel) =>
+            new { Id = await add.Run(photo.Jpeg, new Stamp(person.Email(), clock.GetUtcNow()), cancel) }).AddEndpointFilter(Refusals.Say);
+
+        // Open to anyone with the address, because customers see these without signing in
+        app.MapGet("/api/details-photos/{id:guid}", async (Guid id, IDetailsPhotos photos, CancellationToken cancel) =>
+            await photos.Get(id, cancel) is { } photo ? Results.Bytes(photo.Jpeg, "image/jpeg") : Results.NotFound()).AllowAnonymous();
     }
 
     public sealed record Saved(int Version, IReadOnlyList<Change> Edits);
+
+    public sealed record Uploaded(byte[] Jpeg);
 
     /// <summary>One changed row as the page sends it: ids where the domain holds the thing itself.</summary>
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]

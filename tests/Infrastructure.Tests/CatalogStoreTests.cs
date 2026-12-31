@@ -3,6 +3,8 @@ using Domain.Catalogs;
 using Domain.Events;
 using Infrastructure.Postgres;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace Infrastructure.Tests;
@@ -105,6 +107,26 @@ public class CatalogStoreTests : IAsyncLifetime
             select concat_ws(' ', kind, by, to_char(at at time zone 'utc', 'YYYY-MM-DD HH24:MI'), data->>'edit', data#>>'{change,type,name}')
             from followups.event where handled_at is null
             """));
+    }
+
+    [Fact]
+    public async Task A_details_photo_comes_back_as_it_was_added()
+    {
+        var (store, photo) = (new DetailsPhotoStore(FollowUpsDb.Options(Connection)), new DetailsPhoto(Guid.NewGuid(), [0xFF, 0xD8, 0xFF, 1]));
+        await store.Add(photo, Office, default);
+        Assert.Equal(photo.Jpeg, (await store.Get(photo.Id, default))!.Jpeg);
+        Assert.Null(await store.Get(Guid.NewGuid(), default));
+    }
+
+    [Fact]
+    public async Task Whats_included_written_before_formatting_becomes_bullets()
+    {
+        await using var db = new FollowUpsDb(FollowUpsDb.Options(Connection));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("DetailsTemplates");
+        await Edit(new SaveDetails(CleanDetails));
+        await migrator.MigrateAsync();
+        Assert.Equal(["- Acid wash\n- Inspection", "It wears the cell"], (await _store.Get(default)).Issues.Details.Single().Sections.Select(s => s.Text));
     }
 
     [Fact]

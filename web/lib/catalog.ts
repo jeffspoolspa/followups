@@ -8,7 +8,7 @@ export type Subtype = Named & { typeId: string };
 export type Issue = Named & { subtypeId: string; needsAction: boolean; detailsId: string | null; actionIds: string[] };
 /** What the customer can open on their page, in the order they read it. */
 export type Details = Named & { sections: Section[] };
-/** What’s included has one thing on each line. */
+/** The text has formatting, read and written by rich-text.ts. */
 export type Section = { about: About; text: string };
 export type About = keyof typeof sections;
 export type Action = Named & { tool: Tool; templateId: string | null };

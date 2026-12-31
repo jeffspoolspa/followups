@@ -2,8 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { needed } from './lib/needed';
 
-/** Open without signing in: the sign-in page, and a customer's own page, where the key in the link is what lets them in. */
-const open = (path: string) => path === '/sign-in' || path.startsWith('/r/');
+/** Open without signing in: the sign-in page, and a customer's own page, where the key in the link is what lets them in, with the details photos on it. */
+const open = (path: string) => path === '/sign-in' || path.startsWith('/r/') || path.startsWith('/photo/');
 
 /** Keeps the Supabase session fresh, and sends anyone without one to sign in. The API decides who is office staff. */
 export async function proxy(request: NextRequest) {

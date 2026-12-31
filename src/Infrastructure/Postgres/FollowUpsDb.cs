@@ -53,6 +53,14 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
             e.Property(d => d.Sections).HasColumnName("sections").HasColumnType("jsonb");
             e.Property(d => d.Retired).HasColumnName("retired");
         });
+        model.Entity<DetailsPhotoRow>(e =>
+        {
+            e.ToTable("details_photo");
+            e.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+            e.Property(p => p.Jpeg).HasColumnName("jpeg");
+            e.Property(p => p.At).HasColumnName("at");
+            e.Property(p => p.By).HasColumnName("by");
+        });
         model.Entity<CatalogActionRow>(e =>
         {
             e.ToTable("catalog_action");
@@ -188,6 +196,7 @@ public sealed class FollowUpsDb(DbContextOptions<FollowUpsDb> options) : DbConte
 }
 
 internal sealed record DetailsTemplateRow(Guid Id, string Name, string Sections, bool Retired);
+internal sealed record DetailsPhotoRow(Guid Id, byte[] Jpeg, DateTimeOffset At, string By);
 internal sealed record CatalogActionRow(
     Guid Id, string Name, Tool Tool, Guid? TemplateId, bool Retired);
 internal sealed record EstimateTemplateRow(Guid Id, string Name, bool Retired);

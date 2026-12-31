@@ -69,6 +69,15 @@ public class CatalogTests
     }
 
     [Fact]
+    public void A_details_photo_is_a_jpeg_and_not_too_large()
+    {
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+        Assert.Equal(jpeg, new DetailsPhoto(Guid.NewGuid(), jpeg).Jpeg);
+        Assert.Throws<RuleBroken>(() => new DetailsPhoto(Guid.NewGuid(), [.. "<svg/>"u8]));
+        Assert.Throws<RuleBroken>(() => new DetailsPhoto(Guid.NewGuid(), [.. jpeg, .. new byte[DetailsPhoto.Largest]]));
+    }
+
+    [Fact]
     public void An_issue_stays_in_the_subtype_it_was_added_to()
     {
         Refused(new SaveIssue(Light with { SubtypeId = Pump.Id }));
