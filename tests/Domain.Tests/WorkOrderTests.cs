@@ -173,4 +173,21 @@ public class WorkOrderTests
         Assert.Equal(("9", null), (followUp.Actions[0].Link!.Id, followUp.WhyNotMade(followUp.Actions[0])));
         followUp.Send(new("pat@example.com"), "key", Office);
     }
+
+    [Fact]
+    public void A_refused_work_order_of_an_approved_estimate_can_be_asked_for_again()
+    {
+        var followUp = _make.FollowUp(Calcium);
+        var action = followUp.Actions[0];
+        followUp.RecordOutcome(action, Says(Answer.Approved, Channel.Phone));
+        Assert.Throws<RuleBroken>(() => followUp.AskWorkOrder(action, Office));   // the first is still being made
+        followUp.RecordIsRefused(followUp.TakeRaised().OfType<EstimateApproved>().Single().Id, "No form", Office);
+
+        followUp.AskWorkOrder(action, Office);
+        Assert.Equal((IssueStatus.InProgress, true, null), (followUp.Status, followUp.BeingMade(action), followUp.WhyNotMade(action)));
+        Assert.Throws<RuleBroken>(() => followUp.AskWorkOrder(action, Office));
+        followUp.RecordIs(followUp.TakeRaised().OfType<WorkOrderAsked>().Single().Id, new("ION", "work order", "9"), Office);
+        Assert.Equal((IssueStatus.InProgress, "9"), (followUp.Status, action.Link!.Id));
+        Assert.Throws<RuleBroken>(() => followUp.AskWorkOrder(action, Office));
+    }
 }

@@ -91,8 +91,8 @@ in one transaction, and are its history.
 | EstimateEdited | Issue | EditEstimate, LinkWorkOrder and CheckSentEstimates when ION's lines replace ours | CheckWorkOrders |
 | WorkOrdersFound | Issue | CheckWorkOrders | Nothing, the office answers |
 | MatchesDismissed | Issue | LinkWorkOrder | Nothing |
-| WorkOrderAsked | Issue | LinkWorkOrder, when the office adds our estimate to ION | CarryOutActions |
-| WorkOrderRefused | Issue | CarryOutActions | Nothing. The office makes a work order in ION and links it, or starts the action again |
+| WorkOrderAsked | Issue | LinkWorkOrder, when the office adds our estimate to ION or tries a refused work order again | CarryOutActions |
+| WorkOrderRefused | Issue | CarryOutActions | Nothing. The office tries again, or makes one in ION and links it |
 | IssueChanged | Issue | ReviewFollowUp, AddIssueToCatalog | ProposeActions, for that issue |
 | EstimateApproved | Issue | RecordOutcome | Its action and issues move to in progress, and CarryOutActions starts |
 | ActionStarted | Issue | StartAction, for an action with no estimate, with its tool input | The same |
@@ -166,6 +166,7 @@ FindWorkOrders starts when the office opens the possible matches or presses Find
 - None of those found is for this estimate.
 - It unlinks a wrong one, until we ask the customer or an answer is recorded. If the link had moved the issues, they go back to review.
 - It adds our estimate to ION as an estimate, once it is priced, picked and has no possible match waiting. CarryOutActions makes it.
+- It tries again when ION refused the work order of an approved estimate.
 
 ### SplitFollowUp
 
@@ -235,7 +236,7 @@ Starts when the customer submits the page, which answers everything still waitin
 
 ### CarryOutActions
 
-Starts on EstimateApproved, on ActionStarted and on WorkOrderAsked. An approved estimate always becomes its own work order in ION. If it isn't linked, a new general work order is made with its lines. If it is linked, that ION estimate becomes the work order: its type is changed to a general one that is invoiced when closed. A note tells the office to set its status, technician and terms, which ionservice can't change yet, and says so if its total isn't what the customer approved. If ION refuses the change, the note says why and the office makes it by hand. WorkOrderAsked makes an ION estimate instead. Either is tried again until ION answers, always with the same key, so there is never a second one, and is then linked to the action. If ION refuses it, the follow-up says why, and the office links one by hand. A declined estimate is left as it is in ION.
+Starts on EstimateApproved, on ActionStarted and on WorkOrderAsked. An approved estimate always becomes its own work order in ION. If it isn't linked, a new general work order is made with its lines. If it is linked, that ION estimate becomes the work order: its type is changed to a general one that is invoiced when closed. A note tells the office to set its status, technician and terms, which ionservice can't change yet, and says so if its total isn't what the customer approved. If ION refuses the change, the note says why and the office makes it by hand. WorkOrderAsked makes an ION estimate instead, or a work order if the estimate is already approved. Either is tried again until ION answers, always with the same key, so there is never a second one, and is then linked to the action. If ION refuses it, the follow-up says why, and the office tries again or links one by hand. A declined estimate is left as it is in ION.
 
 ActionStarted makes the call its tool stands for, tried again the same way, and links the task or visit to the action. Create Quality Control makes a one-day task, for now always with the quality control service and profile. Update Task Notes replaces the task's note, and leaves it alone if someone changed it meanwhile. Reschedule Visit moves that one visit, and leaves the task as it is. If ION refuses, the follow-up says why and the office can start it again. Combining several estimates on one work order can be added later.
 

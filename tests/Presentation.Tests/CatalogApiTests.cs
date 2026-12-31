@@ -402,6 +402,32 @@ public class CatalogApiTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_work_order_ION_refused_after_the_approval_can_be_tried_again()
+    {
+        var web = As(Office);
+        var (type, subtype, calcium, action, template) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var lines = new[] { new { item = "Clean", quantity = 1, price = 50, taxed = false, listed = new { system = "ION", kind = "item", id = "7" } } };
+        await Save(web, 0, new { kind = "template", id = template, name = "Clean", lines });
+        await Save(web, 1, new { kind = "type", id = type, name = "Equipment" }, new { kind = "subtype", id = subtype, typeId = type, name = "Salt cell" },
+            new { kind = "issue", id = calcium, subtypeId = subtype, name = "Calcium" },
+            new { kind = "action", id = action, name = "Clean", tool = "CreateEstimate", templateId = template }, new { kind = "matches", issueId = calcium, actionIds = new[] { action } });
+        await web.PostAsJsonAsync("/api/follow-ups", new { customerId = "7", customerName = "Pat", equipmentOff = false, issues = new[] { new { catalogIssueId = calcium, note = "" } } });
+        var shown = await Only(web);
+        var actionId = shown.GetProperty("actions")[0].GetProperty("id").GetGuid();
+        JsonElement Its(string what) => shown.GetProperty("actions")[0].GetProperty(what);
+
+        _orders.Refuses = "No form";
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "phoned", actionId, approved = true });
+        shown = await Only(web);
+        Assert.Equal(("No form", null), (Its("notMade").GetString(), Its("order").GetString()));
+
+        _orders.Refuses = null;
+        await Change(web, shown, HttpStatusCode.OK, new { kind = "addorder", actionId });
+        shown = await Only(web);
+        Assert.Equal(("100", 1, WorkStage.Scheduled), (Its("order").GetString(), _orders.Made, _orders.LastStage));   // a work order, not an estimate
+    }
+
+    [Fact]
     public async Task A_line_picked_from_the_live_list_keeps_its_link()
     {
         var web = As(Office);
