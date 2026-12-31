@@ -108,12 +108,12 @@ public sealed class CommsTalk(HttpClient commsservice) : ITalk
         var words = way switch
         {
             Way.Text => whole.Body,
-            Way.Email when item.Reason == Notice => null,   // long, and its subject says what it is
             Way.Email => EmailWords.In(whole.Text, whole.Html),
             _ => whole.Digest?.Summary,
         };
         Delivery? went = theirs || way == Way.Call ? null : item.Status switch { "failed" => Delivery.Refused, "unconfirmed" => Delivery.Unsure, _ => Delivery.Taken };
-        return new(item.Id, way, item.OccurredAt, theirs, words, item.Subject, went, End(item) is { } how ? new(how, item.DurationSeconds) : null);
+        return new(item.Id, way, item.OccurredAt, theirs, words, item.Subject, went, End(item) is { } how ? new(how, item.DurationSeconds) : null,
+            way == Way.Email && !theirs && item.Reason == Notice ? whole.Html : null);
     }
 
     private static CallEnd? End(Item item) => item.Status switch { "answered" => CallEnd.Answered, "missed" => CallEnd.Missed, "voicemail" => CallEnd.Voicemail, _ => null };

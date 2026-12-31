@@ -36,7 +36,7 @@ internal static class FollowUpApi
             var (talk, upTo, isNew) = await read.Run(id, cancel);
             return new
             {
-                Messages = talk.Said.Select(m => new { m.Id, Way = $"{m.Way}", m.At, m.FromCustomer, m.Text, m.Subject, Went = m.Went?.ToString(), Call = m.Call is { } c ? new { How = $"{c.How}", c.Seconds } : null }),
+                Messages = talk.Said.Select(m => new { m.Id, Way = $"{m.Way}", m.At, m.FromCustomer, m.Text, m.Subject, m.Html, Went = m.Went?.ToString(), Call = m.Call is { } c ? new { How = $"{c.How}", c.Seconds } : null }),
                 Unread = talk.Unread.Select(w => $"{w}"), talk.Cut,
                 UpTo = upTo.ToDictionary(u => $"{u.Key}", u => u.Value), New = isNew.Select(w => $"{w}"),
             };
