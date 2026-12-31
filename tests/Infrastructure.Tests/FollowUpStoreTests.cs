@@ -468,14 +468,14 @@ public class FollowUpStoreTests : IAsyncLifetime
     {
         var id = new Guid("01a29ea1-b2bc-7021-a306-6292a08c7364");
         await _followUps.Save([FollowUp.Submit(new("1", "Pat"), null, "Alex", false,
-            [new(Calcium, "Salt cell needs to be cleaned.", []), new(Light, "Inspect cell light on.", [])], Office, id)], default);
+            [new(Calcium, "Salt cell needs to be cleaned.", []), new(Light, "Inspect cell light on.", []), new(Cracked, "Pump basket needs to be replaced.", [])], Office, id)], default);
         await using var db = new FollowUpsDb(FollowUpsDb.Options(Connection));
         await db.Database.MigrateAsync("20261230212346_DetailsTemplates");
         await db.Database.MigrateAsync();
-        Assert.Equal([4, 0], (await _followUps.Get(id, default)).Issues.Select(i => i.Photos.Count));
+        Assert.Equal([1, 1, 2], (await _followUps.Get(id, default)).Issues.Select(i => i.Photos.Count));
         Assert.EndsWith(".jpg", (await _followUps.Get(id, default)).Issues[0].Photos[0].Key);
         await db.Database.MigrateAsync("20261230212346_DetailsTemplates");
-        Assert.Equal([0, 0], (await _followUps.Get(id, default)).Issues.Select(i => i.Photos.Count));
+        Assert.Equal([0, 0, 0], (await _followUps.Get(id, default)).Issues.Select(i => i.Photos.Count));
         await db.Database.MigrateAsync();
     }
 
