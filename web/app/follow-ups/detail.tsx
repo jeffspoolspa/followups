@@ -43,7 +43,6 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
       <div>
         <b>{called(i)}</b>
         {i.note && <p>{i.note}</p>}
-        {i.photos.length > 0 && <Photos keys={i.photos} />}
         {doing?.kind === 'correct' && doing.issueId === i.id && <div className="correct">
           <IssuePicker book={book} value={i.catalogIssueId ?? ''} pick={id => { if (id && id !== i.catalogIssueId) send({ kind: 'correct', issueId: i.id, catalogIssueId: id }); }} />
           <button type="button" className="text" onClick={() => start()}>Cancel</button>
@@ -62,6 +61,13 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
         </div>}
       </div>}
     </li>);
+
+  /** What the technician attached. An issue is named when it shares the card with others. */
+  const pictures = (issues: Issue[]) => {
+    const those = issues.filter(i => i.photos.length > 0);
+    return those.length > 0 && <div className="part"><h3>Photos</h3><div className="pictures">{those.map(i => <div key={i.id}>
+      {issues.length > 1 && <p>{called(i)}</p>}<Photos keys={i.photos} /></div>)}</div></div>;
+  };
 
   /** Leaves these out of what the customer is sent. */
   const instead = (issues: Issue[]) => !splitting && issues[0]!.status === 'ToReview' && <div className="foot instead">
@@ -83,6 +89,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
       <section key={a.id} className="card">
         {stage.status !== f.status && <p className="hint">{stage.resolution ? resolutions[stage.resolution] : stages[stage.status]}</p>}
         <div className="part"><h3>{issues.length > 1 ? 'Issues' : 'Issue'}</h3><ul>{issues.map(issue)}</ul></div>
+        {pictures(issues)}
         <div className="part"><h3>Action</h3><b>{a.name}</b></div>
         {a.lines && (!stage.internal || a.lines.length > 0) && <div className="part"><h3>Estimate</h3><div>{editing ? <form onSubmit={e => {
           e.preventDefault();
@@ -162,6 +169,7 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
     {f.actions.map(card)}
     {unlinked.map(i => <section key={i.id} className="card">
       <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
+      {pictures([i])}
       <div className="part"><h3>Catalog</h3><div><strong className="bad">Not in the catalog</strong>
         <LinkIssue label={i.name} book={book} typeId={i.typeId} subtypeId={i.subtypeId} link={catalogIssueId => send({ kind: 'correct', issueId: i.id, catalogIssueId })} add={made => send({ kind: 'add', issueId: i.id, made })} />
       </div></div>
@@ -169,13 +177,14 @@ export function Detail({ followUp: f, book, busy, said, note, write, draft, comp
     </section>)}
     {unmatched.map(i => <section key={i.id} className="card">
       <div className="part"><h3>Issue</h3><ul>{issue(i)}</ul></div>
+      {pictures([i])}
       <div className="part"><h3>Action</h3><div><strong className="bad">Needs an action</strong><Link className="text" href="/catalog" prefetch={false}>Add it in the catalog<LinkRing /></Link></div></div>
       {instead([i])}
     </section>)}
-    {closed.filter(i => i.internal).map(i => <section key={i.id} className="card"><div className="part"><h3>Issue</h3><ul>{issue({ ...i, canReopen: false })}</ul></div>{internally(i)}</section>)}
+    {closed.filter(i => i.internal).map(i => <section key={i.id} className="card"><div className="part"><h3>Issue</h3><ul>{issue({ ...i, canReopen: false })}</ul></div>{pictures([i])}{internally(i)}</section>)}
     {(['NotAnIssue', 'NoActionNeeded', 'Skipped'] as const).map(r => {
       const those = closed.filter(i => i.resolution === r);
-      return those.length > 0 && <section key={r} className="card"><h3>{resolutions[r]}</h3><ul>{those.map(issue)}</ul></section>;
+      return those.length > 0 && <section key={r} className="card"><h3>{resolutions[r]}</h3><ul>{those.map(issue)}</ul>{pictures(those)}</section>;
     })}
     {splitting && <div className="foot">
       <Button type="button" className="pill dark" disabled={!splitting.length || splitting.length === f.issues.length} onClick={() => send({ kind: 'split', issueIds: splitting })}>Split into a new follow-up</Button>
