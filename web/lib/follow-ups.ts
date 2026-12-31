@@ -43,9 +43,10 @@ export type Change =
   | { kind: 'nomatch' | 'unlink' | 'addorder'; actionId: string }
   | { kind: 'phoned'; actionId: string; approved: boolean };
 
-/** One text, email or call since the follow-up was sent, read live. A call's text is its summary, if it has one. */
+/** One text, email or call since the follow-up was sent, read live. A call's text is its summary, if it has one.
+ * Only the email the follow-up went out as has html, to show it as the customer got it. */
 export type Said = {
-  id: string; way: 'Text' | 'Email' | 'Call'; at: string; fromCustomer: boolean; text: string | null; subject: string | null; went: 'Taken' | 'Refused' | 'Unsure' | null;
+  id: string; way: 'Text' | 'Email' | 'Call'; at: string; fromCustomer: boolean; text: string | null; subject: string | null; html: string | null; went: 'Taken' | 'Refused' | 'Unsure' | null;
   call: { how: 'Answered' | 'Missed' | 'Voicemail'; seconds: number | null } | null;
 };
 /** `upTo` goes back, for the ways that were shown, to say they were seen. `new` are the ways with a reply nobody has seen. */

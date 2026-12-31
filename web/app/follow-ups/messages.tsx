@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/app/button';
 import { firstWay, isEmail, moment, spoken, type Draft, type FollowUp, type Said, type Talk } from '@/lib/follow-ups';
 import { talk as read } from './actions';
+import { OurEmail } from './our-email';
 
-const LONG = 1000;
+const LONG = 500;
 
 /** What passed between us and the customer since this was sent, read live, and a box to write to them. Emails and texts each show by themselves. */
 export function Messages({ followUp: f, draft, write, send, waiting, opened, seen }: {
@@ -59,13 +60,12 @@ const unread = (ways: Said['way'][]) => {
 function One({ said: m }: { said: Said }) {
   const [all, setAll] = useState(false);
   const long = !!m.text && m.text.length > LONG;
-  return <li className={m.fromCustomer ? '' : 'us'}>
-    <div className="bubble">
+  return <li className={m.html ? 'us whole' : m.fromCustomer ? '' : 'us'}>
+    {m.html ? <OurEmail subject={m.subject ?? ''} html={m.html} /> : <div className="bubble">
       {m.call && <b>{spoken(m)}</b>}
-      {m.way === 'Email' && m.text && m.subject && !/^re:/i.test(m.subject) && <b>{m.subject}</b>}
       {m.text ? <p>{long && !all ? `${m.text.slice(0, LONG).trimEnd()}…` : m.text}</p> : !m.call && <p>{m.way === 'Text' ? 'A picture or an empty text' : m.subject ?? 'An empty email'}</p>}
       {long && <button type="button" className="text" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
-    </div>
+    </div>}
     <small><time dateTime={m.at}>{moment(m.at)}</time>{m.went === 'Refused' && <strong className="bad"> Didn’t go</strong>}{m.went === 'Unsure' && <strong className="bad"> May not have gone</strong>}</small>
   </li>;
 }

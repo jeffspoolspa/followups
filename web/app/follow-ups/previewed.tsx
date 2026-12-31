@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Button } from '@/app/button';
 import { CustomerPage } from '@/app/customer/customer-page';
+import { OurEmail } from './our-email';
 import type { Preview } from '@/lib/follow-ups';
 
 const views = ['Email', 'Text', 'Page'] as const;
@@ -9,7 +10,7 @@ const views = ['Email', 'Text', 'Page'] as const;
 /** The email, the text and the page the customer would get, in place of the follow-up, and where it is sent from. */
 export function Previewed({ seen, missing, busy, said, send, back }: { seen: Preview; missing: string | null; busy: boolean; said?: string; send: (to: string | null, phone: string | null) => void; back: () => void }) {
   const [to, setTo] = useState(seen.to ?? ''), [phone, setPhone] = useState(seen.phone ?? ''), [sure, setSure] = useState(false);
-  const [view, setView] = useState<(typeof views)[number]>('Email'), [height, setHeight] = useState(700);
+  const [view, setView] = useState<(typeof views)[number]>('Email');
   const email = to.trim() || null, mobile = phone.trim() || null, missed = [!seen.to && 'email address', !seen.phone && 'phone number'].filter(Boolean).join(' or ');
   return <>
     <div className="top previewing">
@@ -24,9 +25,6 @@ export function Previewed({ seen, missing, busy, said, send, back }: { seen: Pre
         : <><button className="pill dark">Send</button><p className="hint">{missed ? `No ${missed} was found in ION. ` : ''}Leave one empty to use only the other.</p></>}
       {said && <p role="alert" className="bad">{said}</p>}
     </form>}
-    {view === 'Page' ? <CustomerPage notice={seen.page} /> : view === 'Text' ? <p className="text-message">{seen.text}</p> : <div>
-      <p className="subject"><span>Subject</span> {seen.email.subject}</p>
-      <iframe className="email" title="Email" sandbox="allow-same-origin" srcDoc={seen.email.html} style={{ height }} onLoad={e => setHeight(e.currentTarget.contentDocument!.body.scrollHeight)} />
-    </div>}
+    {view === 'Page' ? <CustomerPage notice={seen.page} /> : view === 'Text' ? <p className="text-message">{seen.text}</p> : <div><OurEmail {...seen.email} /></div>}
   </>;
 }

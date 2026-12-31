@@ -34,7 +34,8 @@ public sealed record Talk(IReadOnlyList<Message> Said, IReadOnlyList<Way> Unread
 /// <param name="Text">What was said, or the summary of a call that has one.</param>
 /// <param name="Went">How sending it ended. Null for a call and for what the customer sent.</param>
 /// <param name="Call">Only for a call.</param>
-public sealed record Message(string Id, Way Way, DateTimeOffset At, bool FromCustomer, string? Text, string? Subject, Delivery? Went, CallEnded? Call = null);
+/// <param name="Html">Only for the email the follow-up went out as, to show it as the customer got it. Nobody else's is trusted to be shown.</param>
+public sealed record Message(string Id, Way Way, DateTimeOffset At, bool FromCustomer, string? Text, string? Subject, Delivery? Went, CallEnded? Call = null, string? Html = null);
 
 public enum CallEnd { Answered, Missed, Voicemail }
 public sealed record CallEnded(CallEnd How, int? Seconds);
